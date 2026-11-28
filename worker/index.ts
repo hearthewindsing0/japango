@@ -1,5 +1,5 @@
 // The japango Worker:
-//   /tiles/ /dict/ /talk/ /life/ /trains/ /sounds/ /data/ /index/
+//   /tiles/ /dict/ /talk/ /life/ /trains/ /sounds/ /voice/ /data/ /index/
 //                         the game's generated data, from R2 under the same
 //                         key (see scripts/data.mjs; falls back to a copy
 //                         built into the site, if there is one)
@@ -39,7 +39,7 @@ const json = (body: unknown, status = 200) =>
   })
 
 /** Folders of generated data served from R2. */
-const DATA = /^\/(tiles|dict|talk|life|trains|sounds|data|index)\/[A-Za-z0-9_.\/-]+$/
+const DATA = /^\/(tiles|dict|talk|life|trains|sounds|voice|data|index)\/[A-Za-z0-9_.\/-]+$/
 const TYPES: Record<string, string> = {
   json: 'application/json',
   mp3: 'audio/mpeg',

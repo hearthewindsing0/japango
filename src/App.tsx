@@ -36,6 +36,7 @@ import { LifePeople } from './game/LifePeople'
 import { loadLife, useApproachable, useLifeTalk, type Life } from './game/life'
 import { Approach, TALK_EVENT } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
+import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { finishSignIn, loadAi } from './game/ai'
 import { TalkCaption } from './game/TalkCaption'
@@ -1010,16 +1011,13 @@ function Credits({
         <>
           {' · '}
           {talk.attribution}
-          {talk.voices?.length ? (
-            <>
-              {'; voices: '}
-              <a href="https://voicevox.hiroshiba.jp/" target="_blank" rel="noreferrer">
-                {talk.voices.join(', ')}
-              </a>
-            </>
-          ) : null}
         </>
       )}
+      {/* Everyone on the street speaks in these (scripts/voice-lines.mjs). */}
+      {' · Voices: '}
+      <a href="https://voicevox.hiroshiba.jp/" target="_blank" rel="noreferrer">
+        {Object.keys(VOICES).map(credit).join(', ')}
+      </a>
       {map.peopleFlow && (
         <>
           {' · '}How many people are out:{' '}

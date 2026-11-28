@@ -3,12 +3,13 @@
 // In: the Web Speech API (SpeechRecognition, lang ja-JP). Free and built in:
 // Chrome and Edge send the audio to their maker's speech service, Safari
 // recognises on the device. Firefox has none, so there the player types.
-// Out: speechSynthesis with a Japanese system voice, pitched by who is
-// talking. Scripted scenes keep their VOICEVOX clips; live lines can't be
-// voiced ahead of time, and VOICEVOX would need an engine running on a
-// server for that.
+// Out: the person's VOICEVOX voice. Scripted lines are voiced ahead of time
+// (scripts/voice-lines.mjs); a live AI reply is voiced on the fly when a
+// live voice is available, and otherwise falls back to the browser's own
+// Japanese voice.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LifePerson } from './life'
+import { clipPath, voiceFor } from './voices'
 
 /** The bits of SpeechRecognition used here (not in TS's DOM types yet). */
 interface Recognition {
@@ -114,10 +115,9 @@ const pickVoice = () => {
 }
 if (typeof speechSynthesis !== 'undefined') speechSynthesis.addEventListener?.('voiceschanged', () => (jaVoice = undefined))
 
-/** Say a line out loud in a voice that roughly fits the person. */
-export function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
+/** The browser's own voice: the last resort, pitched to roughly fit. */
+function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   if (typeof speechSynthesis === 'undefined') return onEnd?.()
-  speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
   u.lang = 'ja-JP'
   const v = pickVoice()
@@ -134,6 +134,47 @@ export function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
   speechSynthesis.speak(u)
 }
 
+/**
+ * Voices a line live when it has no clip yet (an AI reply), returning a URL
+ * to play, or null. Set by whichever live voice is available (voice-live.ts).
+ */
+export const liveVoice: { get: ((voice: string, text: string) => Promise<string | null>) | null } = { get: null }
+
+let playing: HTMLAudioElement | null = null
+let turn = 0
+
+/**
+ * Say a line out loud in the person's VOICEVOX voice: the pre-voiced clip
+ * (scripts/voice-lines.mjs), else voiced live if that's on, else the
+ * browser's own voice.
+ */
+export async function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
+  hush()
+  const mine = ++turn
+  const voice = p ? voiceFor(p) : null
+  const play = (url: string) =>
+    new Promise<boolean>((resolve) => {
+      if (mine !== turn) return resolve(true)
+      const a = new Audio(url)
+      playing = a
+      a.onended = () => onEnd?.()
+      a.onerror = () => resolve(false)
+      a.play().then(
+        () => resolve(true),
+        () => resolve(false),
+      )
+    })
+  if (voice) {
+    if (await play(`${import.meta.env.BASE_URL}${clipPath(voice, text)}`)) return
+    const url = mine === turn ? await liveVoice.get?.(voice, text).catch(() => null) : null
+    if (url && (await play(url))) return
+  }
+  if (mine === turn) systemVoice(text, p, onEnd)
+}
+
 export const hush = () => {
+  turn++
+  playing?.pause()
+  playing = null
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
 }
