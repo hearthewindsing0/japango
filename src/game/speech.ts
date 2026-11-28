@@ -3,13 +3,14 @@
 // In: the Web Speech API (SpeechRecognition, lang ja-JP). Free and built in:
 // Chrome and Edge send the audio to their maker's speech service, Safari
 // recognises on the device. Firefox has none, so there the player types.
-// Out: the person's VOICEVOX voice. Scripted lines are voiced ahead of time
-// (scripts/voice-lines.mjs); a live AI reply is voiced on the fly when a
-// live voice is available, and otherwise falls back to the browser's own
-// Japanese voice.
+// Out: the person's ElevenLabs voice. Scripted lines are voiced ahead of
+// time (scripts/voice-lines-elevenlabs.mjs); a live AI reply is voiced by
+// the Worker for players with an invite pass. Then the VOICEVOX clip
+// (scripts/voice-lines.mjs), and last the browser's own Japanese voice.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LifePerson } from './life'
-import { clipPath, voiceFor } from './voices'
+import { ELEVEN_CAST, clipPath, elevenClipPath, voiceFor } from './voices'
+import { GateError, aiFetch, gateStatus } from './gate'
 
 /** The bits of SpeechRecognition used here (not in TS's DOM types yet). */
 interface Recognition {
@@ -134,19 +135,37 @@ function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   speechSynthesis.speak(u)
 }
 
-/**
- * Voices a line live when it has no clip yet (an AI reply), returning a URL
- * to play, or null. Set by whichever live voice is available (voice-live.ts).
- */
-export const liveVoice: { get: ((voice: string, text: string) => Promise<string | null>) | null } = { get: null }
+const BASE = import.meta.env.BASE_URL
+let elevenCast: Promise<boolean> | null = null
+/** Whether the street has its ElevenLabs voices (the cast file is there). */
+const elevenOn = () =>
+  (elevenCast ??= fetch(`${BASE}${ELEVEN_CAST}`)
+    .then((r) => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
+    .catch(() => false))
+
+let pass: Promise<boolean> | null = null
+/** A line nobody has said yet (an AI reply), voiced by the Worker. Only
+ *  with an invite pass (worker/gate.ts); null when that's not possible. */
+async function voiceLive(voice: string, text: string): Promise<string | null> {
+  if (!(await (pass ??= gateStatus().then((g) => g.open)))) return null
+  try {
+    const res = await aiFetch('voice', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voice, text }) })
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('audio')) return null
+    return URL.createObjectURL(await res.blob())
+  } catch (e) {
+    // Out of passes or calls for today: the browser voice for the rest.
+    if (e instanceof GateError) pass = Promise.resolve(false)
+    return null
+  }
+}
 
 let playing: HTMLAudioElement | null = null
 let turn = 0
 
 /**
- * Say a line out loud in the person's VOICEVOX voice: the pre-voiced clip
- * (scripts/voice-lines.mjs), else voiced live if that's on, else the
- * browser's own voice.
+ * Say a line out loud in the person's voice: their ElevenLabs voice (the
+ * clip made ahead of time, or voiced live by the Worker), else their
+ * VOICEVOX clip, else the browser's own voice.
  */
 export async function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
   hush()
@@ -165,9 +184,12 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
       )
     })
   if (voice) {
-    if (await play(`${import.meta.env.BASE_URL}${clipPath(voice, text)}`)) return
-    const url = mine === turn ? await liveVoice.get?.(voice, text).catch(() => null) : null
-    if (url && (await play(url))) return
+    if (await elevenOn()) {
+      if (await play(`${BASE}${elevenClipPath(voice, text)}`)) return
+      const url = mine === turn ? await voiceLive(voice, text) : null
+      if (url && (await play(url))) return
+    }
+    if (mine === turn && (await play(`${BASE}${clipPath(voice, text)}`))) return
   }
   if (mine === turn) systemVoice(text, p, onEnd)
 }

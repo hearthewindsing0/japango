@@ -13,6 +13,8 @@
 //                         per day (worker/gate.ts)
 // Everything else is the game itself, from the static assets.
 
+import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
+import { MAX_CHARS, elevenSpeak } from './elevenlabs'
 import { gate, guardPaid, type GateEnv } from './gate'
 import { trainsLive } from './trains-live'
 
@@ -22,6 +24,8 @@ interface Env extends GateEnv {
   DB: D1Database
   /** ODPT developer key (Worker secret), for Tokyo Metro's live data. */
   ODPT_TOKEN?: string
+  /** ElevenLabs key (Worker secret), for voicing live AI replies. */
+  ELEVENLABS_API_KEY?: string
 }
 
 const PLAYER = /^[0-9a-f-]{36}$/
@@ -135,7 +139,39 @@ async function progress(req: Request, env: Env, url: URL) {
 /** Endpoints that spend money on every call, by the path after /api/ai/.
  *  They only run for players with a pass, within the daily caps; never put
  *  a paid call anywhere else. */
-const AI: Record<string, (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>> = {}
+const AI: Record<string, (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>> = {
+  voice: voiceLine,
+}
+
+/**
+ * POST /api/ai/voice { voice, text }: a line in the ElevenLabs voice cast
+ * for one of our voices (worker/elevenlabs.ts), as an MP3. Kept in R2 at
+ * the line's clip path, so the game finds it there next time without
+ * coming here (and the scripted lines are all there already).
+ */
+async function voiceLine(req: Request, env: Env, ctx: ExecutionContext) {
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
+  if (!env.ELEVENLABS_API_KEY) return json({ error: 'no voice service' }, 503)
+  const body = (await req.json().catch(() => null)) as { voice?: unknown; text?: unknown } | null
+  const voice = typeof body?.voice === 'string' ? body.voice : ''
+  const text = typeof body?.text === 'string' ? body.text.trim() : ''
+  if (!VOICES[voice] || !text || text.length > MAX_CHARS) return json({ error: 'bad request' }, 400)
+  const key = elevenClipPath(voice, text)
+  const audio = (b: ArrayBuffer | ReadableStream) =>
+    new Response(b, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=31536000, immutable' } })
+  const have = await env.DATA.get(key)
+  if (have) return audio(have.body)
+  const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, { id: string }>>()) ?? {}
+  if (!cast[voice]) return json({ error: 'no voice cast yet' }, 503)
+  try {
+    const mp3 = await elevenSpeak(env.ELEVENLABS_API_KEY, cast[voice].id, text)
+    ctx.waitUntil(env.DATA.put(key, mp3, { httpMetadata: { contentType: 'audio/mpeg' } }))
+    return audio(mp3)
+  } catch (e) {
+    console.error(e)
+    return json({ error: 'voice service failed' }, 502)
+  }
+}
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

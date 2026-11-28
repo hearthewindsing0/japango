@@ -55,3 +55,10 @@ export function voiceFor(p: { id: string; voice?: string; gender?: string; age?:
   for (let i = 0; i < p.id.length; i++) h = Math.imul(h ^ p.id.charCodeAt(i), 16777619)
   return pool[(h >>> 0) % pool.length]
 }
+
+/** ElevenLabs: each of the voices above cast as a Japanese ElevenLabs
+ *  voice ({ name: voice_id }), chosen by scripts/voice-lines-elevenlabs.mjs. */
+export const ELEVEN_CAST = 'voice/elevenlabs.json'
+
+/** Where a line in the ElevenLabs voice cast for `voice` is kept. */
+export const elevenClipPath = (voice: string, text: string) => clipPath(`elevenlabs:${voice}`, text)

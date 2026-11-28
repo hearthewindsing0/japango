@@ -29,6 +29,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ODPT_TOKEN: ${{ secrets.ODPT_TOKEN }}
       INVITE_CODES: ${{ secrets.INVITE_CODES }}
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Waiting for Cloudflare secrets
@@ -84,3 +85,9 @@ jobs:
         # those endpoints stay shut for everyone.
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.INVITE_CODES != '' }}
         run: printf '%s' "$INVITE_CODES" | bunx wrangler secret put INVITE_CODES
+      - name: Give the Worker the ElevenLabs key
+        # Voices live AI replies for players with an invite pass
+        # (/api/ai/voice, worker/elevenlabs.ts). Skipped until the
+        # ELEVENLABS_API_KEY repository secret is set.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ELEVENLABS_API_KEY != '' }}
+        run: printf '%s' "$ELEVENLABS_API_KEY" | bunx wrangler secret put ELEVENLABS_API_KEY
