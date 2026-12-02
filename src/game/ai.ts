@@ -7,7 +7,32 @@
 // from the browser to the provider, so there is no server of ours and no
 // cost to the game.
 import { loadAvatar } from './avatar'
+import { aiFetch } from './gate'
 import type { LifePerson } from './life'
+import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
+
+export type { Reply, Turn } from './npc-prompt'
+
+/** What the Worker needs to play this person (worker/npc-reply.ts). */
+function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
+  const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
+  return {
+    person: { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a && { openness: a.openness, register: a.register, topics: a.topics, knows: a.knows, avoids: a.avoids } },
+    others: group.filter((g) => g.id !== p.id).map(({ name, family, age, occupation }) => ({ name, family, age, occupation })),
+    turns,
+    place: ctx.place,
+    time: ctx.time,
+    player: loadAvatar()?.kana || undefined,
+  }
+}
+
+/** Claude on the game's own key, through the invite gate (worker/gate.ts). */
+async function gameReply(req: ReplyRequest): Promise<Reply> {
+  const res = await aiFetch('reply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) })
+  const body = (await res.json().catch(() => ({}))) as Partial<Reply> & { error?: string }
+  if (!res.ok || !body.ja) throw new Error(body.error ?? `AI request failed (${res.status})`)
+  return body as Reply
+}
 
 export interface AiSettings {
   provider: 'openrouter' | 'anthropic'
@@ -88,75 +113,20 @@ export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   }
 }
 
-/** One turn of the conversation, from either side. */
-export interface Turn {
-  who: 'player' | 'npc'
-  ja: string
-}
-
-export interface Reply {
-  /** What they say back. */
-  ja: string
-  en: string
-  /** What the player's words mean, so they can check they were understood. */
-  heardEn: string
-  /** A gentle note on the player's Japanese, when there's something to say. */
-  tip: string
-  /** They're wrapping up (goodbye, or they have to go). */
-  end: boolean
-}
-
-function persona(p: LifePerson, group: LifePerson[], place: string, time: string) {
-  const a = p.approach
-  const others = group.filter((g) => g.id !== p.id)
-  const me = loadAvatar()
-  return [
-    `You are ${p.family}${p.name} (${p.nameEn}), a ${p.age}-year-old ${p.gender} ${p.occupation} out in ${place}, Tokyo. It is ${time}.`,
-    `Personality: ${p.personality}. Mood right now: ${p.mood}.`,
-    others.length ? `You're with ${others.map((o) => `${o.family}${o.name} (${o.age}, ${o.occupation})`).join(' and ')}.` : '',
-    a
-      ? [
-          `With strangers you are ${a.openness}, and speak in ${a.register} Japanese.`,
-          a.topics.length ? `You like talking about: ${a.topics.join(', ')}.` : '',
-          a.knows.length ? `You know about: ${a.knows.join(', ')}.` : '',
-          a.avoids ? `You avoid: ${a.avoids}.` : '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : '',
-    `A foreigner learning Japanese${me?.kana ? ` called ${me.kana}` : ''} has walked up and is talking to you. Their words reach you through speech recognition, so they may be garbled or missing particles: guess the likely meaning, and if you really can't tell, ask them to say it again the way a real person would.`,
-    'Stay in character as a real person on the street, not a teacher or an assistant. React to what they actually said. Keep each reply to one or two short spoken sentences, in natural Japanese they can follow (about JLPT N4–N3 unless they speak at a higher level). No romaji, no emoji, no stage directions.',
-    a?.openness === 'busy' ? 'You are in a hurry: after a couple of exchanges, excuse yourself and go.' : 'If the chat runs its course or they say goodbye, say goodbye naturally.',
-    'Answer with JSON only, no other text: {"ja": your reply in Japanese, "en": its English translation, "heard_en": a short English rendering of what they just said, "tip": one short friendly English note if their Japanese had a mistake or a more natural way to say it (else ""), "end": true if you are saying goodbye}',
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
-
-const parse = (text: string): Reply => {
-  const s = text.indexOf('{')
-  const e = text.lastIndexOf('}')
-  const j = JSON.parse(s >= 0 && e > s ? text.slice(s, e + 1) : text) as Record<string, unknown>
-  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-  const ja = str(j.ja)
-  if (!ja) throw new Error('empty reply')
-  return { ja, en: str(j.en), heardEn: str(j.heard_en), tip: str(j.tip), end: j.end === true }
-}
-
-/** Ask the player's AI what this person says next. */
+/** Ask the player's AI (or the game's, with an invite pass) what this
+ *  person says next. */
 export async function npcReply(
-  ai: AiSettings,
+  /** The player's own AI, or null for the game's (invited players). */
+  ai: AiSettings | null,
   p: LifePerson,
   group: LifePerson[],
   turns: Turn[],
   ctx: { place: string; time: string },
 ): Promise<Reply> {
-  const system = persona(p, group, ctx.place, ctx.time)
-  // Recent turns only: enough to follow the thread, cheap to send.
-  const recent = turns.slice(-16)
-  // The conversation has to start with the player for the APIs.
-  while (recent[0]?.who === 'npc' && recent.length > 1) recent.shift()
-  const messages = recent.map((t) => ({ role: t.who === 'player' ? 'user' : 'assistant', content: t.ja }))
+  const req = replyRequest(p, group, turns, ctx)
+  if (!ai) return gameReply(req)
+  const system = persona(req)
+  const messages = chatMessages(turns)
   let res: Response
   if (ai.provider === 'anthropic') {
     res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -191,7 +161,7 @@ export async function npcReply(
     throw new Error(res.status === 401 ? 'Your AI key was refused. Reconnect it in AI settings.' : (msg ?? `AI request failed (${res.status})`))
   }
   const text = ai.provider === 'anthropic' ? (body.content?.find((c) => c.type === 'text')?.text ?? '') : (body.choices?.[0]?.message?.content ?? '')
-  return parse(text)
+  return parseReply(text)
 }
 
 /** OpenRouter's models, for the picker in AI settings (public list). */

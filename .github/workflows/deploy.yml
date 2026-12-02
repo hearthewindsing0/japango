@@ -30,6 +30,7 @@ jobs:
       ODPT_TOKEN: ${{ secrets.ODPT_TOKEN }}
       INVITE_CODES: ${{ secrets.INVITE_CODES }}
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+      ANTHROPIC_WORKER_KEY: ${{ secrets.ANTHROPIC_WORKER_KEY }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Waiting for Cloudflare secrets
@@ -91,3 +92,10 @@ jobs:
         # ELEVENLABS_API_KEY repository secret is set.
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ELEVENLABS_API_KEY != '' }}
         run: printf '%s' "$ELEVENLABS_API_KEY" | bunx wrangler secret put ELEVENLABS_API_KEY
+      - name: Give the Worker the Anthropic key
+        # Claude replies for invited players' street chats (/api/ai/reply,
+        # worker/npc-reply.ts). A separate secret from ANTHROPIC_API_KEY,
+        # which would switch the Conversations workflow off its keyless
+        # sign-in. Skipped until the ANTHROPIC_WORKER_KEY secret is set.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_WORKER_KEY != '' }}
+        run: printf '%s' "$ANTHROPIC_WORKER_KEY" | bunx wrangler secret put ANTHROPIC_API_KEY

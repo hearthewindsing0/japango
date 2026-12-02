@@ -16,6 +16,7 @@
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
 import { MAX_CHARS, elevenSpeak } from './elevenlabs'
 import { gate, guardPaid, type GateEnv } from './gate'
+import { npcReply } from './npc-reply'
 import { trainsLive } from './trains-live'
 
 interface Env extends GateEnv {
@@ -26,6 +27,8 @@ interface Env extends GateEnv {
   ODPT_TOKEN?: string
   /** ElevenLabs key (Worker secret), for voicing live AI replies. */
   ELEVENLABS_API_KEY?: string
+  /** Anthropic key (Worker secret), for invited players' NPC replies. */
+  ANTHROPIC_API_KEY?: string
 }
 
 const PLAYER = /^[0-9a-f-]{36}$/
@@ -141,6 +144,7 @@ async function progress(req: Request, env: Env, url: URL) {
  *  a paid call anywhere else. */
 const AI: Record<string, (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>> = {
   voice: voiceLine,
+  reply: (req, env) => npcReply(req, env.ANTHROPIC_API_KEY),
 }
 
 /**
