@@ -24,6 +24,7 @@ import { COLORS, T } from './tiles'
 import type { SkyState } from './sky'
 import { Weather as WeatherFx } from './Weather'
 import { LANDMARK_SIGNS } from './Almond'
+import { Facades } from './Facades'
 import { Landmarks } from './Landmarks'
 import { Toy } from './Toy'
 import { seeThroughGlsl, seeThroughUniforms, type SeeThroughUniforms } from './seeThrough'
@@ -305,13 +306,13 @@ function buildingMaterial(uniforms: SeeThroughUniforms & { uNight: { value: numb
       .replace(
         '#include <common>',
         `#include <common>
-        attribute float aWall; attribute float aU; attribute float aTop; attribute float aBase; attribute vec2 aSeg;
-        varying float vWall; varying float vU; varying float vTop; varying float vBase; varying vec3 vWorld; varying vec2 vSeg;`,
+        attribute float aWall; attribute float aU; attribute float aTop; attribute float aBase; attribute vec2 aSeg; attribute float aStyle;
+        varying float vWall; varying float vU; varying float vTop; varying float vBase; varying vec3 vWorld; varying vec2 vSeg; varying float vStyle;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vWall = aWall; vU = aU; vTop = aTop; vBase = aBase; vSeg = aSeg;
+        vWall = aWall; vU = aU; vTop = aTop; vBase = aBase; vSeg = aSeg; vStyle = aStyle;
         vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       )
     shader.fragmentShader = shader.fragmentShader
@@ -319,7 +320,7 @@ function buildingMaterial(uniforms: SeeThroughUniforms & { uNight: { value: numb
         '#include <common>',
         `#include <common>
         uniform vec3 uPlayer; uniform vec3 uCam; uniform float uNight;
-        varying float vWall; varying float vU; varying float vTop; varying float vBase; varying vec3 vWorld; varying vec2 vSeg;
+        varying float vWall; varying float vU; varying float vTop; varying float vBase; varying vec3 vWorld; varying vec2 vSeg; varying float vStyle;
         float roundBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }`,
       )
       .replace(
@@ -331,6 +332,7 @@ function buildingMaterial(uniforms: SeeThroughUniforms & { uNight: { value: numb
         '#include <color_fragment>',
         `#include <color_fragment>
         float winGlow = 0.0;
+        float winCool = 0.0;
         // Diorama: lift every color toward warm white and give it a little
         // more color, like painted clay rather than concrete.
         {
@@ -344,24 +346,93 @@ function buildingMaterial(uniforms: SeeThroughUniforms & { uNight: { value: numb
           diffuseColor.rgb *= 1.0 + 0.1 * (1.0 - smoothstep(0.0, 0.3, d));
         } else if (vWall > 0.5) {
           float y = vWorld.y - vBase;
-          // Ground floor: shop fronts with rounded tops. Above: rows of
-          // rounded windows every 3.2 m.
+          // Window style by building kind (buildingKind.ts): 0 rounded
+          // windows, 1 office ribbon windows, 2 apartment balcony doors,
+          // 3 glass curtain wall, 4 tiled tenant building, small windows.
+          float st = floor(vStyle + 0.5);
+          float corner = min(vU - vSeg.x, vSeg.y - vU);
+          // Ground floor: shop fronts with rounded tops.
           vec2 sp = vec2((fract(vU / 4.0) - 0.535) * 4.0, y - 1.55);
           float shop = 1.0 - smoothstep(-0.02, 0.02, roundBox(sp, vec2(1.54, 1.05), 0.3));
           float fy = fract((y - 3.0) / 3.2);
-          vec2 wp = vec2((fract(vU / 2.4) - 0.5) * 2.4, (fy - 0.54) * 3.2);
-          float wd = roundBox(wp, vec2(0.68, 0.74), 0.26);
           float rowOk = step(3.0, y) * step(y, vTop - 0.6);
-          float row = rowOk * (1.0 - smoothstep(-0.02, 0.02, wd));
-          // A soft frame round each window.
-          float frame = rowOk * (1.0 - smoothstep(0.06, 0.11, abs(wd - 0.04)));
+          float row = 0.0;
+          float frame = 0.0;
+          float cellX = floor(vU / 2.4);
+          float wu = 0.5;
+          vec3 glass = vec3(0.62, 0.74, 0.82);
+          if (st < 0.5) {
+            // Rows of rounded windows every 3.2 m.
+            vec2 wp = vec2((fract(vU / 2.4) - 0.5) * 2.4, (fy - 0.54) * 3.2);
+            float wd = roundBox(wp, vec2(0.68, 0.74), 0.26);
+            row = rowOk * (1.0 - smoothstep(-0.02, 0.02, wd));
+            frame = rowOk * (1.0 - smoothstep(0.06, 0.11, abs(wd - 0.04)));
+            wu = fract(vU / 2.4);
+          } else if (st < 1.5) {
+            // Office: a glass band round each floor, mullions every 1.6 m,
+            // a pale spandrel between.
+            float band = smoothstep(0.26, 0.29, fy) * (1.0 - smoothstep(0.85, 0.88, fy)) * step(0.45, corner);
+            float d = abs(fract(vU / 1.6) - 0.5) * 1.6;
+            float mull = smoothstep(0.7, 0.74, d);
+            row = rowOk * band * (1.0 - mull);
+            frame = rowOk * band * mull * 2.0;
+            cellX = floor(vU / 1.6);
+            wu = fract(vU / 1.6);
+            glass = vec3(0.5, 0.63, 0.75);
+            diffuseColor.rgb *= 1.0 + rowOk * (1.0 - band) * 0.05;
+          } else if (st < 2.5) {
+            // Apartments: wide balcony doors every 3.6 m (the balconies
+            // themselves are in facades.ts).
+            vec2 wp = vec2((fract(vU / 3.6) - 0.5) * 3.6, (fy - 0.45) * 3.2);
+            float wd = roundBox(wp, vec2(0.95, 1.08), 0.16);
+            row = rowOk * (1.0 - smoothstep(-0.02, 0.02, wd)) * step(0.6, corner);
+            frame = rowOk * (1.0 - smoothstep(0.05, 0.1, abs(wd - 0.03)));
+            cellX = floor(vU / 3.6);
+            wu = fract(vU / 3.6);
+          } else if (st < 3.5) {
+            // Glass tower: the whole wall is glass, floor lines and thin
+            // mullions; a tall glass lobby at the bottom.
+            float up = step(3.0, y) * step(y, vTop - 0.15);
+            float d = abs(fract(vU / 1.6) - 0.5) * 1.6;
+            float mull = smoothstep(0.73, 0.77, d);
+            float slab = 1.0 - smoothstep(0.05, 0.09, fy);
+            row = up * (1.0 - max(mull, slab)) * step(0.3, corner);
+            frame = up * max(mull * 0.8, slab * 1.6);
+            cellX = floor(vU / 1.6);
+            wu = fract(vU / 1.6);
+            glass = mix(vec3(0.52, 0.7, 0.8), vec3(0.78, 0.88, 0.92), smoothstep(0.1, 1.0, fy) * 0.6);
+            // Lobby: glass between pillars every 6 m.
+            float pillar = step(abs(fract(vU / 6.0) - 0.5) * 6.0, 2.7);
+            shop = step(0.25, y) * step(y, 2.75) * pillar * step(0.5, corner);
+          } else {
+            // Tenant building: small square windows every 2 m on a wall of
+            // little tiles.
+            vec2 wp = vec2((fract(vU / 2.0) - 0.5) * 2.0, (fy - 0.52) * 3.2);
+            float wd = roundBox(wp, vec2(0.52, 0.6), 0.12);
+            row = rowOk * (1.0 - smoothstep(-0.02, 0.02, wd));
+            frame = rowOk * (1.0 - smoothstep(0.05, 0.1, abs(wd - 0.03)));
+            cellX = floor(vU / 2.0);
+            wu = fract(vU / 2.0);
+            float ty = fract(y / 0.3);
+            float tx = fract((vU + step(0.5, fract(y / 0.6)) * 0.3) / 0.6);
+            float joint = max(1.0 - smoothstep(0.0, 0.08, ty), 1.0 - smoothstep(0.0, 0.04, tx));
+            diffuseColor.rgb *= 1.0 - joint * 0.06 * step(3.0, y);
+          }
           float win = max(shop, row);
           diffuseColor.rgb *= 1.0 - frame * 0.08;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.74, 0.82), win * 0.85);
-          // At night most shop fronts and some windows light up.
-          float cellId = fract(sin(dot(vec2(floor(vU / 2.4), floor((y - 3.0) / 3.2)) + vTop * 7.0, vec2(12.9898, 78.233))) * 43758.5453);
-          float lit = shop > 0.5 ? step(0.15, cellId) : step(0.55, cellId);
+          float cellId = fract(sin(dot(vec2(cellX, floor((y - 3.0) / 3.2)) + vTop * 7.0, vec2(12.9898, 78.233))) * 43758.5453);
+          // Curtains drawn across some home and shop windows.
+          vec3 wc = glass;
+          if (st != 1.0 && st != 3.0 && shop < 0.5) {
+            float side = step(cellId, 0.4) * step(wu, 0.42) + step(0.82, cellId) * step(0.6, wu);
+            wc = mix(wc, mix(vec3(0.96, 0.9, 0.8), vec3(0.93, 0.82, 0.84), step(0.25, fract(cellId * 7.0))), side * 0.85);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, wc, win * 0.85);
+          // At night most shop fronts and some windows light up: offices a
+          // cool white, homes warm.
+          float lit = shop > 0.5 ? step(0.15, cellId) : step(st == 1.0 || st == 3.0 ? 0.5 : 0.55, cellId);
           winGlow = win * lit * uNight;
+          if (st == 1.0 || st == 3.0) winCool = 1.0;
           // Bevel: walls catch a little light near their corners and top,
           // so the blocks look rounded off.
           if (vSeg.y > vSeg.x) {
@@ -381,7 +452,7 @@ function buildingMaterial(uniforms: SeeThroughUniforms & { uNight: { value: numb
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(1.0, 0.78, 0.45) * winGlow * 0.9;`,
+        totalEmissiveRadiance += mix(vec3(1.0, 0.78, 0.45), vec3(0.82, 0.9, 1.0), winCool) * winGlow * 0.9;`,
       )
   }
   // Different see-through options need their own shader program.
@@ -543,6 +614,7 @@ function TileView({ map, tile, focus, sky, when, day, minute }: { map: GameMap; 
     <>
       <Ground tile={tile} clip={clip} night={sky.night} />
       <Buildings map={map} tile={tile} clip={clip} focus={focus} night={sky.night} />
+      <Facades map={map} tile={tile} clip={clip} height={height} focus={focus} night={sky.night} />
       <Trees tile={tile} clip={clip} />
       <Props tile={tile} slopes={map.slopes} clip={clip} night={sky.night} />
       <Signs tile={signTile} clip={clip} height={height} day={day} minute={minute} night={sky.night} />
