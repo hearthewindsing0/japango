@@ -75,6 +75,13 @@ export interface Car {
   clearTo: number
   /** What it's waiting for, when stopped (for debugging). */
   why?: string
+  /** Seconds stopped at the 止まれ line at the end of a side street, and
+   *  the way that was for. */
+  halted?: number
+  haltedOn?: Way
+  /** Seconds held up by a car across its path; after a long wait it
+   *  edges through (no two drivers wait for each other for ever). */
+  blocked?: number
 }
 
 const key = (x: number, y: number) => `${Math.round(x * 10)},${Math.round(y * 10)}`
@@ -618,6 +625,17 @@ export class Traffic {
     }
     for (const l of lanes.values()) l.sort((a, b) => prog(b) - prog(a))
 
+    // Cars by 12 m square, to not drive into one across the path (in a
+    // junction, turning, or one that pulled out).
+    const grid = new Map<number, Car[]>()
+    const cell = (x: number, y: number) => Math.floor(x / 12) * 100003 + Math.floor(y / 12)
+    for (const c of this.cars) {
+      const k = cell(c.x, c.y)
+      const l = grid.get(k)
+      if (l) l.push(c)
+      else grid.set(k, [c])
+    }
+
     const remove = new Set<Car>()
     for (const c of this.cars) {
       const w = c.way
@@ -659,6 +677,27 @@ export class Traffic {
           }
         }
       }
+      // 止まれ: out of a side street onto a bigger one without lights, stop
+      // at the line, then go when the way is clear.
+      if (me === 0 && c.next && w.cls === 'minor' && c.next.way.cls !== 'minor' && c.next.way.cls !== 'expressway' && !w.stops.some((s) => s.dir === c.dir && (s.d - c.d) * c.dir > -2) && left < 30 && c.haltedOn !== c.next.way) {
+        // The line is at the edge of the road it comes out on.
+        const nw = c.next.way
+        const line = left - c.len / 2 - (nw.oneway ? (nw.lanes * nw.laneW) / 2 : nw.lanes * nw.laneW) + 0.5
+        if (line < 2.8 && c.v < 0.4) {
+          c.halted = (c.halted ?? 0) + dt
+          const end = pointAt(w, c.dir > 0 ? w.total : 0)
+          // Cars coming along the road, near the corner.
+          const busy = this.cars.some((o) => o !== c && o.v > 1 && Math.abs(o.x - end.x) < 22 && Math.abs(o.y - end.y) < 22 && o.way !== w)
+          if (c.halted > 1.2 && !busy) {
+            c.haltedOn = c.next.way
+            c.halted = 0
+          }
+        }
+        if (c.haltedOn !== c.next.way && line < free) {
+          free = Math.max(0, line)
+          c.why = 'stop sign'
+        }
+      }
       // Red lights.
       for (const s of w.stops) {
         if (s.dir !== c.dir || c.odo < c.clearTo) continue
@@ -692,6 +731,31 @@ export class Traffic {
         }
       }
       if (playerOnStreet) yieldTo(px, py, 1.7, 'player')
+      // Any other car in the way: its front, middle and back.
+      if ((c.blocked ?? 0) < 6) {
+        let car = Infinity
+        const gx = Math.floor(c.x / 12)
+        const gy = Math.floor(c.y / 12)
+        for (let ix = gx - 1; ix <= gx + 1; ix++)
+          for (let iy = gy - 1; iy <= gy + 1; iy++)
+            for (const o of grid.get(ix * 100003 + iy) ?? []) {
+              if (o === c || Math.abs(o.z - c.z) > 3) continue
+              const hx = Math.sin(o.heading)
+              const hy = Math.cos(o.heading)
+              for (const k of [-0.45, 0, 0.45]) {
+                const rx = o.x + hx * o.len * k - c.x
+                const ry = o.y + hy * o.len * k - c.y
+                const along = rx * fx + ry * fy
+                if (along <= 0.5 || along > 16) continue
+                if (Math.abs(rx * fy - ry * fx) < 1.35) car = Math.min(car, along - c.len / 2 - 1.2)
+              }
+            }
+        if (car < free) {
+          free = car
+          c.why = 'car'
+        }
+        c.blocked = car < 3 && c.v < 0.3 ? (c.blocked ?? 0) + dt : 0
+      } else if ((c.blocked = (c.blocked ?? 0) + dt) > 8) c.blocked = 0
       // People on a zebra: a driver stops for them anywhere on it, not only
       // in their own lane.
       for (const q of streetPeople) if (Math.abs(q.x - c.x) < 26 && Math.abs(q.y - c.y) < 26) yieldTo(q.x, q.y, 4, 'walker')

@@ -16,6 +16,7 @@ import {
   type HeightFn,
 } from './geometry'
 import { Crowd } from './Crowd'
+import { Signals } from './Signals'
 import { Cars } from './Cars'
 import type { FlowTime } from './people-flow'
 import { cutAtZebras, laneLines } from './traffic'
@@ -588,6 +589,7 @@ export function World({
           <Landmarks map={map} tiles={tiles} focus={focus} night={sky.night} />
         </Toy>
         <Cars map={map} tiles={tiles} focus={focus} hour={when.hour} night={sky.night} distance={distance} />
+        <Signals map={map} tiles={tiles} />
       </group>
       <WeatherFx focus={focus} rain={sky.rain} snow={sky.snow} />
     </>
