@@ -34,6 +34,7 @@ dist-ssr
 /public/life/
 /public/trains/
 /public/sounds/
+/public/voice/
 /data/*.json
 /data/life/
 !/data/places/

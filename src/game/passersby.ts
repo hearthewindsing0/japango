@@ -12,7 +12,7 @@ type Bank = Approach['lines']
 const L = (ja: string, en: string): ApproachLine => ({ ja, en })
 
 /** Polite: most adults talking to a stranger. */
-const POLITE: Bank = {
+export const POLITE: Bank = {
   greet: [
     L('はい、こんにちは。どうしましたか？', 'Yes, hello. What is it?'),
     L('あ、こんにちは。何かお困りですか？', 'Oh, hello. Do you need help with something?'),
@@ -45,7 +45,7 @@ const POLITE: Bank = {
 }
 
 /** Casual: younger people, friendly. */
-const CASUAL: Bank = {
+export const CASUAL: Bank = {
   greet: [
     L('あ、こんにちは！どうしたの？', 'Oh, hi! What’s up?'),
     L('え、日本語話せるの？すごい！', 'Wait, you speak Japanese? Amazing!'),
@@ -75,7 +75,7 @@ const CASUAL: Bank = {
 }
 
 /** Busy: in a hurry, short answers. */
-const BUSY: Bank = {
+export const BUSY: Bank = {
   greet: [
     L('あ、すみません、ちょっと急いでて…', 'Oh, sorry, I’m in a bit of a hurry…'),
     L('はい、なんでしょう？手短にお願いします。', 'Yes, what is it? Please make it quick.'),

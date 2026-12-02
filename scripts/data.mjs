@@ -57,10 +57,13 @@ export const SETS = {
   trains: (a) => [`public/trains/${a}.`],
   // fetch-sounds.mjs (Map data workflow, when asked); shared by every area
   sounds: () => [`public/sounds/`],
+  // voice-lines.mjs (Voice lines workflow): what people say when you walk
+  // up to them, in VOICEVOX; shared by every area
+  voice: () => [`public/voice/`],
   // fetch-sign-photos.mjs (Sign photos workflow): reference photos of shop signs
   signphotos: (a) => [`data/signphotos/${a}/`],
 }
-const SHARED = new Set(['sounds'])
+const SHARED = new Set(['sounds', 'voice'])
 // Reference material nobody needs to run the game: only pulled when named.
 const ON_REQUEST = new Set(['signphotos'])
 

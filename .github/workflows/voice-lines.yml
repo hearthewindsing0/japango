@@ -1,0 +1,77 @@
+# Voices what people say when the player walks up to them, with VOICEVOX
+# (run here as a service container, nothing to sign up for) and, once the
+# ELEVENLABS_API_KEY repository secret is set, with ElevenLabs (the voices
+# the game prefers), and uploads the clips to the server (R2, the `voice` set in scripts/data.mjs; nothing
+# is committed). Only lines without a clip yet are voiced. Runs by hand from
+# the Actions tab, when the stock lines or the voices change on main, and
+# after the Life workflow writes new people.
+name: Voice lines
+
+on:
+  workflow_dispatch:
+    inputs:
+      redo:
+        description: Voice every line again (otherwise only new ones)
+        type: boolean
+        default: false
+      recast:
+        description: Pick the ElevenLabs voices again (and voice every line again with them)
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - src/game/passersby.ts
+      - src/game/intent.ts
+      - src/game/voices.ts
+      - worker/elevenlabs.ts
+      - scripts/street-lines.mjs
+      - scripts/voice-lines-elevenlabs.mjs
+      - scripts/voice-lines.mjs
+      - scripts/voicevox.mjs
+      - .github/workflows/voice-lines.yml
+  workflow_run:
+    workflows: [Life]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-lines
+  cancel-in-progress: false
+
+jobs:
+  voice:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      VOICEVOX_URL: http://localhost:50021
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+    services:
+      voicevox:
+        image: voicevox/voicevox_engine:cpu-latest
+        ports:
+          - 50021:50021
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+      - name: Install
+        run: |
+          bun install --frozen-lockfile
+          command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+      - name: The people and the clips so far, from the server
+        run: bun scripts/data.mjs pull life voice
+      - name: Voice new lines with VOICEVOX
+        run: bun scripts/voice-lines.mjs ${{ inputs.redo && '--redo' || '' }}
+      - name: Voice new lines with ElevenLabs
+        if: ${{ env.ELEVENLABS_API_KEY != '' }}
+        run: bun scripts/voice-lines-elevenlabs.mjs ${{ inputs.redo && '--redo' || '' }} ${{ inputs.recast && '--recast' || '' }}
+      - name: Upload to the server
+        run: bun scripts/data.mjs push voice

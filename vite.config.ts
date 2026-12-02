@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 
 /** Generated data the game loads; it lives on the server, not in git. */
-const DATA = /^\/(tiles|dict|talk|life|trains|sounds|data|index)\//
+const DATA = /^\/(tiles|dict|talk|life|trains|sounds|voice|data|index)\//
 
 /**
  * In `bun run dev`, data files that aren't in public/ come from the live
