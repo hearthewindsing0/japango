@@ -9,7 +9,8 @@
 // picks again (and so voices every line again).
 // Then one MP3 per line at public/voice/<voice>/<line>.mp3 (elevenClipPath).
 //
-// Needs ELEVENLABS_API_KEY. Usage: bun scripts/voice-lines-elevenlabs.mjs [--redo] [--recast]
+// Needs ELEVENLABS_API_KEY with the permissions Text to Speech, Voices: Read
+// and Voices: Write. Usage: bun scripts/voice-lines-elevenlabs.mjs [--redo] [--recast]
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'

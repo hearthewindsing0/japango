@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { loadAi, npcReply, type AiSettings, type Turn } from './ai'
+import { GateError, gateStatus } from './gate'
 import type { Dict } from './dict'
 import { inputLock } from './input'
 import { NOT_CAUGHT, matchIntent } from './intent'
@@ -13,7 +14,8 @@ import { hush, speak, useListen } from './speech'
 // the mic button), type it, or pick one of a few stock replies. They stop
 // (and their group with them) while you talk, and carry on after.
 //
-// With the player's own AI connected (ai.ts) they answer whatever you say,
+// With the player's own AI connected (ai.ts), or an invite pass (the
+// game's own Claude, worker/npc-reply.ts), they answer whatever you say,
 // in character. Without it, what you say is matched to the nearest stock
 // reply and they answer with their scripted line (intent.ts), so it's free.
 
@@ -101,6 +103,18 @@ export function Approach({
     window.addEventListener('japango:ai', on)
     return () => window.removeEventListener('japango:ai', on)
   }, [])
+  // An invite pass (worker/gate.ts): the game's own Claude answers for
+  // players without an AI of their own.
+  const [pass, setPass] = useState(false)
+  useEffect(() => {
+    if (!near && !chat) return
+    let live = true
+    gateStatus().then((g) => live && setPass(g.open && (g.left ?? 1) > 0))
+    return () => {
+      live = false
+    }
+  }, [!!near || !!chat]) // eslint-disable-line react-hooks/exhaustive-deps
+  const live = !!ai || pass
   const [typed, setTyped] = useState('')
 
   const start = () => {
@@ -120,7 +134,7 @@ export function Approach({
     if (!c || c.thinking || !ja.trim()) return
     const log: Turn[] = [...c.log, { who: 'player', ja }]
     const turn = c.turn + 1
-    if (ai) {
+    if (live) {
       setChat({ ...c, log, heard: { ja }, thinking: true, error: null })
       try {
         const r = await npcReply(ai, c.person, c.group, log, { place: place.where, time: place.time })
@@ -130,7 +144,10 @@ export function Approach({
             : now,
         )
       } catch (e) {
-        setChat((now) => (now ? { ...now, thinking: false, error: e instanceof Error ? e.message : String(e) } : now))
+        // Out of today's calls (or the pass is gone): back to scripted lines.
+        if (e instanceof GateError) setPass(false)
+        const msg = e instanceof GateError ? (e.reason === 'limit' ? 'That’s all the AI chat for today. They’ll answer the stock questions until tomorrow.' : 'Your invite pass has expired. Enter your code again at /unlock/.') : e instanceof Error ? e.message : String(e)
+        setChat((now) => (now ? { ...now, thinking: false, error: msg } : now))
       }
       return
     }
@@ -306,13 +323,13 @@ export function Approach({
             <button
               type="button"
               onClick={onAiSettings}
-              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', ai ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
-              title={ai ? 'Your AI answers for them. Click for AI settings.' : 'Connect your own AI so they can answer anything you say.'}
+              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', live ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
+              title={ai ? 'Your AI answers for them. Click for AI settings.' : pass ? 'Claude answers for them (invite pass). Click for AI settings.' : 'Connect your own AI so they can answer anything you say.'}
             >
-              {ai ? '🤖 AI' : '🤖 Connect AI'}
+              {live ? '🤖 AI' : '🤖 Connect AI'}
             </button>
           </div>
-          {!ai && chat.log.length <= 3 && (
+          {!live && chat.log.length <= 3 && (
             <p className="px-1 text-[0.75em] text-paper-dim">
               Say or type anything. Without your own AI they understand the four questions below; connect one and they answer whatever you say.
             </p>

@@ -70,8 +70,12 @@ jobs:
         run: bun scripts/data.mjs pull life voice
       - name: Voice new lines with VOICEVOX
         run: bun scripts/voice-lines.mjs ${{ inputs.redo && '--redo' || '' }}
+      - name: Upload the VOICEVOX clips
+        # Before ElevenLabs, so a problem there doesn't lose this work.
+        run: bun scripts/data.mjs push voice
       - name: Voice new lines with ElevenLabs
         if: ${{ env.ELEVENLABS_API_KEY != '' }}
         run: bun scripts/voice-lines-elevenlabs.mjs ${{ inputs.redo && '--redo' || '' }} ${{ inputs.recast && '--recast' || '' }}
-      - name: Upload to the server
+      - name: Upload the ElevenLabs clips
+        if: ${{ env.ELEVENLABS_API_KEY != '' }}
         run: bun scripts/data.mjs push voice
