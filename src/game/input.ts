@@ -21,6 +21,29 @@ export const view = { yaw: 0, target: 0 }
 /** On a station platform the camera comes down to eye level: `amount`
  *  eases from 0 (the usual view from above) to 1 (on the platform). */
 export const platformView = { on: false, amount: 0 }
+/** Talking to someone: the camera comes down behind your shoulder (5 or 7
+ *  o'clock) and frames their face. `amount` eases from 0 (the usual view)
+ *  to 1; Player.tsx drives it, Approach.tsx turns it on and off. */
+export const chatView = {
+  on: false,
+  amount: 0,
+  /** Where the people you're talking to stand (map x, y), as they stopped. */
+  people: [] as { x: number; y: number }[],
+  /** Which of them is talking, to lean the framing toward them. */
+  speaker: 0,
+  /** 1: over your right shoulder (5 o'clock); -1: the left (7 o'clock). */
+  side: 1,
+  /** The shoulder in use: `side`, unless a wall is in the way there. */
+  used: 1,
+  /** The chat boxes' top, as a share of the screen height from the top:
+   *  faces are framed in the space above. */
+  uiTop: 1,
+  /** The chat boxes' left and right edges, as shares of the screen width. */
+  uiLeft: 0,
+  uiRight: 1,
+}
+/** Fired on window with the shoulder in use (detail: 1 or -1) when it changes. */
+export const CHAT_SIDE_EVENT = 'japango:chatside'
 export const turnView = (quarters: number) => {
   view.target = Math.round(view.target / (Math.PI / 2) + quarters) * (Math.PI / 2)
 }
@@ -41,6 +64,8 @@ if (typeof window !== 'undefined') {
     }
     if (!e.repeat && e.code === 'KeyQ') turnView(-1)
     if (!e.repeat && e.code === 'KeyE') turnView(1)
+    // In a chat: C swaps which shoulder the camera looks over.
+    if (!e.repeat && e.code === 'KeyC' && chatView.on) chatView.side = -chatView.side
     if (!e.repeat && e.code === 'KeyR') view.target = Math.round(view.yaw / (Math.PI * 2)) * Math.PI * 2
   })
   window.addEventListener('keyup', (e) => {

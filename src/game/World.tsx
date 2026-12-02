@@ -26,7 +26,7 @@ import { Weather as WeatherFx } from './Weather'
 import { LANDMARK_SIGNS } from './Almond'
 import { Landmarks } from './Landmarks'
 import { Toy } from './Toy'
-import { seeThroughGlsl, seeThroughUniforms, type SeeThroughUniforms } from './seeThrough'
+import { SEE_THROUGH_UNIFORMS, seeThroughGlsl, seeThroughUniforms, withChatCut, type SeeThroughUniforms } from './seeThrough'
 
 /** Shared state the world reads every frame: where the player is. */
 export interface Focus {
@@ -318,7 +318,7 @@ function buildingMaterial(uniforms: SeeThroughUniforms & { uNight: { value: numb
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec3 uPlayer; uniform vec3 uCam; uniform float uNight;
+        ${SEE_THROUGH_UNIFORMS} uniform float uNight;
         varying float vWall; varying float vU; varying float vTop; varying float vBase; varying vec3 vWorld; varying vec2 vSeg;
         float roundBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }`,
       )
@@ -457,6 +457,14 @@ function Trees({ tile, clip }: { tile: MapTile; clip: THREE.Plane[] }) {
     [],
   )
 
+  // Both open up between the camera and a face while you talk (seeThrough.ts).
+  const trunkMat = useDisposable(() => withChatCut(new THREE.MeshLambertMaterial({ color: COLORS.trunk })), [])
+  const crownMat = useDisposable(() => withChatCut(new THREE.MeshLambertMaterial({ flatShading: true })), [])
+  useLayoutEffect(() => {
+    trunkMat.clippingPlanes = clip
+    crownMat.clippingPlanes = clip
+  }, [trunkMat, crownMat, clip])
+
   useLayoutEffect(() => {
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -486,12 +494,8 @@ function Trees({ tile, clip }: { tile: MapTile; clip: THREE.Plane[] }) {
 
   return (
     <group>
-      <instancedMesh ref={trunks} args={[trunkGeo, undefined, count]} castShadow>
-        <meshLambertMaterial color={COLORS.trunk} clippingPlanes={clip} />
-      </instancedMesh>
-      <instancedMesh ref={crowns} args={[crownGeo, undefined, count]} castShadow receiveShadow>
-        <meshLambertMaterial flatShading clippingPlanes={clip} />
-      </instancedMesh>
+      <instancedMesh ref={trunks} args={[trunkGeo, trunkMat, count]} castShadow />
+      <instancedMesh ref={crowns} args={[crownGeo, crownMat, count]} castShadow receiveShadow />
     </group>
   )
 }

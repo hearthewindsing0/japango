@@ -195,7 +195,10 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       // Only those near the player: the rest are too far to talk to.
       const f = lifeLive.player
       const out = []
-      for (const w of walkers) if (w.on && Math.abs(w.x - f.x) < 8 && Math.abs(w.y - f.y) < 8) out.push({ id: w.id, x: w.x, y: w.y, walking: true, person: () => passerby(w.id, w.seed, w.look) })
+      // Walk lines run on into the next tile, but each tile only draws its
+      // own ground (clipped at the edges): past it, they're out of sight.
+      const seen = (w: Walker) => w.x >= tile.x0 && w.x < tile.x1 && w.y >= tile.y0 && w.y < tile.y1
+      for (const w of walkers) if (w.on && seen(w) && Math.abs(w.x - f.x) < 8 && Math.abs(w.y - f.y) < 8) out.push({ id: w.id, x: w.x, y: w.y, walking: true, person: () => passerby(w.id, w.seed, w.look) })
       return out
     })
     return () => {

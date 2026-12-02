@@ -371,6 +371,8 @@ export interface Approachable {
   walking: boolean
   /** Where they are now, for the marker over their head. */
   where: () => { x: number; y: number } | null
+  /** Where each of `group` is now (same order), for the chat camera. */
+  spots: () => { x: number; y: number }[]
 }
 
 /** Polls who is close enough to talk to, a few times a second. */
@@ -408,11 +410,16 @@ export function useApproachable(life: Life | null, focus: { current: { x: number
       let next: Approachable | null = null
       if (best) {
         const b = best
+        // Their group: those standing with them, or walking along with
+        // them (who stop too).
+        const group = [b.person, ...all.filter((w) => w.person.id !== b.person.id && w.walking === b.walking && w.outing.id === b.outing.id && Math.hypot(w.x - b.x, w.y - b.y) < NEAR_GROUP).map((w) => w.person)]
         next = {
           person: b.person,
-          // Their group: those standing with them, or walking along with
-          // them (who stop too).
-          group: [b.person, ...all.filter((w) => w.person.id !== b.person.id && w.walking === b.walking && w.outing.id === b.outing.id && Math.hypot(w.x - b.x, w.y - b.y) < NEAR_GROUP).map((w) => w.person)],
+          group,
+          spots: () => {
+            const now = life ? whereabouts(life, tokyoMinute(new Date())) : []
+            return group.map((p) => now.find((w) => w.person.id === p.id) ?? b).map((w) => ({ x: w.x, y: w.y }))
+          },
           outing: b.outing,
           walking: b.walking,
           where: () => {
@@ -429,6 +436,10 @@ export function useApproachable(life: Life | null, focus: { current: { x: number
           person: people[mates.indexOf(fig)],
           group: people,
           walking: fig.walking,
+          spots: () => {
+            const now = streetLive.get(src)?.() ?? []
+            return mates.map((m) => now.find((w) => w.id === m.id) ?? m).map((w) => ({ x: w.x, y: w.y }))
+          },
           where: () => {
             const w = streetLive.get(src)?.().find((w) => w.id === id)
             return w ? { x: w.x, y: w.y } : null
