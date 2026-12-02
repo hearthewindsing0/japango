@@ -6,7 +6,7 @@ import type { Dict } from './dict'
 import { inputLock } from './input'
 import { NOT_CAUGHT, matchIntent } from './intent'
 import { jaSegments, pickWord, type WordPick } from './JaText'
-import { lifeLive, type Approachable, type ApproachLine, type LifePerson } from './life'
+import { holdUp, lifeLive, type Approachable, type ApproachLine, type LifePerson } from './life'
 import { hush, speak, useListen } from './speech'
 
 // Walking up to someone: a "Join the conversation" prompt (Space, or tap
@@ -196,11 +196,17 @@ export function Approach({
   useEffect(() => {
     if (!chat) return
     const ids = chat.group.map((p) => p.id)
+    const from = Date.now()
     for (const id of ids) lifeLive.paused.add(id)
     inputLock.on = true
     onChat(true)
     return () => {
-      for (const id of ids) lifeLive.paused.delete(id)
+      // They walk on from where they stopped, not from where their day
+      // says they'd be by now.
+      for (const id of ids) {
+        lifeLive.paused.delete(id)
+        holdUp(id, (Date.now() - from) / 1000)
+      }
       inputLock.on = false
       if (lifeLive.speaking?.outing === 'player') lifeLive.speaking = null
       onChat(false)

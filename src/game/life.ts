@@ -240,8 +240,10 @@ export function whereabouts(life: Life, minute: number): Whereabouts[] {
   for (const [id, legs] of life.legsOf) {
     const person = life.people.get(id)
     if (!person) continue
+    // Someone kept talking by the player runs that much behind their day.
+    const own = minute - lateBy(id)
     // A day runs past midnight: 00:30 is also 24:30 of the day before.
-    for (const m of [minute, minute + 1440]) {
+    for (const m of [own, own + 1440]) {
       let found: Whereabouts | null = null
       for (let i = 0; i < legs.length; i++) {
         const { leg, outing } = legs[i]
@@ -313,6 +315,32 @@ export const lifeLive = {
   paused: new Set<string>(),
   /** Where the player is, for people to face them while talking. */
   player: { x: 0, y: 0 },
+  /** How far behind their day each person is after stopping to talk to
+   *  the player: seconds, as of a moment (ms). */
+  late: new Map<string, { s: number; at: number }>(),
+}
+
+/** After a chat they pick up their walk where they stopped, then walk a
+ *  little quicker until they're back on their day's schedule. */
+const CATCH_UP = 0.25 // seconds made up per second
+
+/** Minutes someone runs behind their day, from chats with the player. */
+function lateBy(id: string, now = Date.now()) {
+  const l = lifeLive.late.get(id)
+  if (!l) return 0
+  const s = l.s - (CATCH_UP * (now - l.at)) / 1000
+  if (s > 0) return s / 60
+  lifeLive.late.delete(id)
+  return 0
+}
+
+/** Someone stood talking to the player for `seconds`: they fall that much
+ *  behind their day (and catch up after). */
+export function holdUp(id: string, seconds: number) {
+  // Passers-by and talking pairs (streetLive) have no day to keep to.
+  if (/^(crowd|spot):/.test(id)) return
+  const now = Date.now()
+  lifeLive.late.set(id, { s: lateBy(id, now) * 60 + seconds, at: now })
 }
 
 /** Someone on the street who isn't in the life data: a passer-by
@@ -382,7 +410,9 @@ export function useApproachable(life: Life | null, focus: { current: { x: number
         const b = best
         next = {
           person: b.person,
-          group: b.walking ? [b.person] : all.filter((w) => !w.walking && w.outing.id === b.outing.id).map((w) => w.person),
+          // Their group: those standing with them, or walking along with
+          // them (who stop too).
+          group: [b.person, ...all.filter((w) => w.person.id !== b.person.id && w.walking === b.walking && w.outing.id === b.outing.id && Math.hypot(w.x - b.x, w.y - b.y) < NEAR_GROUP).map((w) => w.person)],
           outing: b.outing,
           walking: b.walking,
           where: () => {
@@ -476,7 +506,8 @@ export function useLifeTalk(life: Life | null, focus: { current: { x: number; y:
           cur.until = now + NOTE_MS
         } else cur = null
       }
-      lifeLive.speaking = cur && cur.line >= 0 ? { outing: cur.spot.id, person: cur.talk.lines[cur.line].s } : null
+      // (The player's own chat, Approach.tsx, keeps its speaker.)
+      if (lifeLive.speaking?.outing !== 'player') lifeLive.speaking = cur && cur.line >= 0 ? { outing: cur.spot.id, person: cur.talk.lines[cur.line].s } : null
       let next: Caption | null = null
       if (cur) {
         const d = Math.hypot(cur.spot.x - f.x, cur.spot.y - f.y)
@@ -492,7 +523,7 @@ export function useLifeTalk(life: Life | null, focus: { current: { x: number; y:
     const timer = window.setInterval(tick, 200)
     return () => {
       window.clearInterval(timer)
-      lifeLive.speaking = null
+      if (lifeLive.speaking?.outing !== 'player') lifeLive.speaking = null
     }
   }, [life, focus])
   return caption
