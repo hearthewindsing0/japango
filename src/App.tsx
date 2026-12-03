@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AREA_ID } from './game/area'
 import { hoursToday, isOpen, tokyoWeekMinute } from './game/hours'
-import { autopilot, input, turnView, view } from './game/input'
+import { CHAT_SIDE_EVENT, autopilot, chatView, input, turnView, view } from './game/input'
 import { LabelLayerSync, Labels } from './game/Labels'
 import { discoveryNear, loadMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
@@ -33,7 +33,7 @@ import { BarMenu } from './game/BarMenu'
 import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
-import { loadLife, useApproachable, useLifeTalk, type Life } from './game/life'
+import { loadLife, streetLive, useApproachable, useLifeTalk, type Life } from './game/life'
 import { Approach, TALK_EVENT } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
@@ -85,7 +85,7 @@ export default function App() {
   // In development, expose where you are for testing (screenshots, scripts).
   if (import.meta.env.DEV) (window as unknown as { __focus: typeof focus }).__focus = focus
   // For poking at the player from the console while developing.
-  if (import.meta.env.DEV) (window as unknown as { japango: unknown }).japango = { focus }
+  if (import.meta.env.DEV) (window as unknown as { japango: unknown }).japango = { focus, chatView, streetLive }
   const [bigMap, setBigMap] = useState(false)
   const labelLayer = useRef<HTMLDivElement>(null)
 
@@ -373,6 +373,13 @@ export default function App() {
   useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted, credits: soundCredits })
   // Walking up to someone to talk (Space), which pauses listening in.
   const [chatting, setChatting] = useState(false)
+  // Which shoulder the chat camera looks over: 1 right (5 o'clock), -1 left.
+  const [chatSide, setChatSide] = useState(1)
+  useEffect(() => {
+    const on = (e: Event) => setChatSide((e as CustomEvent<number>).detail)
+    window.addEventListener(CHAT_SIDE_EVENT, on)
+    return () => window.removeEventListener(CHAT_SIDE_EVENT, on)
+  }, [])
   // Bring-your-own-AI settings (ai.ts), and finishing an OpenRouter sign-in
   // when the page comes back from one.
   const [aiOpen, setAiOpen] = useState(false)
@@ -502,6 +509,12 @@ export default function App() {
   // the left column and the bottom stack never grow into each other.
   const bottomBusy = !book && !!(caption || here || sign || door || (!under && (approachable || chatting)))
   const tight = hud.height < 640 || hud.width < 520
+  // The chat boxes go to the side away from your back (see Player.tsx).
+  const chatDock = chatting && !book && hud.width >= 900 && hud.width / hud.height >= 1.25 ? (chatSide === 1 ? 'right' : 'left') : null
+  // While talking, the place card and map step out of the way: the chat
+  // boxes and their faces get the whole screen. (You can't walk while
+  // talking, so the d-pad goes too.)
+  const chatClear = chatting && !book
   const creditsBox = credits ? (
             <Panel size="sm" className="hud-scroll pointer-events-auto max-h-[calc(var(--hud-h)*0.5)] w-[min(32rem,calc(var(--hud-w)-24px))] overflow-y-auto px-3 py-2.5 text-xs leading-relaxed [&_a]:text-sora [&_a]:underline">
               <PanelTitle
@@ -588,7 +601,7 @@ export default function App() {
         <LabelLayerSync layer={labelLayer} />
       </Canvas>
 
-      {!under && phase === 'play' && <Labels scale={hud.labelScale} map={map} tiles={tiles} x={pos.x} y={pos.y} distance={distance} layer={labelLayer} />}
+      {!under && phase === 'play' && !chatting && <Labels scale={hud.labelScale} map={map} tiles={tiles} x={pos.x} y={pos.y} distance={distance} layer={labelLayer} />}
 
       {phase === 'title' && <Title saved={avatar} scale={hud.scale} width={hud.width} height={hud.height} onStart={() => setPhase('create')} onContinue={play} />}
       {phase === 'create' && <Creator initial={avatar ?? DEFAULT_AVATAR} scale={hud.scale} width={hud.width} height={hud.height} onDone={arrive} onBack={() => setPhase('title')} />}
@@ -616,7 +629,7 @@ export default function App() {
           style={{ width: hud.width, height: hud.height, '--hud-w': `${hud.width}px`, '--hud-h': `${hud.height}px` } as React.CSSProperties}
         >
           {/* Top left: where you are, and the place you're next to. */}
-          <div className="absolute top-3 left-3 flex w-[min(22rem,calc(100%-220px))] min-w-[150px] flex-col gap-2">
+          <div className={cn('absolute top-3 left-3 flex w-[min(22rem,calc(100%-220px))] min-w-[150px] flex-col gap-2', chatClear && 'hidden')}>
             <Panel size="sm" className="pointer-events-auto px-3.5 py-2.5">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-pixel text-2xl leading-tight">{ja(map.name)}</span>
@@ -673,7 +686,7 @@ export default function App() {
           </div>
   
           {/* Top right: the map, with the A−/A+ buttons under it. */}
-          <div className={cn('absolute top-3 right-3 max-w-[calc(100%-24px)]', bigMap && 'z-[5]')} onClick={(e) => e.stopPropagation()}>
+          <div className={cn('absolute top-3 right-3 max-w-[calc(100%-24px)]', bigMap && 'z-[5]', chatClear && 'hidden')} onClick={(e) => e.stopPropagation()}>
             <Minimap
               map={map}
               tiles={tiles}
@@ -703,9 +716,16 @@ export default function App() {
           <div
             className={cn(
               'absolute flex flex-col gap-3',
-              coarse && hud.width < 680 ? 'bottom-[228px]' : 'bottom-[76px]',
-              // On a short screen, beside the map instead of under it.
-              hud.height < 430 ? 'left-3 w-[min(34rem,calc(100%-220px))] items-start' : 'left-1/2 w-[min(34rem,calc(100%-24px))] -translate-x-1/2 items-center',
+              coarse && hud.width < 680 && !chatting ? 'bottom-[228px]' : 'bottom-[76px]',
+              // Talking to someone on a wide screen: off to the side, so
+              // their face has the middle (the camera is over your
+              // shoulder, and your back takes the other side).
+              chatDock
+                ? cn('w-[min(30rem,40%)] items-stretch', chatDock === 'right' ? 'right-3' : 'left-3')
+                : // On a short screen, beside the map instead of under it.
+                  hud.height < 430
+                  ? 'left-3 w-[min(34rem,calc(100%-220px))] items-start'
+                  : 'left-1/2 w-[min(34rem,calc(100%-24px))] -translate-x-1/2 items-center',
             )}
           >
             {wordHint && dict && !book && (caption || approachable || chatting) && (
@@ -846,7 +866,7 @@ export default function App() {
               ]}
             />
           </div>
-          {coarse && (
+          {coarse && !chatting && (
             <div className={`pointer-events-auto absolute right-3 ${hud.width >= 680 ? 'bottom-3' : 'bottom-[76px]'}`} onClick={(e) => e.stopPropagation()}>
               <DPad size={140} onPress={input.press} onRelease={input.release} onTurn={turnView} />
             </div>

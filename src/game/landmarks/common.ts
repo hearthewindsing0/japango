@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { isBlocked, type GameMap, type MapTile, type Poi } from '../map'
-import { seeThroughGlsl, type SeeThroughUniforms } from '../seeThrough'
+import { SEE_THROUGH_UNIFORMS, seeThroughGlsl, type SeeThroughUniforms } from '../seeThrough'
 
 // Shared bits for hand-made landmarks (ALMOND, Maman, Mori Tower, ...):
 // finding a place's building among the loaded tiles, and materials that get
@@ -67,7 +67,7 @@ export function seeThrough<M extends THREE.Material>(m: M, uniforms: SeeThroughU
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uPlayer; uniform vec3 uCam; varying vec3 vWorld;\nconst float vBase = ${base.toFixed(2)};`)
+      .replace('#include <common>', `#include <common>\n${SEE_THROUGH_UNIFORMS} varying vec3 vWorld;\nconst float vBase = ${base.toFixed(2)};`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${seeThroughGlsl(opts)}`)
   }
   m.customProgramCacheKey = () => `see-${base.toFixed(2)}-${JSON.stringify(opts ?? {})}`
