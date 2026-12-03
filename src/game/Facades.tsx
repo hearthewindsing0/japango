@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { ATLAS, buildFacades } from './facades'
 import type { HeightFn } from './geometry'
 import { cellAt, groundAt, type GameMap, type MapTile } from './map'
-import { seeThroughGlsl, seeThroughUniforms } from './seeThrough'
+import { SEE_THROUGH_UNIFORMS, seeThroughGlsl, seeThroughUniforms } from './seeThrough'
 import type { Focus } from './World'
 
 // Draws facades.ts's details for one tile: painted parts, and the tenant
@@ -148,7 +148,7 @@ function facadeMaterial(uniforms: ReturnType<typeof seeThroughUniforms> & { uNig
       .replace('#include <common>', `#include <common>\nattribute float aGlow; varying float vGlow; varying vec3 vWorld;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${map ? '1.0' : 'aGlow'};\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uPlayer; uniform vec3 uCam; uniform float uNight; varying float vGlow; varying vec3 vWorld;`)
+      .replace('#include <common>', `#include <common>\n${SEE_THROUGH_UNIFORMS} uniform float uNight; varying float vGlow; varying vec3 vWorld;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nfloat vBase = uPlayer.y - 1.0;\n${seeThroughGlsl()}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * uNight * ${map ? 1.15 : 1.3};`)
   }

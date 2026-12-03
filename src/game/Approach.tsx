@@ -3,7 +3,7 @@ import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { loadAi, npcReply, type AiSettings, type Turn } from './ai'
 import { GateError, gateStatus } from './gate'
 import type { Dict } from './dict'
-import { inputLock } from './input'
+import { chatView, inputLock } from './input'
 import { NOT_CAUGHT, matchIntent } from './intent'
 import { jaSegments, pickWord, type WordPick } from './JaText'
 import { holdUp, lifeLive, type Approachable, type ApproachLine, type LifePerson } from './life'
@@ -45,6 +45,8 @@ interface Heard {
 interface Chat {
   person: LifePerson
   group: LifePerson[]
+  /** Where each of the group stood when the chat started (they stay put). */
+  spots: { x: number; y: number }[]
   step: Step
   line: ApproachLine
   /** How many times they've answered, to vary the lines. */
@@ -116,12 +118,38 @@ export function Approach({
   }, [!!near || !!chat]) // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!ai || pass
   const [typed, setTyped] = useState('')
+  // The chat boxes' top edge, so the camera frames faces above them.
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el || !chat) return
+    const measure = () => {
+      const r = el.getBoundingClientRect()
+      chatView.uiTop = Math.min(1, Math.max(0, r.top / Math.max(1, window.innerHeight)))
+      chatView.uiLeft = r.left / Math.max(1, window.innerWidth)
+      chatView.uiRight = r.right / Math.max(1, window.innerWidth)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    // It also moves without changing size (docked to the other side).
+    const timer = window.setInterval(measure, 300)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.clearInterval(timer)
+      window.removeEventListener('resize', measure)
+      chatView.uiTop = 1
+      chatView.uiLeft = 0
+      chatView.uiRight = 1
+    }
+  }, [!!chat]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = () => {
     if (!near || chat) return
     const turn = Math.floor(Math.random() * 3)
     const line = lineFor(near.person, 'greet', turn)
-    setChat({ person: near.person, group: near.group, step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null })
+    setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null })
   }
   const end = () => {
     hush()
@@ -199,8 +227,13 @@ export function Approach({
     const from = Date.now()
     for (const id of ids) lifeLive.paused.add(id)
     inputLock.on = true
+    // The camera comes down over your shoulder (Player.tsx).
+    chatView.people = chat.spots
+    chatView.speaker = Math.max(0, chat.group.indexOf(chat.person))
+    chatView.on = true
     onChat(true)
     return () => {
+      chatView.on = false
       // They walk on from where they stopped, not from where their day
       // says they'd be by now.
       for (const id of ids) {
@@ -255,7 +288,7 @@ export function Approach({
   }
   const h = chat.heard
   return (
-    <div className="pointer-events-auto flex w-full flex-col gap-2">
+    <div ref={box} className="pointer-events-auto flex w-full flex-col gap-2">
       {/* What you said, as the game heard it. */}
       {(h || mic.listening) && (
         <div className="corner-sm self-end max-w-[90%] bg-paper px-3 py-1.5 text-ink drop-hard-sm [&_rt]:text-ink/60">

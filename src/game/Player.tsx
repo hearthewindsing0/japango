@@ -3,8 +3,9 @@ import { useRef } from 'react'
 import { AvatarFigure, emptyRig, type AvatarRig } from './AvatarFigure'
 import type { Avatar } from './avatar'
 import * as THREE from 'three'
-import { autopilot, input, platformView, view } from './input'
+import { CHAT_SIDE_EVENT, autopilot, chatView, input, platformView, view } from './input'
 import { circleBlocked, groundAt, isBlocked, type GameMap } from './map'
+import { chatCut, seeThroughCone } from './seeThrough'
 import type { Underground } from './station'
 import type { Focus } from './World'
 
@@ -20,6 +21,17 @@ const PLATFORM_EYE = 2.1
  *  and a wider one on the platform. */
 const FOV = 24
 const PLATFORM_FOV = 62
+/** Talking to someone: the camera comes down behind your shoulder, about
+ *  where your own eyes would be, a step back (meters). */
+const CHAT_BACK = 2.5
+const CHAT_HEIGHT = 2.05
+/** Their face: a toy person's eyes are about this high. */
+const CHAT_FACE = 1.5
+/** The narrowest the chat lens gets (vertical, degrees), and the widest. */
+const CHAT_FOV = 38
+const CHAT_FOV_MAX = 72
+/** How much of the view, side to side, a lone person and your shoulder take. */
+const CHAT_HALF_WIDTH = (26 * Math.PI) / 180
 /** How much further back the long lens sits than the old 38° one, to frame the same view. */
 export const LENS = Math.tan((38 / 2) * (Math.PI / 180)) / Math.tan((FOV / 2) * (Math.PI / 180))
 
@@ -47,6 +59,104 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
   const camera = useThree((st) => st.camera)
   const placed = useRef(false)
   const onPlatform = useRef<string | null>(null)
+  const look = useRef(new THREE.Vector3()).current
+  const lookAt = useRef(new THREE.Vector3()).current
+  /** The chat shot's aim and lens, eased. */
+  const held = useRef({ on: false, look: new THREE.Vector3(), fov: FOV, yaw: 0, across: 1 })
+
+  /** The over-the-shoulder shot while talking: where the camera sits
+   *  (as a turn, distance and height from the player), which way it
+   *  looks, and how wide. */
+  const chatShot = (px: number, py: number, ground: number, gx: number, gy: number, aspect: number) => {
+    const people = chatView.people
+    const sp = people[chatView.speaker] ?? people[0]
+    // Aim between the group's middle and whoever is talking.
+    const ax = gx + (sp.x - gx) * 0.35
+    const ay = gy + (sp.y - gy) * 0.35
+    const a = Math.atan2(ax - px, ay - py)
+    const fx = Math.sin(a)
+    const fy = Math.cos(a)
+    // Your right, as you face them (screen right, seen from behind).
+    const rx = -Math.cos(a)
+    const ry = Math.sin(a)
+    // Far enough to the side that your head doesn't hide theirs: toy heads
+    // are big, so the closer they stand, the further out it goes.
+    const reach = Math.hypot(ax - px, ay - py)
+    let lat = 0.9
+    const apart = Math.atan(0.4 / CHAT_BACK) + Math.atan(0.4 / (CHAT_BACK + reach)) + 0.03
+    while (lat < 1.6 && Math.atan(lat / CHAT_BACK) - Math.atan(lat / (CHAT_BACK + reach)) < apart) lat += 0.1
+    // Over the shoulder you picked if there's room, else the other one;
+    // closer in if a wall is right behind you.
+    const free = (x: number, y: number) => !circleBlocked(map, x, y, 0.25)
+    let cx = px - fx * 1.2
+    let cy = py - fy * 1.2
+    let used = chatView.side
+    // Back off less before trying the other shoulder.
+    find: for (let b = CHAT_BACK; b >= 1.2; b -= 0.25) {
+      for (const side of [chatView.side, -chatView.side]) {
+        const x = px - fx * b + rx * side * lat
+        const y = py - fy * b + ry * side * lat
+        if (free(x, y) && free((x + px) / 2, (y + py) / 2)) {
+          cx = x
+          cy = y
+          used = side
+          break find
+        }
+      }
+    }
+    if (used !== chatView.used) {
+      chatView.used = used
+      window.dispatchEvent(new CustomEvent(CHAT_SIDE_EVENT, { detail: used }))
+    }
+    const camY = ground + CHAT_HEIGHT
+    // The room the chat boxes leave: beside them when they're docked to a
+    // side (wide screens), above them otherwise (phones).
+    const u = { top: chatView.uiTop, left: chatView.uiLeft, right: chatView.uiRight }
+    const docked = u.left >= 0.5 || u.right <= 0.5
+    const x0 = docked && u.left >= 0.5 ? 0 : docked ? u.right : 0
+    const x1 = docked && u.left >= 0.5 ? u.left : 1
+    const y1 = docked ? 1 : Math.max(0.3, u.top)
+    // Fit them in, side to side, with room for a body either side, and the
+    // near edge of your own back so the shot reads as over your shoulder.
+    const center = Math.atan2(gx - cx, gy - cy)
+    let lo = Infinity
+    let hi = -Infinity
+    const fit = (x: number, y: number, body: number) => {
+      const d = Math.max(0.5, Math.hypot(x - cx, y - cy))
+      const t0 = Math.atan2(x - cx, y - cy) - center
+      const t = Math.atan2(Math.sin(t0), Math.cos(t0))
+      const m = Math.atan(body / d)
+      lo = Math.min(lo, t - m)
+      hi = Math.max(hi, t + m)
+    }
+    for (const p of people) fit(p.x, p.y, 0.5)
+    fit(px, py, 0)
+    // How wide the whole picture must be for that to fill the free room.
+    const share = Math.max(0.3, x1 - x0)
+    const need = Math.max(CHAT_HALF_WIDTH, (hi - lo) / 2 + 0.05)
+    const halfW = Math.atan(Math.tan(need) / share)
+    const fov = Math.min(CHAT_FOV_MAX, Math.max(CHAT_FOV, (2 * Math.atan(Math.tan(halfW) / Math.max(0.3, aspect)) * 180) / Math.PI))
+    const realHalfW = Math.atan(Math.tan((fov * Math.PI) / 360) * aspect)
+    // Turn so the middle of all that sits in the middle of the free room
+    // (a bigger yaw is further left on screen).
+    const ndcX = x0 + x1 - 1
+    const lookYaw = center + (lo + hi) / 2 + Math.atan(ndcX * Math.tan(realHalfW))
+    // Up and down: their face a little above the middle of the free room.
+    const faceY = groundAt(map, ax, ay) + CHAT_FACE
+    const el = Math.atan2(faceY - camY, Math.hypot(ax - cx, ay - cy))
+    const frac = Math.min(0.42, Math.max(0.2, y1 * 0.45))
+    const lift = Math.atan((1 - 2 * frac) * Math.tan((fov * Math.PI) / 360))
+    const pitch = el - lift
+    const lookV = new THREE.Vector3(Math.sin(lookYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(lookYaw) * Math.cos(pitch))
+    chatCut.uAim.value.set(ax, faceY, ay)
+    return {
+      yaw: Math.atan2(cx - px, cy - py),
+      across: Math.max(0.1, Math.hypot(cx - px, cy - py)),
+      up: CHAT_HEIGHT,
+      look: lookV,
+      fov,
+    }
+  }
 
   /** One step: on the street, or underground once you've gone down an
    *  exit's stairs. */
@@ -117,6 +227,23 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
       tryMove(f.x, f.y + iy * step)
     }
 
+    // Talking to someone: turn to face them (the middle of their group).
+    const people = chatView.people
+    const chatOn = chatView.on && people.length > 0 && !f.under
+    chatView.amount = placed.current ? damp(chatView.amount, chatOn ? 1 : 0, 3.2, dt) : chatOn ? 1 : 0
+    if (chatView.amount < 0.002 && !chatOn) chatView.amount = 0
+    let gx = 0
+    let gy = 0
+    for (const p of people) {
+      gx += p.x / Math.max(1, people.length)
+      gy += p.y / Math.max(1, people.length)
+    }
+    if (chatOn && Math.hypot(gx - f.x, gy - f.y) > 0.2) {
+      let diff = Math.atan2(gx - f.x, gy - f.y) - st.heading
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+      st.heading += diff * (1 - Math.exp(-6 * dt))
+    }
+
     // Walk cycle.
     const moving = st.speed > 0.3
     st.phase += dt * st.speed * 2.4
@@ -153,13 +280,40 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     platformView.amount = placed.current ? damp(platformView.amount, plat ? 1 : 0, 4, dt) : plat ? 1 : 0
     const k = platformView.amount
     const cam = camera as THREE.PerspectiveCamera
-    const fov = FOV + (PLATFORM_FOV - FOV) * k
-    const near = 0.5 - 0.3 * k
+    const c = chatView.amount
+    // Eased both ways, so it sets off and settles gently.
+    const e = c * c * (3 - 2 * c)
+    const raw = e > 0 ? chatShot(f.x, f.y, st.ground, gx, gy, cam.aspect) : null
+    // Eased, so a change of shoulder or the chat boxes moving across glide
+    // rather than cut.
+    const sm = held.current
+    if (!raw) sm.on = false
+    else if (!sm.on) {
+      sm.on = true
+      sm.look.copy(raw.look)
+      sm.fov = raw.fov
+      sm.yaw = raw.yaw
+      sm.across = raw.across
+    } else {
+      sm.look.lerp(raw.look, 1 - Math.exp(-5 * dt)).normalize()
+      sm.fov = damp(sm.fov, raw.fov, 5, dt)
+      // Round behind you (an arc), not through your head.
+      sm.yaw += Math.atan2(Math.sin(raw.yaw - sm.yaw), Math.cos(raw.yaw - sm.yaw)) * (1 - Math.exp(-4 * dt))
+      sm.across = damp(sm.across, raw.across, 4, dt)
+    }
+    const shot = raw && { ...raw, look: sm.look, fov: sm.fov, yaw: sm.yaw, across: sm.across }
+    const fov = (FOV + (PLATFORM_FOV - FOV) * k) * (1 - e) + (shot?.fov ?? FOV) * e
+    const near = 0.5 - 0.3 * Math.max(k, e)
     if (Math.abs(cam.fov - fov) > 0.05 || Math.abs(cam.near - near) > 0.01) {
       cam.fov = fov
       cam.near = near
       cam.updateProjectionMatrix()
     }
+    // The see-through hole shrinks: this close, a big one would eat the
+    // walls beside you.
+    seeThroughCone.value = 1 - 0.85 * e
+    chatCut.uCut.value = e
+    chatCut.uCam.value.copy(camera.position)
 
     // Camera: behind and above the player, turned by the view's yaw.
     view.yaw = placed.current ? damp(view.yaw, view.target, 7, dt) : view.target
@@ -179,22 +333,39 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     const back = Math.cos(pitch) * dist
     // Close in, a little higher, to see over the player's head.
     const rise = Math.sin(pitch) * dist * (1 - k) + (PLATFORM_EYE + Math.max(0, 4 - low) * 0.2) * k
-    const cx = f.x + Math.sin(view.yaw) * back
-    const cy = st.ground + rise
-    const cz = f.y + Math.cos(view.yaw) * back
-    if (!placed.current) {
-      camera.position.set(cx, cy, cz)
-      placed.current = true
-    } else {
-      camera.position.x = damp(camera.position.x, cx, 8, dt)
-      camera.position.y = damp(camera.position.y, cy, 8, dt)
-      camera.position.z = damp(camera.position.z, cz, 8, dt)
-    }
     // Look at the player's chest from above; on a platform, ahead along it
     // at about head height, so the boards and signs are in view.
     const lookY = 0.8 * (1 - k) + 1.5 * k
     const ahead = back + 8 * k
-    camera.lookAt(camera.position.x - Math.sin(view.yaw) * ahead, cy - rise + lookY + (camera.position.y - cy), camera.position.z - Math.cos(view.yaw) * ahead)
+    look.set(-Math.sin(view.yaw) * ahead, lookY - rise, -Math.cos(view.yaw) * ahead)
+    let yaw = view.yaw
+    let across = back
+    let up = rise
+    if (shot) {
+      // From the view above down to the shoulder: swing round the player
+      // (the shorter way), closing in on a log scale so the long drop
+      // from overhead doesn't rush the last few meters.
+      const turn = Math.atan2(Math.sin(shot.yaw - yaw), Math.cos(shot.yaw - yaw))
+      yaw += turn * e
+      across = Math.exp(Math.log(Math.max(0.1, back)) * (1 - e) + Math.log(shot.across) * e)
+      up = Math.exp(Math.log(Math.max(0.1, rise)) * (1 - e) + Math.log(shot.up) * e)
+      look.normalize().multiplyScalar(1 - e).addScaledVector(shot.look, e)
+    }
+    const cx = f.x + Math.sin(yaw) * across
+    const cy = st.ground + up
+    const cz = f.y + Math.cos(yaw) * across
+    if (!placed.current) {
+      camera.position.set(cx, cy, cz)
+      placed.current = true
+    } else {
+      // Quicker while talking, so the shot holds steady on them.
+      const rate = 8 + 10 * e
+      camera.position.x = damp(camera.position.x, cx, rate, dt)
+      camera.position.y = damp(camera.position.y, cy, rate, dt)
+      camera.position.z = damp(camera.position.z, cz, rate, dt)
+    }
+    lookAt.copy(camera.position).add(look)
+    camera.lookAt(lookAt)
 
     if (Math.hypot(f.x - st.lastX, f.y - st.lastY) > 1 || st.lastUnder !== !!f.under) {
       st.lastX = f.x

@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { PARTS, UMBRELLAS, hasPart, paintOf, randomLook, type Look } from './character'
-import { streetLive } from './life'
+import { lifeLive, streetLive } from './life'
 import { hashId, passerby } from './passersby'
 import { talkLive, type Talk } from './talk'
 
@@ -72,15 +72,32 @@ function SpotPair({ spot, voices, rain }: { spot: string; voices: [string, strin
   const group = useRef<THREE.Group>(null)
   const a = useRef<THREE.Group>(null)
   const b = useRef<THREE.Group>(null)
-  useFrame(() => {
+  // Which way each faces: each other, or you while you talk to them.
+  const facing = useRef<[number, number] | null>(null)
+  useFrame((_, dt) => {
     const place = talkLive.places.get(spot)
     if (!group.current) return
     group.current.visible = !!place
     if (!place) return
     a.current?.position.set(place.a.x, place.ground, place.a.y)
     b.current?.position.set(place.b.x, place.ground, place.b.y)
-    if (a.current) a.current.rotation.y = place.facing
-    if (b.current) b.current.rotation.y = place.facing + Math.PI
+    const f = (facing.current ??= [place.facing, place.facing + Math.PI])
+    const k = Math.min(1, dt * 5)
+    ;[place.a, place.b].forEach((at, i) => {
+      const p = lifeLive.player
+      // Half toward you, half still toward their friend: a little circle.
+      const toYou = Math.atan2(p.x - at.x, p.y - at.y)
+      const own = i ? place.facing + Math.PI : place.facing
+      let want = own
+      if (lifeLive.paused.has(`spot:${spot}:${i}`)) {
+        const d = Math.atan2(Math.sin(toYou - own), Math.cos(toYou - own))
+        want = own + d * 0.75
+      }
+      const diff = Math.atan2(Math.sin(want - f[i]), Math.cos(want - f[i]))
+      f[i] += diff * k
+    })
+    if (a.current) a.current.rotation.y = f[0]
+    if (b.current) b.current.rotation.y = f[1]
   })
   return (
     <group ref={group} visible={false}>
@@ -95,6 +112,9 @@ function SpotPair({ spot, voices, rain }: { spot: string; voices: [string, strin
 }
 
 function stateOf(spot: string, who: number): PersonState {
+  // Talking with you: the one answering gestures, the other listens.
+  const you = lifeLive.speaking
+  if (you?.outing === 'player' && lifeLive.paused.has(`spot:${spot}:${who}`)) return you.person === `spot:${spot}:${who}` ? 'speak' : 'listen'
   const s = talkLive.speaking
   return s?.spot !== spot ? null : s.s === who ? 'speak' : 'listen'
 }

@@ -11,13 +11,8 @@ if (!TOKEN) throw new Error('Set FREESOUND_TOKEN to a Freesound API key')
 const SOUNDS = {
   city: { min: 30, max: 150, queries: ['tokyo street ambience', 'tokyo street', 'japan street ambience', 'city street ambience pedestrians'] },
   night: { min: 30, max: 150, queries: ['tokyo night ambience', 'tokyo night street', 'japan night city', 'city night ambience'] },
-  // The chirping crosswalk signals (piyo-piyo, kakkō), not railway bells.
-  crossing: {
-    min: 4,
-    max: 90,
-    queries: ['japan crosswalk signal', 'tokyo crosswalk', 'japan pedestrian signal bird', 'japan pedestrian crossing', 'crosswalk signal'],
-    exclude: /train|rail|level crossing|踏切|station/i,
-  },
+  // The crossings' bird calls (piyo-piyo, kakkō) are made in the game,
+  // in time with the lights (src/game/ambience.ts).
   rain: { min: 30, max: 150, queries: ['rain city street', 'rain on umbrella', 'tokyo rain', 'rain ambience'] },
   birds: { min: 30, max: 150, queries: ['japan park birds', 'tokyo park birds', 'japanese birds morning', 'park birds ambience'] },
   cicadas: { min: 20, max: 150, queries: ['japan cicadas', 'tokyo cicadas', 'semi cicada japan', 'cicadas'] },

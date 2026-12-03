@@ -1,18 +1,22 @@
 // Background sound: a street bed that follows the crowd, night air, rain,
-// birds (and cicadas in summer) near parks, and the crossing chimes near
-// pedestrian crossings. Recordings come from Freesound (see
-// scripts/fetch-sounds.mjs); any that are missing are simply silent. The
-// cars going past are made here: a rush of filtered noise for each of the
-// nearest ones, panned to where it is on screen (see traffic.ts).
+// birds (and cicadas in summer) near parks. Recordings come from Freesound
+// (see scripts/fetch-sounds.mjs); any that are missing are simply silent.
+// Made here: the cars going past, a rush of filtered noise for each of the
+// nearest ones, panned to where it is on screen (see traffic.ts); and the
+// crossings' guidance calls while the green man is lit, "piyo" across the
+// north-south streets and "kakkō" across the east-west ones, called from
+// one end of the zebra and answered from the other (Signals.tsx).
 import { useEffect, useRef, useState } from 'react'
 import { crowdLevel } from './Crowd'
 import { streetLevel, type FlowTime } from './people-flow'
-import { cellAt, type GameMap, type MapTile } from './map'
+import { cellAt, type GameMap } from './map'
 import { T } from './tiles'
 import { view } from './input'
 import { trafficSound } from './traffic'
+import { pedSignals, walkPhase } from './signals'
+import { tokyoMinute } from './life'
 
-const KINDS = ['city', 'night', 'crossing', 'rain', 'birds', 'cicadas'] as const
+const KINDS = ['city', 'night', 'rain', 'birds', 'cicadas'] as const
 type Kind = (typeof KINDS)[number]
 
 export interface SoundCredit {
@@ -29,7 +33,11 @@ export function useSoundCredits() {
   useEffect(() => {
     fetch(`${import.meta.env.BASE_URL}sounds/credits.json`)
       .then((r) => (r.ok ? r.json() : { sounds: {} }))
-      .then((j) => setCredits(j.sounds ?? {}), () => {})
+      .then(
+        // Only the recordings still played (credits.json may list older ones).
+        (j) => setCredits(Object.fromEntries(Object.entries(j.sounds ?? {}).filter(([k]) => (KINDS as readonly string[]).includes(k)))),
+        () => {},
+      )
   }, [])
   return credits
 }
@@ -60,6 +68,43 @@ function greenAround(map: GameMap, x: number, y: number) {
   return g / n
 }
 
+function chirp(ac: BaseAudioContext, out: AudioNode, at: number, f0: number, f1: number, dur: number, vol: number, wave: OscillatorType = 'sine') {
+  const o = ac.createOscillator()
+  o.type = wave
+  o.frequency.setValueAtTime(f0, at)
+  o.frequency.exponentialRampToValueAtTime(f1, at + dur)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0, at)
+  g.gain.linearRampToValueAtTime(vol, at + 0.008)
+  g.gain.setValueAtTime(vol, at + dur * 0.6)
+  g.gain.exponentialRampToValueAtTime(0.0005, at + dur)
+  o.connect(g).connect(out)
+  o.start(at)
+  o.stop(at + dur + 0.02)
+}
+
+/** piyo: a bird's two-note chirp; the answer is piyo-piyo. kakkō: a
+ *  cuckoo; the answer is ka-kakkō. */
+export function crossingCall(ac: BaseAudioContext, out: AudioNode, at: number, piyo: boolean, answer: boolean, vol: number) {
+  if (piyo) {
+    const one = (t: number) => {
+      chirp(ac, out, t, 3300, 2500, 0.06, vol)
+      chirp(ac, out, t + 0.085, 2900, 2150, 0.09, vol)
+    }
+    one(at)
+    if (answer) one(at + 0.22)
+  } else {
+    const ka = (t: number, long: boolean) => {
+      chirp(ac, out, t, 1180, 1120, 0.11, vol * 0.8, 'triangle')
+      chirp(ac, out, t + 0.16, 930, 880, long ? 0.34 : 0.1, vol * 0.8, 'triangle')
+    }
+    if (answer) {
+      chirp(ac, out, at, 1180, 1120, 0.07, vol * 0.8, 'triangle')
+      ka(at + 0.11, true)
+    } else ka(at, true)
+  }
+}
+
 export function useAmbience(inputs: Inputs) {
   // Latest inputs for the update loop, without restarting it.
   const live = useRef(inputs)
@@ -70,18 +115,6 @@ export function useAmbience(inputs: Inputs) {
     const have = KINDS.filter((k) => credits[k])
     if (!map) return
     const m = map
-    // Crossing points of each loaded tile, worked out once per tile.
-    const crossingCache = new WeakMap<MapTile, number[]>()
-    const crossingsOf = (t: MapTile) => {
-      let c = crossingCache.get(t)
-      if (!c) {
-        c = []
-        for (const p of t.paths) if (p.t === 'crossing') for (let i = 0; i < p.p.length; i += 2) c.push(p.p[i], p.p[i + 1])
-        crossingCache.set(t, c)
-      }
-      return c
-    }
-
     let ctx: AudioContext | null = null
     let master: GainNode | null = null
     const gains: Partial<Record<Kind, GainNode>> = {}
@@ -147,7 +180,59 @@ export function useAmbience(inputs: Inputs) {
         src.start(0, Math.random() * noise.duration)
         voices.push({ g, lp, pan })
       }
-      carTimer = window.setInterval(updateCars, 100)
+      carTimer = window.setInterval(() => {
+        updateCars()
+        updateChimes()
+      }, 100)
+    }
+
+    // The crossing calls, scheduled ahead on the audio clock, from
+    // alternate ends of the nearest lit zebra.
+    let nextCall = 0
+    let callSide = 0
+    const chimePan = { node: null as StereoPannerNode | null, gain: null as GainNode | null }
+    const updateChimes = () => {
+      if (!ctx || !master) return
+      const { focus, under } = live.current
+      const { x, y } = focus.current
+      const t = ctx.currentTime
+      if (!chimePan.node) {
+        chimePan.node = ctx.createStereoPanner()
+        chimePan.gain = ctx.createGain()
+        chimePan.gain.connect(chimePan.node).connect(master)
+      }
+      // The nearest zebra with lights, within earshot.
+      let best = null as (typeof pedSignals)[number] | null
+      let bestD = 40
+      for (const c of pedSignals) {
+        const d = Math.hypot((c.ax + c.bx) / 2 - x, (c.ay + c.by) / 2 - y)
+        if (d < bestD) {
+          bestD = d
+          best = c
+        }
+      }
+      if (!best || under) return
+      const phase = walkPhase(tokyoMinute(new Date()) * 60, best.axis, best.px)
+      if (phase !== 0) {
+        nextCall = 0
+        return
+      }
+      if (!nextCall || nextCall < t) nextCall = t + 0.05
+      if (nextCall > t + 0.3) return
+      // Call from one end, answer from the other.
+      const ex = callSide ? best.bx : best.ax
+      const ey = callSide ? best.by : best.ay
+      const dist = Math.hypot(ex - x, ey - y)
+      const rx = Math.cos(view.yaw)
+      const ry = -Math.sin(view.yaw)
+      const side = ((ex - x) * rx + (ey - y) * ry) / Math.max(4, dist)
+      chimePan.node.pan.setValueAtTime(Math.max(-0.8, Math.min(0.8, side)), nextCall)
+      chimePan.gain!.gain.setValueAtTime(0.32 / (1 + (dist / 10) ** 2), nextCall)
+      // axis is the road the zebra crosses: kakkō across east-west roads
+      // (walking north-south), piyo across north-south ones.
+      crossingCall(ctx, chimePan.gain!, nextCall, best.axis === 1, callSide === 1, 0.5)
+      callSide = 1 - callSide
+      nextCall += best.axis === 1 ? 0.75 : 1
     }
 
     const updateCars = () => {
@@ -180,11 +265,6 @@ export function useAmbience(inputs: Inputs) {
       const day = 1 - night
       const crowd = streetLevel(m.peopleFlow, x, y, when) ?? crowdLevel(when.hour)
       const green = greenAround(m, x, y)
-      let near = Infinity
-      for (const tile of m.tiles.values()) {
-        const crossings = crossingsOf(tile)
-        for (let i = 0; i < crossings.length; i += 2) near = Math.min(near, Math.hypot(crossings[i] - x, crossings[i + 1] - y))
-      }
       const wet = Math.min(1, rain)
       const hasNight = !!gains.night
       const target: Record<Kind, number> = {
@@ -192,7 +272,6 @@ export function useAmbience(inputs: Inputs) {
         // The recorded street follows the crowd and the traffic around you.
         city: (0.1 + 0.3 * crowd + 0.25 * trafficSound.busy) * (1 - 0.6 * green) * (hasNight ? 1 - 0.7 * night : 1) * (1 - 0.4 * wet),
         night: (0.2 + 0.35 * crowd) * night * (1 - 0.5 * green) * (1 - 0.4 * wet),
-        crossing: Math.max(0, 1 - near / 30) * 0.45 * (0.3 + 0.7 * day),
         rain: wet * 0.7,
         birds: Math.min(1, green * 2) * 0.55 * day * (1 - 0.7 * wet) * (month >= 11 || month <= 2 ? 0.6 : 1),
         cicadas: month >= 7 && month <= 9 ? Math.min(1, green * 2 + 0.15) * 0.5 * day * (1 - wet) : 0,
@@ -204,7 +283,6 @@ export function useAmbience(inputs: Inputs) {
         target.rain = 0
         target.birds = 0
         target.cicadas = 0
-        target.crossing = 0
       }
       const t = ctx.currentTime
       for (const k of KINDS) gains[k]?.gain.setTargetAtTime(target[k], t, 0.6)
