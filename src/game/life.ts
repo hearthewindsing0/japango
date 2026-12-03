@@ -5,7 +5,7 @@
 // meets, talks (you can listen in), then walks off to where they decided.
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './character'
-import { walkSignal } from './signals'
+import { walkPhase, walkSignal } from './signals'
 import type { Caption, Conversation } from './talk'
 
 export interface LifePerson {
@@ -201,7 +201,9 @@ function timeline(leg: Leg): Timeline {
       d.push(at)
       const across = (to - kerb + 0.6) / v
       let wait = 0
-      while (wait < 80 && !(walkSignal((now + wait) % DAY, axis, x) && walkSignal((now + wait + across * 0.7) % DAY, axis, x))) wait += 0.5
+      // Step out only on a steady green man, and with time to get across
+      // before the red man (crossing on the flashing green is fine).
+      while (wait < 80 && !(walkSignal((now + wait) % DAY, axis, x) && walkPhase((now + wait + across * 0.8) % DAY, axis, x) < 2)) wait += 0.5
       if (wait) {
         now += wait
         t.push(now)

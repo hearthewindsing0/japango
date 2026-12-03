@@ -41,11 +41,12 @@ const PARTS: Record<PropKind, Part[]> = {
     { geo: box(0.12, 0.12, 1.4), color: '#6f6f6a', at: [0, 8.9, 0] },
     { geo: cyl(0.28, 0.9), color: '#8d9196', at: [0.35, 7.6, 0] },
   ],
+  // Lights the map doesn't know the timing of (the working ones are in
+  // Signals.tsx): shown unlit.
   trafficlight: [
     { geo: cyl(0.1, 5.2), color: '#8e9399', at: [0, 2.6, 0] },
     { geo: box(2.2, 0.1, 0.1), color: '#8e9399', at: [1.1, 5.1, 0] },
     { geo: box(0.3, 0.35, 1.1), color: '#3a3d42', at: [2.1, 5.05, 0] },
-    { geo: box(0.05, 0.22, 0.22), color: '#3ddc84', at: [2.26, 5.05, -0.33], basic: true },
   ],
   sign: [
     { geo: cyl(0.04, 2.7), color: '#9aa0a6', at: [0, 1.35, 0] },
@@ -179,8 +180,17 @@ export function Props({ tile, slopes, clip, night = 0 }: { tile: MapTile; slopes
     const slopeSigns = slopes
       .flatMap((s) => s.signs.map((g) => ({ k: 'slopesign' as const, ...g })))
       .filter((g) => g.x >= tile.x0 && g.x < tile.x1 && g.y >= tile.y0 && g.y < tile.y1)
+    // Traffic lights near the ones the cars obey are drawn working, by
+    // Signals.tsx: leave out the street photos' ones there.
+    const lights: number[] = []
+    for (const r of tile.roads) for (const i of r.sg ?? []) lights.push(r.p[i * 2], r.p[i * 2 + 1])
+    const byLight = (x: number, y: number) => {
+      for (let i = 0; i < lights.length; i += 2) if (Math.hypot(lights[i] - x, lights[i + 1] - y) < 35) return true
+      return false
+    }
     for (const p of [...tile.props, ...slopeSigns]) {
       if (!PARTS[p.k]) continue
+      if (p.k === 'trafficlight' && byLight(p.x, p.y)) continue
       out.set(p.k, [...(out.get(p.k) ?? []), p])
     }
     return [...out.entries()]
