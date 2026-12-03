@@ -1,6 +1,7 @@
 // Builders that turn the map's flat coordinate lists into Three.js geometry.
 // Map coordinates (x, y) in meters become world (X = x, Z = y), with Y up.
 import * as THREE from 'three'
+import { buildingKind, STYLE } from './buildingKind'
 
 type Flat = number[]
 
@@ -229,16 +230,6 @@ export function dashesGeometry(lines: Flat[], y: number, width = 0.15, dash = 3,
   return ribbonsGeometry(segs, y, false)
 }
 
-function inside(ring: [number, number][], x: number, z: number) {
-  let hit = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit
-  }
-  return hit
-}
-
 /** Cornice size: how far it sticks out, rises above the roof line and hangs below it. */
 const CAP_OUT = 0.22
 const CAP_UP = 0.3
@@ -327,6 +318,8 @@ export function buildingsGeometry(
   const tops: number[] = []
   const bases: number[] = []
   const segs: number[] = []
+  const styles: number[] = []
+  let style = 0
   // Each building stands on the lowest ground under its outline; walls run
   // from there, so on a slope the uphill side is partly buried, as in life.
   let base = 0
@@ -338,12 +331,14 @@ export function buildingsGeometry(
     tops.push(top)
     bases.push(base)
     segs.push(s0, s1)
+    styles.push(style)
   }
   const baseByBuilding = buildings.map((b) => buildingBase(b.p, height))
   for (const [bi, b] of buildings.entries()) {
     const outer = toPts(b.p)
     if (outer.length < 3) continue
     base = baseByBuilding[bi]
+    style = STYLE[buildingKind(b)]
     const holes = (b.ho ?? []).map(toPts).filter((h) => h.length >= 3)
     const h = b.h
     // Roof color seen in aerial photos when there is one.
@@ -423,52 +418,7 @@ export function buildingsGeometry(
       }
     }
   }
-  // Rooftop clutter (AC units, water tanks, stair housings) on bigger roofs.
-  const unit = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position')
-  const grey = [new THREE.Color(0xb7b9bd), new THREE.Color(0x9fa3a8), new THREE.Color(0xd0cfca)]
-  let seed = 7
-  const rand = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  for (const [bi, b] of buildings.entries()) {
-    const ring = toPts(b.p)
-    if (ring.length < 3) continue
-    base = baseByBuilding[bi]
-    const area = Math.abs(signedArea(ring))
-    if (area < 120) continue
-    let minX = Infinity
-    let minZ = Infinity
-    let maxX = -Infinity
-    let maxZ = -Infinity
-    for (const [x, z] of ring) {
-      minX = Math.min(minX, x)
-      maxX = Math.max(maxX, x)
-      minZ = Math.min(minZ, z)
-      maxZ = Math.max(maxZ, z)
-    }
-    const n = Math.min(6, Math.floor(area / 250) + 1)
-    for (let k = 0, tries = 0; k < n && tries < 20; tries++) {
-      const sx = 1 + rand() * 2.2
-      const sz = 1 + rand() * 2.2
-      const sy = 0.7 + rand() * 1.3
-      const cx = minX + rand() * (maxX - minX)
-      const cz = minZ + rand() * (maxZ - minZ)
-      // Keep the whole box on the roof.
-      const corners: [number, number][] = [
-        [cx - sx / 2 - 0.5, cz - sz / 2 - 0.5],
-        [cx + sx / 2 + 0.5, cz - sz / 2 - 0.5],
-        [cx + sx / 2 + 0.5, cz + sz / 2 + 0.5],
-        [cx - sx / 2 - 0.5, cz + sz / 2 + 0.5],
-      ]
-      if (!corners.every(([x, z]) => inside(ring, x, z))) continue
-      k++
-      const c = grey[Math.floor(rand() * grey.length)]
-      for (let i = 0; i < unit.count; i++) {
-        vert(cx + unit.getX(i) * sx, b.h + CAP_UP + (unit.getY(i) + 0.5) * sy, cz + unit.getZ(i) * sz, c, 0, 0, b.h + CAP_UP)
-      }
-    }
-  }
+  // Rooftop clutter (AC units, water tanks, stair housings) is in facades.ts.
 
   const g = finish(pos, {
     color: { data: col, size: 3 },
@@ -477,6 +427,7 @@ export function buildingsGeometry(
     aTop: { data: tops, size: 1 },
     aBase: { data: bases, size: 1 },
     aSeg: { data: segs, size: 2 },
+    aStyle: { data: styles, size: 1 },
   })
   return g
 }
