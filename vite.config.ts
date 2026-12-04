@@ -43,6 +43,9 @@ function serverData(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), serverData()],
+  // JAPANGO_API=http://localhost:8787 sends /api/* to a local `wrangler dev`
+  // (the IC card, the gate...), so `bun run dev` can use the real API.
+  server: process.env.JAPANGO_API ? { proxy: { '/api': { target: process.env.JAPANGO_API, changeOrigin: true } } } : undefined,
   build: {
     rollupOptions: {
       // The game, the UI kit playground at /playground/, and art-direction

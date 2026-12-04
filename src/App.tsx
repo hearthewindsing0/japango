@@ -30,6 +30,9 @@ import { nactDoor } from './game/landmarks/Nact'
 import { starbucksDoor } from './game/landmarks/Midtown'
 import { Interiors, type Glass } from './game/Interiors'
 import { BarMenu } from './game/BarMenu'
+import { CardPanel, TapReader } from './game/CardWindow'
+import { chargeReturn, finishCharge, loadCard, tapGate, useCard } from './game/card'
+import { STARTER_YEN, yen } from './game/shop'
 import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
@@ -74,7 +77,8 @@ export default function App() {
   // saved character the default one plays.
   const [phase, setPhase] = useState<Phase>(() => {
     const q = new URLSearchParams(location.search)
-    return q.has('play') || q.has('at') ? 'play' : 'title'
+    // Back from paying for an IC card charge: straight back into play.
+    return q.has('play') || q.has('at') || (chargeReturn() != null && loadAvatar()) ? 'play' : 'title'
   })
   const phaseRef = useRef(phase)
   phaseRef.current = phase
@@ -96,6 +100,8 @@ export default function App() {
     setFound((f) => saveSet('japango.found', new Set([...f, ...saved.found])))
     setStamps((st) => saveSet('japango.stamps', new Set([...st, ...saved.stamps])))
   })
+  // The KAERU IC card window.
+  const [cardOpen, setCardOpen] = useState(false)
   const [book, setBook] = useState(false)
   const [credits, setCredits] = useState(false)
   // Controls list, opened with the Controls button or H; remembered.
@@ -226,7 +232,8 @@ export default function App() {
     loadMap(AREA_ID)
       .then((m) => {
         // ?at=x,y starts somewhere else (map meters), handy for testing.
-        const at = new URLSearchParams(location.search).get('at')?.split(',').map(Number)
+        // (Or wherever the player was before charging their IC card.)
+        const at = (new URLSearchParams(location.search).get('at') ?? chargeReturn())?.split(',').map(Number)
         const start = at && at.length >= 2 && at.every(Number.isFinite) ? { x: at[0], y: at[1] } : m.spawn
         focus.current = { ...start }
         // Roppongi starts on the pavement in front of ALMOND; turn the camera
@@ -266,6 +273,8 @@ export default function App() {
       if (e.key === 'n' || e.key === 'N') setMuted((m) => !m)
       if (e.key === 't' || e.key === 'T') setEnglish((v) => !v)
       if (e.key === 'h' || e.key === 'H') setHelp((h) => !h)
+      // (C swaps shoulders while talking: see input.ts.)
+      if ((e.key === 'c' || e.key === 'C') && !chatView.on) setCardOpen((o) => !o)
       if (e.key === ']') hudStep.current(1)
       if (e.key === '[') hudStep.current(-1)
       if (e.key === 'Escape') setWord(null)
@@ -368,7 +377,10 @@ export default function App() {
   }, [map, tiles])
   const ug = useMemo(() => {
     const interiors = buildInteriors([...(map?.interiors ?? []), ...(JSON.parse(landmarkDoors) as InteriorPlace[])])
-    return map?.stations?.length || interiors.length ? new Underground(map?.stations ?? [], interiors) : null
+    const u = map?.stations?.length || interiors.length ? new Underground(map?.stations ?? [], interiors) : null
+    // The ticket gates read the IC card (card.ts).
+    if (u) u.onGate = tapGate
+    return u
   }, [map, landmarkDoors])
   useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted, credits: soundCredits })
   // Walking up to someone to talk (Space), which pauses listening in.
@@ -383,6 +395,23 @@ export default function App() {
   // Bring-your-own-AI settings (ai.ts), and finishing an OpenRouter sign-in
   // when the page comes back from one.
   const [aiOpen, setAiOpen] = useState(false)
+  // The KAERU card (card.ts): found or made at the start, and charged when
+  // the page comes back from Stripe Checkout.
+  const cardSt = useCard()
+  useEffect(() => {
+    loadCard()
+      .then(async (fresh) => {
+        if (fresh) toast({ title: 'カエルカードをもらいました', body: `You got a KAERU IC card with ${yen(STARTER_YEN)} on it. Tap it at the station gates; C opens it.`, duration: 7000 })
+        const r = await finishCharge()
+        if (r === 'cancelled') toast({ title: 'チャージをキャンセルしました', body: 'Charge cancelled. Nothing was paid.' })
+        else if (r === 'pending') toast({ title: 'チャージ中…', body: 'Your payment is still going through; the yen will show up on the card soon.' })
+        else if (r) {
+          toast({ kind: 'stamp', title: 'チャージしました！', body: `${yen(r.added)} is on your card now.`, duration: 6000 })
+          setCardOpen(true)
+        }
+      })
+      .catch(() => {})
+  }, [])
   const [aiOn, setAiOn] = useState(() => !!loadAi())
   useEffect(() => {
     const on = () => setAiOn(!!loadAi())
@@ -825,6 +854,7 @@ export default function App() {
               onWord={setWord}
               onServe={(color) => setGlasses((g) => [...g.slice(-8), { b: barAt ? Math.min(ORDER_SPOT.b1 - 1, Math.max(ORDER_SPOT.b0 + 0.3, barAt[1])) : 7, color }])}
               onPaid={() => setGlasses([])}
+              onCharge={() => setCardOpen(true)}
             />
           )}
   
@@ -846,6 +876,14 @@ export default function App() {
                   : []),
                 { id: 'furigana', icon: 'あ', label: 'ふりがな', shortcut: 'F', active: furigana, onClick: () => setFurigana((f) => !f) },
                 { id: 'english', icon: 'EN', label: 'English', shortcut: 'T', active: english, onClick: () => setEnglish((v) => !v) },
+                {
+                  id: 'card',
+                  icon: '🐸',
+                  label: cardSt.status === 'ready' ? yen(cardSt.card.balance) : 'IC card',
+                  shortcut: 'C',
+                  active: cardOpen,
+                  onClick: () => setCardOpen((o) => !o),
+                },
                 { id: 'ai', icon: '🤖', label: aiOn ? 'AI on' : 'AI', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
                 { id: 'sound', icon: muted ? '🔇' : '🔊', label: muted ? 'Muted' : 'Sound', shortcut: 'N', active: !muted, onClick: () => setMuted((m) => !m) },
                 ...(coarse
@@ -884,6 +922,10 @@ export default function App() {
           >
             <StampBook stampSize={68} spots={rally.map((d) => ({ id: d.id, ja: d.ja, en: d.en, got: stamps.has(d.id) }))} found={found.size} total={map.discoveries?.length ?? 0} />
           </Window>
+          <Window open={cardOpen} onOpenChange={setCardOpen} width={520} title="カエルカード" subtitle="KAERU IC card · C closes">
+            <CardPanel where={() => [focus.current.x, focus.current.y, ...(focus.current.under ? [focus.current.z ?? 0] : [])].map((n) => n.toFixed(2)).join(',')} />
+          </Window>
+          <TapReader muted={muted} onCharge={() => setCardOpen(true)} />
           <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="AIと話す" subtitle="Talk with your own AI">
             <AiSettingsPanel />
           </Window>
@@ -1071,6 +1113,7 @@ const HELP: [string, string][] = [
   ['Q / E, right-drag', 'Turn'],
   ['M', 'Big map'],
   ['B', 'Stamp book'],
+  ['C', 'KAERU IC card'],
   ['F', 'Furigana'],
   ['N', 'Sound on/off'],
   ['T', 'English under talk'],
@@ -1088,7 +1131,7 @@ const UNDERGROUND_BG = new THREE.Color('#15171c')
 /** A word or two of Japanese for each kind of station sign. */
 const SIGN_NOTES: Record<string, string> = {
   exit: '出口 (でぐち) means exit. Exits are numbered; the number tells you which street corner you come up on.',
-  gate: '改札口 (かいさつぐち): the ticket gates. Tap your IC card (Suica, PASMO) on the blue reader.',
+  gate: '改札口 (かいさつぐち): the ticket gates. Walk through a lane to tap your IC card on the blue reader: ¥178 going in. Real ones are called Suica or PASMO; yours is a カエルカード (C).',
   platform: '番線 (ばんせん) is the track number, and 方面 (ほうめん) means "toward": trains here head for that end of the line.',
   name: '次 (つぎ) means next. The board shows this station and the next one down the line.',
   board: '発車案内 (はっしゃあんない): departures. 先発 (せんぱつ) is the next train to leave, 次発 (じはつ) the one after, 〜行 (ゆき) means "bound for", and 始発 (しはつ) is the first train of the day. 遅れ (おくれ) means late: 約3分遅れ, about 3 minutes late.',
