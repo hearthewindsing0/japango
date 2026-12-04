@@ -40,8 +40,8 @@ export const GIVEN_M: [string, string][] = [
 ]
 export const JOBS = {
   office: ['office worker', 'sales rep', 'software engineer', 'accountant', 'marketing planner', 'bank clerk', 'consultant', 'designer', 'lawyer', 'HR coordinator'],
-  service: ['hotel staff', 'restaurant cook', 'shop clerk', 'hairdresser', 'bartender', 'konbini part-timer', 'nurse', 'security guard', 'cleaner'],
-  other: ['university student', 'high school student', 'retiree', 'homemaker', 'freelance writer', 'tourist from Osaka', 'musician'],
+  service: ['hotel staff', 'restaurant cook', 'shop clerk', 'hairdresser', 'bartender', 'konbini part-timer', 'nurse', 'security guard', 'cleaner', 'construction worker', 'delivery driver'],
+  other: ['university student', 'high school student', 'retiree', 'homemaker', 'freelance writer', 'tourist from Osaka', 'musician', 'tourist from Fukuoka'],
 }
 
 /** Stations either way along each line from Roppongi, where people live.

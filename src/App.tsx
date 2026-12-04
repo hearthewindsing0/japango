@@ -421,6 +421,7 @@ export default function App() {
   useEffect(() => {
     if (!talkingConv) return
     talkLive.names.set(talkingConv.spot, [talkingConv.speakers[0]?.name ?? '', talkingConv.speakers[1]?.name ?? ''])
+    talkLive.styles.set(talkingConv.spot, [talkingConv.speakers[0]?.style, talkingConv.speakers[1]?.style])
     const v: [string, string] = [talkingConv.speakers[0]?.voice ?? '', talkingConv.speakers[1]?.voice ?? '']
     setVoices((old) => (old[talkingConv.spot]?.join() === v.join() ? old : { ...old, [talkingConv.spot]: v }))
   }, [talkingConv])

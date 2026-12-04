@@ -5,6 +5,7 @@
 // meets, talks (you can listen in), then walks off to where they decided.
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './character'
+import type { SpeechStyle } from './speech-style'
 import { walkPhase, walkSignal } from './signals'
 import type { Caption, Conversation } from './talk'
 
@@ -20,6 +21,13 @@ export interface LifePerson {
   mood: string
   look: Look
   voice: string
+  /** How they talk, in English (from the life generator). */
+  speech?: string
+  /** Register, dialect and habits (speech-style.ts; styleOf() fills in
+   *  one for people with none written). */
+  style?: SpeechStyle
+  /** Who they know, and what each is to them ("boss", "best friend"). */
+  relations?: { id: string; is: string }[]
   /** What happens when the player walks up to them. */
   approach?: Approach
 }
