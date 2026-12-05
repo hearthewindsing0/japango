@@ -1,0 +1,114 @@
+# A preview of each pull request at its own address, such as
+# https://pr-72-nakanaka-staging.<account>.workers.dev, posted as a comment
+# on the PR and updated on every push. Uses Cloudflare Worker Previews
+# (free, open beta) on the staging Worker, so a preview reads and writes
+# STAGING's database, never the live one, and the shared R2 data.
+#
+# A PR that adds a database migration is previewed against staging's
+# database as main left it: the new tables only appear after the merge,
+# when Deploy staging runs the migration. The comment says so.
+#
+# The preview is deleted when the PR closes. Previews are free, but never
+# gate merging on them: the job can't fail a PR.
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  preview:
+    # PRs from forks don't get the secrets.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ODPT_TOKEN: ${{ secrets.ODPT_TOKEN }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+      APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      STAGING_STRIPE_SECRET_KEY: ${{ secrets.STAGING_STRIPE_SECRET_KEY }}
+      STAGING_STRIPE_WEBHOOK_SECRET: ${{ secrets.STAGING_STRIPE_WEBHOOK_SECRET }}
+      WRANGLER_SEND_METRICS: 'false'
+      NAME: pr-${{ github.event.pull_request.number }}
+      PR: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Waiting for Cloudflare secrets
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' }}
+        run: echo "::notice::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets for previews."
+      - uses: actions/checkout@v4
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        with:
+          bun-version: 1.4.x
+      - name: Install
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: bun install --frozen-lockfile
+      - name: Point at staging's database
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: bun scripts/cf-setup.mjs --env staging
+      - name: Bring staging's database up to main
+        # Only migrations already on the PR's base branch: they are on their
+        # way to staging anyway. The PR's own new ones wait for the merge.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event.action != 'closed' }}
+        run: |
+          mv migrations "$RUNNER_TEMP/pr-migrations"
+          git archive "${{ github.event.pull_request.base.sha }}" migrations | tar x
+          bunx wrangler d1 migrations apply DB --env staging --remote
+          rm -rf migrations
+          mv "$RUNNER_TEMP/pr-migrations" migrations
+      - name: Delete the preview (PR closed)
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event.action == 'closed' }}
+        run: bunx wrangler preview delete --env staging --name "$NAME" --skip-confirmation || echo "No preview to delete."
+      - name: Build and upload the preview
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event.action != 'closed' }}
+        run: |
+          bun run build
+          bun scripts/cf-secrets.mjs --env staging --out "$RUNNER_TEMP/secrets.json"
+          sha=${{ github.event.pull_request.head.sha }}
+          out=$(bunx wrangler preview --env staging --name "$NAME" --tag "$sha" --message "PR $PR ${sha::7}" \
+            --secrets-file "$RUNNER_TEMP/secrets.json" --json)
+          rm -f "$RUNNER_TEMP/secrets.json"
+          echo "$out"
+          url=$(echo "$out" | grep -oE "https://$NAME-[a-z0-9.-]+" | head -1)
+          [ -n "$url" ] || { echo "::error::No preview address in wrangler's output."; exit 1; }
+          echo "URL=$url" >> "$GITHUB_ENV"
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+      - name: Post the address on the PR
+        if: ${{ env.URL != '' }}
+        run: |
+          base=${{ github.event.pull_request.base.sha }}
+          new_db=$(git diff --name-only --diff-filter=A "$base...$SHA" -- migrations/ | sed 's|^migrations/||' | paste -sd, - | sed 's/,/, /g')
+          body="<!-- nakanaka-preview -->
+          **Preview:** $URL (commit \`${SHA::7}\`)
+
+          Runs on staging's database and the shared game data. Updated on every push; deleted when the PR closes."
+          if [ -n "$new_db" ]; then
+            body="$body
+
+          ⚠️ This PR adds database changes (\`$new_db\`). The preview uses staging's database as main left it, so those changes only show up on staging after the merge."
+          fi
+          body=$(printf '%s\n' "$body" | sed 's/^          //')
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- nakanaka-preview -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          fi

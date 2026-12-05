@@ -54,6 +54,7 @@ function describe(l: CardLine): { ja: string; en: string } {
   if (l.kind === 'starter') return { ja: 'プレゼント', en: 'Welcome gift' }
   if (l.kind === 'charge') return { ja: 'チャージ', en: 'Charge (top-up)' }
   if (l.kind === 'refund') return { ja: '払い戻し', en: 'Refund' }
+  if (l.kind === 'move') return l.amount > 0 ? { ja: '移し替え', en: `Moved in from card ${l.item ?? ''}`.trim() } : { ja: '移し替え', en: `Moved to card ${l.item ?? ''}`.trim() }
   const [item, count] = (l.item ?? '').split('*')
   const fare = /^fare:(\w+)$/.exec(item)
   if (fare) {
@@ -65,7 +66,9 @@ function describe(l: CardLine): { ja: string; en: string } {
 }
 
 /** `where`: the player's spot (as for ?at=), to come back to after paying. */
-export function CardPanel({ where }: { where?: () => string }) {
+/** `askSave`: before a guest's first real-money charge, offer to save the
+ *  card to an account first; true when it did (and the charge waits). */
+export function CardPanel({ where, askSave }: { where?: () => string; askSave?: () => boolean }) {
   const st = useCard()
   const [busy, setBusy] = useState<PackId | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -80,6 +83,7 @@ export function CardPanel({ where }: { where?: () => string }) {
     )
   const card = st.card
   const charge = async (id: PackId) => {
+    if (askSave?.()) return
     setBusy(id)
     setErr(null)
     const e = await startCharge(id, where?.())

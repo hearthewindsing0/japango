@@ -1,8 +1,7 @@
-// ElevenLabs text to speech, for the people on the street: used by the
-// Worker for live AI replies (/api/ai/voice) and by
-// scripts/voice-lines-elevenlabs.mjs for the scripted lines, so both sound
-// the same. The key is ELEVENLABS_API_KEY: a Worker secret and a repository
-// secret, never sent to players.
+// ElevenLabs text to speech, for the people on the street: used by
+// scripts/voice-lines-elevenlabs.mjs to voice the scripted lines ahead of
+// time (the Worker no longer voices anything live). The key is the
+// ELEVENLABS_API_KEY repository secret, never sent to players.
 
 const API = 'https://api.elevenlabs.io/v1'
 /** Fast and cheap, with Japanese; quick enough to answer mid-conversation. */

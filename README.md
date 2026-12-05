@@ -202,8 +202,8 @@ Toei's live data is public. Tokyo Metro's needs the ODPT developer key:
    and add it as the `ODPT_TOKEN` repository secret.
 2. Run the **Train timetables** Action: the Hibiya Line then uses Tokyo
    Metro's real timetable instead of the approximate one.
-3. Run the **Deploy** Action (or push to main): it copies the key into the
-   Worker secret `ODPT_TOKEN`, which turns on the Hibiya Line's live data.
+3. Run **Deploy staging** and then **Deploy production** (see Staging
+   below): they copy the key into the Worker secret `ODPT_TOKEN`, which turns on the Hibiya Line's live data.
    The key never reaches players.
 
 To change which trains count for a platform's delay, or add a station,
@@ -269,41 +269,104 @@ The game runs as one Cloudflare Worker (`wrangler.toml`, `worker/index.ts`):
   random id their browser keeps. The browser keeps its own copy too, so the
   game works the same without the API.
 
-The **Deploy** Action runs on every push to `main`. It creates the database
-and bucket if needed (`scripts/cf-setup.mjs`), applies database migrations,
-and deploys the site and API. It needs the `CLOUDFLARE_API_TOKEN` (Workers,
-R2 and D1 edit rights) and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+### Staging and production
 
-### What can cost money, and the gate
+There are two copies of the game, each its own Worker:
 
-Nothing the game does by itself spends Henry's money per player. Scripted
-conversations and voices are made ahead of time by the Conversations Action
-(Anthropic sign-in by workload identity, only on `main`) and served as
-files. Live AI chats use the player's own key, called straight from their
-browser; the voice input and speech are the browser's own.
+| | Address | Worker | D1 database | Deployed by |
+|---|---|---|---|---|
+| **Staging** | https://staging.nakanaka.app | `nakanaka-staging` | `nakanaka-staging` | **Deploy staging**, on every push to `main` |
+| **Live** | https://nakanaka.app | `nakanaka` | `japango` | **Deploy production**, run by hand |
 
-Anything that ever needs to spend the game's own money per call (an AI
-model, hosted speech) goes under **`/api/ai/*`** in `worker/index.ts`
-(the `AI` table) and nowhere else. Those endpoints sit behind a gate
-(`worker/gate.ts`):
+1. Merge to `main`. **Deploy staging** (`deploy.yml`) creates staging's
+   database if needed (`scripts/cf-setup.mjs --env staging`), runs new
+   database migrations on it, deploys, and copies the secrets over
+   (`scripts/cf-secrets.mjs`).
+2. Try it on https://staging.nakanaka.app (it says STAGING at the top).
+3. Actions > **Deploy production** > Run workflow (`production.yml`). It
+   ships the exact commit staging is running (or one you type), runs the
+   same migrations on the live database, and deploys.
 
-- A player unlocks them once at **`/unlock/`** with an invite code and gets
-  a signed cookie for 30 days. In the game, `src/game/gate.ts` has
-  `gateStatus()` and `aiFetch()`.
-- The codes are the `INVITE_CODES` repository secret, as
-  `name:code, name:code` (codes of 12+ characters). The Deploy Action copies
-  it to the Worker. Change or remove a code and its passes stop working at
-  the next deploy. With no codes set, the endpoints are shut for everyone.
-- Every call is counted in D1 (`usage`) before it runs, with a daily cap per
-  code (`AI_PASS_DAILY_CAP`) and for everyone (`AI_DAILY_CAP`), both
-  `[vars]` in `wrangler.toml`. 20 wrong codes from one address shut it out
-  for the day.
+Both read the same R2 bucket, `japango-tiles`: the generated data is big,
+the Worker only reads it, and the data Actions (Map data, Conversations...)
+upload to it straight away, so new data shows on both at once. New *code*
+and areas in `areas/` still wait for Deploy production.
 
-The rest of the API is bounded too: `/api/progress` takes at most 500 saves
-a day from one address and 1,000 items per player, and `/api/trains/live`
-is cached for 30 s for everyone. The backstops outside the code are the
-spend limit on the Anthropic Console workspace and Cloudflare's Spend
-Management (Billing) and budget alerts.
+Each pull request also gets a **preview** (`preview.yml`, Cloudflare Worker
+Previews on the staging Worker) at
+`https://pr-<number>-nakanaka-staging.<account>.workers.dev`, posted as a
+comment on the PR and deleted when it closes. Previews use staging's
+database, so they can't touch real players.
+
+Staging and previews share the live game's sign-in and ODPT keys but
+never its Stripe keys (see the KAERU card below). Everything here fits the
+Workers Free plan: staging and previews count toward the same daily
+request limit as the live game, and D1 allows 10 databases.
+
+The Actions need the `CLOUDFLARE_API_TOKEN` (Workers, R2, D1 and the
+`nakanaka.app` zone's DNS edit rights) and `CLOUDFLARE_ACCOUNT_ID`
+repository secrets.
+
+### What can cost money
+
+Nothing the game does at runtime spends Henry's money per player. Scripted
+conversations and voices are made ahead of time by the Conversations and
+Voice lines Actions and served as files. Live AI chats use the player's own
+AI (OpenRouter sign-in or a pasted OpenRouter or Anthropic key, in
+`src/game/ai.ts`), called straight from their browser; a live reply is
+spoken by the browser's own voice, and the player's speech is heard by the
+browser too. There is no invite gate and no `/api/ai/*` any more: don't add
+a server-side call that spends money per player.
+
+The only outside services the Worker calls per player are Stripe (the
+player pays) and Resend for sign-in emails (free plan, capped at 8 a day
+per address and 90 a day in all in `worker/auth.ts`).
+
+The rest of the API is bounded too: `/api/progress` and `/api/bonds` take
+at most 500 saves a day from one address, and `/api/trains/live` is cached
+for 30 s for everyone. The backstops outside the code are Cloudflare's
+Spend Management (Billing) and budget alerts.
+
+### Accounts and sign-in
+
+Everyone plays as a **guest** first: an anonymous player id in the browser,
+and a KAERU card in a cookie. The game asks once, after walking up out of
+the station and again before the first real-money charge, to **save to an
+account** (the 💾 Save slot on the hotbar does it any time; the title has
+"I have an account" for a new device). Signing in moves the guest into the
+account: found places, stamps and bonds add up (newer bond wins), the card
+joins the account (if the account already had one, the yen move over), and
+the account's character comes along. After that, that player's data only
+opens with the account's session.
+
+Sign-in is [Better Auth](https://better-auth.com) on the Worker and D1
+(`worker/auth.ts`, endpoints under `/api/auth/*`; tables in
+`migrations/0005_accounts.sql`). The game's own side is `worker/account.ts`
+(`/api/account`, the guest-to-account merge) and, in the browser,
+`src/game/account.ts` and `AccountWindow.tsx`. No passwords. Each method
+switches on when its repository secrets are set (the Deploy Actions copy
+them to the Workers; staging shares them, so add
+`https://staging.nakanaka.app` as an allowed return address with Google
+and Apple too):
+
+| Secret | What it's for |
+| --- | --- |
+| `BETTER_AUTH_SECRET` | Turns accounts on. 32+ random characters (`openssl rand -hex 32`). Changing it signs everyone out. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud Console > APIs & Services > Credentials > OAuth client (Web). Authorized redirect URI: `https://nakanaka.app/api/auth/callback/google`. |
+| `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` | Needs the Apple Developer Program. A Services ID (the client id) with Sign in with Apple, domain `nakanaka.app`, return URL `https://nakanaka.app/api/auth/callback/apple`; the secret is a JWT from `bun scripts/apple-secret.mjs` and lasts 6 months. |
+| `RESEND_API_KEY` | Email sign-in links, through [Resend](https://resend.com) with `nakanaka.app` added as a sending domain (its DNS records go in Cloudflare). Sent from `hello@nakanaka.app` (`EMAIL_FROM` to change). |
+
+Passkeys need no secret: a signed-in player adds one from the account
+window, then signs in with it alone.
+
+Locally: put `BETTER_AUTH_SECRET` (and optionally `RESEND_API_KEY`, with
+`RESEND_API` pointing at a stand-in) in `.dev.vars`, plus
+`SITE_ORIGIN=http://localhost:5173`, then `bun run cf:dev` and
+`JAPANGO_API=http://localhost:8787 bun run dev`. (`wrangler dev` rewrites
+requests to the `nakanaka.app` route; a copy of `wrangler.toml` without
+`routes` avoids that.) After upgrading Better Auth or adding a plugin, its
+schema may change: compare with its generator's output and add a
+migration.
 
 ### Money coming in: the KAERU IC card
 
@@ -323,8 +386,12 @@ Setting up Stripe (test mode first):
    `checkout.session.completed` and `checkout.session.async_payment_succeeded`,
    and put its signing secret (`whsec_...`) in the repository secret
    **`STRIPE_WEBHOOK_SECRET`**.
-3. Push to `main` (or run Deploy): it copies both to the Worker. Pay with
+3. Run **Deploy production**: it copies both to the Worker. Pay with
    Stripe's test card `4242 4242 4242 4242`.
+
+Staging never uses those two. It has its own pair, **`STAGING_STRIPE_SECRET_KEY`**
+(test keys only; a live key is refused) and **`STAGING_STRIPE_WEBHOOK_SECRET`**,
+from a test-mode webhook at `https://staging.nakanaka.app/api/card/stripe`.
 
 Players coming back from Checkout get their yen at once (the game confirms
 the session); the webhook covers anyone who closes the tab first. Each

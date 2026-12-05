@@ -1,10 +1,15 @@
-# Builds the game and deploys it as a Cloudflare Worker: the site and the
-# API with its D1 database. Runs on every push to main. The game's generated
-# data (map tiles, dictionary, conversations, ...) isn't part of this: the
-# workflows that make it upload it to R2 themselves (scripts/data.mjs).
+# Deploys the game to STAGING, https://staging.nakanaka.app (the Worker
+# nakanaka-staging, [env.staging] in wrangler.toml), on every push to main.
+# Check it there, then run "Deploy production" (production.yml) to put that
+# same commit on https://nakanaka.app.
+#
+# Staging has its own D1 database, so database migrations run there first.
+# The game's generated data (map tiles, dictionary, conversations, ...) is
+# not part of this: the workflows that make it upload it to R2 themselves
+# (scripts/data.mjs), and staging and the live game read the same bucket.
 # Does nothing until the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
 # repository secrets are set.
-name: Deploy
+name: Deploy staging
 
 on:
   push:
@@ -18,21 +23,28 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  group: deploy-staging
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.nakanaka.app
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ODPT_TOKEN: ${{ secrets.ODPT_TOKEN }}
-      INVITE_CODES: ${{ secrets.INVITE_CODES }}
-      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-      ANTHROPIC_WORKER_KEY: ${{ secrets.ANTHROPIC_WORKER_KEY }}
-      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-      STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+      APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      # Stripe TEST keys only (scripts/cf-secrets.mjs refuses live ones).
+      STAGING_STRIPE_SECRET_KEY: ${{ secrets.STAGING_STRIPE_SECRET_KEY }}
+      STAGING_STRIPE_WEBHOOK_SECRET: ${{ secrets.STAGING_STRIPE_WEBHOOK_SECRET }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Waiting for Cloudflare secrets
@@ -42,7 +54,6 @@ jobs:
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         with:
           ref: main
-          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         with:
@@ -50,68 +61,29 @@ jobs:
       - name: Install
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: bun install --frozen-lockfile
-      - name: Make sure the D1 database and R2 bucket exist
+      - name: Make sure staging's D1 database exists
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: bun scripts/cf-setup.mjs
-      - name: Move the data that used to be in git to R2 (once)
-        # Until this change, generated data was committed. If R2 doesn't
-        # have it yet, upload it from the last commit that still had it.
-        # Sets already in R2 are left alone, so this is quick after the
-        # first run.
+        run: bun scripts/cf-setup.mjs --env staging
+      - name: Update staging's database
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: |
-          [ ! -e public/tiles/roppongi/manifest.json ] || { echo "Data is still in git."; exit 0; }
-          # The commit (on main) that took it out; its first parent still had it.
-          gone=$(git log -1 --first-parent --format=%H -- public/tiles/roppongi/manifest.json)
-          [ -n "$gone" ] || { echo "Nothing to move."; exit 0; }
-          git worktree add -q --detach "$RUNNER_TEMP/old" "$gone^"
-          for f in "$RUNNER_TEMP"/old/areas/*.json; do
-            AREA=$(basename "$f" .json) bun scripts/data.mjs seed --root "$RUNNER_TEMP/old"
-          done
-          git worktree remove --force "$RUNNER_TEMP/old"
-      - name: Update the database
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: bunx wrangler d1 migrations apply japango --remote
-      - name: Build and deploy the Worker
+        run: bunx wrangler d1 migrations apply DB --env staging --remote
+      - name: Build and deploy the staging Worker
         # wrangler.toml's [build] command builds the site first.
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: bunx wrangler deploy
-      - name: Send the old japango address to the game
-        # The game was renamed Naka Naka; its first Worker now only
-        # redirects to the new address (wrangler.redirect.toml).
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: bunx wrangler deploy -c wrangler.redirect.toml
-      - name: Give the Worker the ODPT key
-        # Tokyo Metro's live train data needs the ODPT developer key; it is
-        # kept as a Worker secret so it never reaches players. Skipped until
-        # the ODPT_TOKEN repository secret is set.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ODPT_TOKEN != '' }}
-        run: printf '%s' "$ODPT_TOKEN" | bunx wrangler secret put ODPT_TOKEN
-      - name: Give the Worker the invite codes
-        # Passes for the paid /api/ai/* endpoints (worker/gate.ts), as
-        # "name:code, name:code". Without the INVITE_CODES repository secret
-        # those endpoints stay shut for everyone.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.INVITE_CODES != '' }}
-        run: printf '%s' "$INVITE_CODES" | bunx wrangler secret put INVITE_CODES
-      - name: Give the Worker the ElevenLabs key
-        # Voices live AI replies for players with an invite pass
-        # (/api/ai/voice, worker/elevenlabs.ts). Skipped until the
-        # ELEVENLABS_API_KEY repository secret is set.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ELEVENLABS_API_KEY != '' }}
-        run: printf '%s' "$ELEVENLABS_API_KEY" | bunx wrangler secret put ELEVENLABS_API_KEY
-      - name: Give the Worker the Anthropic key
-        # Claude replies for invited players' street chats (/api/ai/reply,
-        # worker/npc-reply.ts). A separate secret from ANTHROPIC_API_KEY,
-        # which would switch the Conversations workflow off its keyless
-        # sign-in. Skipped until the ANTHROPIC_WORKER_KEY secret is set.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_WORKER_KEY != '' }}
-        run: printf '%s' "$ANTHROPIC_WORKER_KEY" | bunx wrangler secret put ANTHROPIC_API_KEY
-      - name: Give the Worker the Stripe keys
-        # Charging the KAERU card with real money (worker/card.ts): the
-        # secret key (sk_test_... while testing) and the signing secret of
-        # the webhook at /api/card/stripe. Each is skipped until its
-        # repository secret is set; without the key the card can't be charged.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.STRIPE_SECRET_KEY != '' }}
+        # Tagged with the commit, so Deploy production can find out exactly
+        # what staging is running.
         run: |
-          printf '%s' "$STRIPE_SECRET_KEY" | bunx wrangler secret put STRIPE_SECRET_KEY
-          [ -z "$STRIPE_WEBHOOK_SECRET" ] || printf '%s' "$STRIPE_WEBHOOK_SECRET" | bunx wrangler secret put STRIPE_WEBHOOK_SECRET
+          sha=$(git rev-parse HEAD)
+          bunx wrangler deploy --env staging --tag "$sha" --message "main ${sha::7}"
+      - name: Give the staging Worker its secrets
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: bun scripts/cf-secrets.mjs --env staging
+      - name: Summary
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          {
+            echo "Staging now runs \`$sha\`: https://staging.nakanaka.app"
+            echo
+            echo "Happy with it? Run **Deploy production** to put this commit on https://nakanaka.app."
+          } >> "$GITHUB_STEP_SUMMARY"

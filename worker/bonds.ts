@@ -39,10 +39,12 @@ export function cleanBond(v: unknown): Bond | null {
   }
 }
 
-export async function bonds(req: Request, db: D1Database, url: URL, maxSaves: number) {
+/** `allowed`: may this request use this player's bonds (worker/account.ts)? */
+export async function bonds(req: Request, db: D1Database, url: URL, maxSaves: number, allowed: (player: string) => Promise<boolean>) {
   if (req.method === 'GET') {
     const player = url.searchParams.get('player') ?? ''
     if (!PLAYER.test(player)) return json({ error: 'bad player id' }, 400)
+    if (!(await allowed(player))) return json({ error: 'sign in' }, 403)
     const { results } = await db.prepare('SELECT person, data FROM bonds WHERE player_id = ?').bind(player).all<{ person: string; data: string }>()
     const people: Record<string, Bond> = {}
     for (const r of results) {
@@ -58,6 +60,7 @@ export async function bonds(req: Request, db: D1Database, url: URL, maxSaves: nu
   const body = (await req.json().catch(() => null)) as { player?: unknown; people?: unknown } | null
   const player = typeof body?.player === 'string' ? body.player : ''
   if (!PLAYER.test(player)) return json({ error: 'bad player id' }, 400)
+  if (!(await allowed(player))) return json({ error: 'sign in' }, 403)
   const entries = body?.people && typeof body.people === 'object' ? Object.entries(body.people as Record<string, unknown>) : []
   if (entries.length > MAX_PUT) return json({ error: 'too many people' }, 413)
   const clean = entries.flatMap(([id, b]) => {

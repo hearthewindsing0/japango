@@ -1,7 +1,9 @@
 // Saves found places and stamps to the game's API (Cloudflare D1), so they
 // survive a cleared browser. The browser keeps its own copy too and stays
 // the source of truth while offline; the two are merged (progress only
-// grows). Players are anonymous: a random id kept in this browser.
+// grows). Players start as guests: a random id kept in this browser. Once
+// they save into an account (account.ts), the id is the account's player,
+// and only their signed-in session can use it.
 import { mutationOptions, queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { queryClient } from '../query/client'
@@ -31,6 +33,30 @@ export function playerId() {
   }
 }
 
+/** The account's player id, after signing in (account.ts). Tells the game
+ *  to load what that player has saved (japango:player). */
+export function setPlayerId(id: string) {
+  if (!UUID.test(id)) return
+  try {
+    if (localStorage.getItem(KEY) === id) return
+    localStorage.setItem(KEY, id)
+  } catch {
+    return
+  }
+  window.dispatchEvent(new Event('japango:player'))
+}
+
+/** This browser's player id, following a switch to the account's. */
+function usePlayerId() {
+  const [id, setId] = useState(playerId)
+  useEffect(() => {
+    const on = () => setId(playerId())
+    window.addEventListener('japango:player', on)
+    return () => window.removeEventListener('japango:player', on)
+  }, [])
+  return id
+}
+
 export interface Saved {
   found: string[]
   stamps: string[]
@@ -58,7 +84,7 @@ const saveProgress = (player: string) =>
 
 /** Merges saved progress in once at start, then saves whenever it grows. */
 export function useProgressSync(found: Set<string>, stamps: Set<string>, merge: (saved: Saved) => void) {
-  const player = useState(playerId)[0]
+  const player = usePlayerId()
   const saved = useQuery({ ...progressQuery(player ?? ''), enabled: !!player })
   const save = useMutation(saveProgress(player ?? ''))
   // Ready once the server's copy is in, or there's none to be had.
@@ -66,12 +92,13 @@ export function useProgressSync(found: Set<string>, stamps: Set<string>, merge: 
   const mergeRef = useRef(merge)
   mergeRef.current = merge
 
-  const merged = useRef(false)
+  // Once per player: the guest's at start, the account's after signing in.
+  const merged = useRef<string | null>(null)
   useEffect(() => {
-    if (merged.current || !saved.data) return
-    merged.current = true
+    if (!saved.data || merged.current === player) return
+    merged.current = player
     mergeRef.current(saved.data)
-  }, [saved.data])
+  }, [saved.data, player])
 
   const size = found.size + stamps.size
   const { mutate } = save
