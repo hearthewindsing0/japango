@@ -43,7 +43,7 @@ function finish(pos: number[], extra: Record<string, { data: number[]; size: num
  *  first: each piece then lies exactly on the ground, and layers a few
  *  centimeters apart never poke through each other. Normals follow the
  *  smooth slope. */
-export function drape(g: THREE.BufferGeometry, height: HeightFn, cell: number) {
+export function drape(g: THREE.BufferGeometry, height: HeightFn, cell: number, bounds?: { x0: number; x1: number; y0: number; y1: number }) {
   const src = g.getAttribute('position')
   const uvAttr = g.getAttribute('uv')
   const pos: number[] = []
@@ -86,17 +86,41 @@ export function drape(g: THREE.BufferGeometry, height: HeightFn, cell: number) {
     }
     return pieces
   }
+  // Keep the side of the line f(p) = c where sign * (f(p) - c) <= 0.
+  const keep = (poly: V[], f: (p: V) => number, c: number, sign: number): V[] => {
+    const out: V[] = []
+    for (let i = 0; i < poly.length; i++) {
+      const A = poly[i]
+      const B = poly[(i + 1) % poly.length]
+      const fa = sign * (f(A) - c)
+      const fb = sign * (f(B) - c)
+      if (fa <= 0) out.push(A)
+      if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) out.push(lerp(A, B, fa / (fa - fb)))
+    }
+    return out
+  }
   const fx = (p: V) => p[0]
   const fz = (p: V) => p[2]
   const fd = (p: V) => p[0] + p[2]
+  // A hair past the tile's edge; the materials' clipping planes trim the rest.
+  const M = 0.05
   for (let i = 0; i + 2 < src.count; i += 3) {
-    const tri: V[] = [0, 1, 2].map((k) => [
+    let tri: V[] = [0, 1, 2].map((k) => [
       src.getX(i + k),
       src.getY(i + k),
       src.getZ(i + k),
       uvAttr ? uvAttr.getX(i + k) : 0,
       uvAttr ? uvAttr.getY(i + k) : 0,
     ])
+    // Roads and areas run on past the tile: cut them to it first, or every
+    // tile drapes (and draws) about four times its own area.
+    if (bounds) {
+      tri = keep(tri, fx, bounds.x0 - M, -1)
+      if (tri.length >= 3) tri = keep(tri, fx, bounds.x1 + M, 1)
+      if (tri.length >= 3) tri = keep(tri, fz, bounds.y0 - M, -1)
+      if (tri.length >= 3) tri = keep(tri, fz, bounds.y1 + M, 1)
+      if (tri.length < 3) continue
+    }
     for (const a of cutAll(tri, fx))
       for (const b of cutAll(a, fz))
         for (const c of cutAll(b, fd))

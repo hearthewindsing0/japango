@@ -20,7 +20,7 @@ interface Part {
 
 // Diorama: chunky, rounded-off toy pieces.
 const cyl = (r: number, h: number, seg = 12) => () => new THREE.CylinderGeometry(r * 1.3, r * 1.3, h, seg)
-const box = (x: number, y: number, z: number) => () => new RoundedBoxGeometry(x, y, z, 2, Math.min(0.08, Math.min(x, y, z) / 2 - 0.005))
+const box = (x: number, y: number, z: number) => () => new RoundedBoxGeometry(x, y, z, 1, Math.min(0.08, Math.min(x, y, z) / 2 - 0.005))
 
 const PARTS: Record<PropKind, Part[]> = {
   // Minato-ku's slope signs: a short stone post with the name on a plate.

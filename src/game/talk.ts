@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { view } from './input'
 import { cellAt, groundAt, isBlocked, tileAt, type GameMap } from './map'
+import type { Register, SpeechStyle } from './speech-style'
 import { T } from './tiles'
 
 export interface TalkLine {
@@ -14,6 +15,8 @@ export interface TalkLine {
   en: string
   /** Clip under the site root, if the line was voiced. */
   audio?: string
+  /** How formal the line is (keigo, polite, casual, rough). */
+  r?: Register
 }
 
 export interface Conversation {
@@ -24,7 +27,8 @@ export interface Conversation {
   title: string
   summary: string
   note: string
-  speakers: { name: string; about: string; voice: string }[]
+  /** `to`: what the other speaker is to them ("senior", "friend"...). */
+  speakers: { name: string; about: string; voice: string; style?: SpeechStyle; to?: string }[]
   lines: TalkLine[]
 }
 
@@ -82,6 +86,8 @@ export const talkLive = {
   active: null as string | null,
   /** The names of each spot's two people in their latest conversation. */
   names: new Map<string, [string, string]>(),
+  /** How each of them talks, from the same conversation. */
+  styles: new Map<string, [SpeechStyle | undefined, SpeechStyle | undefined]>(),
 }
 
 const GAP = 0.6 // seconds between lines

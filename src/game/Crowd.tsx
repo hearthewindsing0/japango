@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { UMBRELLAS, crowdAttributes, crowdDepthMaterial, crowdGeometry, crowdMaterial, packColor, randomLook, type Look } from './character'
 import { lifeLive, streetLive } from './life'
+import { inReach } from './lod'
 import { tileGroundAt, type MapTile } from './map'
 import { passerby } from './passersby'
 import { people } from './people3d/mode'
@@ -227,7 +228,9 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
   // Each tile's crowd has its own copy of the body geometry, carrying its
   // people's colors and poses.
   const { geo, attrs } = useMemo(() => {
-    const g = crowdGeometry(0.5)
+    // Lower detail than the player (one bevel step on the rounded boxes):
+    // there can be a thousand of them on screen at the widest zoom.
+    const g = crowdGeometry(0.34)
     const a = crowdAttributes(Math.max(1, walkers.length))
     walkers.forEach((w, i) => {
       a.iColorsA.setXYZ(i, packColor(w.look.pants), packColor(w.look.shirt), packColor(w.look.skin))
@@ -249,11 +252,28 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
 
   const [standIns, setStandIns] = useState<Walker[]>([])
   const standKey = useRef('')
+  // Which walker each drawn slot holds: only walkers within reach of the
+  // player (lod.ts) are drawn, packed to the front of the instance buffers,
+  // so their colors follow them into whatever slot they get.
+  const slotOf = useMemo(() => new Int32Array(Math.max(1, walkers.length)).fill(-1), [walkers])
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
     const talking: Walker[] = []
     for (let i = count; i < walkers.length; i++) walkers[i].on = false
+    let k = 0
+    let recolor = false
+    const draw = (i: number, w: Walker, swing: number) => {
+      mesh.current?.setMatrixAt(k, m)
+      attrs.iPose.setXYZW(k, swing, w.look.backpack ? 1 : 0, w.look.longHair ? 1 : 0, wet ? 1 : 0)
+      if (slotOf[k] !== i) {
+        slotOf[k] = i
+        attrs.iColorsA.setXYZ(k, packColor(w.look.pants), packColor(w.look.shirt), packColor(w.look.skin))
+        attrs.iColorsB.setXYZ(k, packColor(w.look.hair), packColor(w.look.bag), packColor(w.umbrella))
+        recolor = true
+      }
+      k++
+    }
     for (let i = 0; i < count; i++) {
       const w = walkers[i]
       w.on = true
@@ -269,8 +289,7 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
         // A modeled person stands in for them while you talk (below).
         scale.setScalar(people.mode === 'modeled' ? 0 : w.look.height)
         m.compose(p, q, scale)
-        mesh.current?.setMatrixAt(i, m)
-        attrs.iPose.setXYZW(i, 0, w.look.backpack ? 1 : 0, w.look.longHair ? 1 : 0, wet ? 1 : 0)
+        draw(i, w, 0)
         continue
       }
       const end = w.len[w.len.length - 1]
@@ -283,34 +302,39 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
         w.dir = 1
       }
       // Find the segment.
-      let k = 1
-      while (k < w.len.length - 1 && w.len[k] < w.d) k++
-      const a = (k - 1) * 2
-      const segLen = w.len[k] - w.len[k - 1] || 1
-      const f = (w.d - w.len[k - 1]) / segLen
+      let s = 1
+      while (s < w.len.length - 1 && w.len[s] < w.d) s++
+      const a = (s - 1) * 2
+      const segLen = w.len[s] - w.len[s - 1] || 1
+      const f = (w.d - w.len[s - 1]) / segLen
       const dx = (w.line[a + 2] - w.line[a]) / segLen
       const dy = (w.line[a + 3] - w.line[a + 1]) / segLen
       const x = w.line[a] + dx * segLen * f - dy * w.side
       const y = w.line[a + 1] + dy * segLen * f + dx * w.side
       // Walk cycle, like the player's: about one stride a second.
       w.phase += dt * w.speed * 4
-      const swing = Math.sin(w.phase) * 0.45
-      const bob = Math.abs(Math.cos(w.phase)) * 0.04
-      p.set(x, tileGroundAt(tile, x, y) + bob, y)
       w.x = x
       w.y = y
       w.facing = Math.atan2(dx * w.dir, dy * w.dir)
+      // Out of reach: keep walking, but don't draw them.
+      if (!inReach(x, y)) continue
+      const swing = Math.sin(w.phase) * 0.45
+      const bob = Math.abs(Math.cos(w.phase)) * 0.04
+      p.set(x, tileGroundAt(tile, x, y) + bob, y)
       q.setFromAxisAngle(up, w.facing)
       scale.setScalar(w.look.height)
       m.compose(p, q, scale)
-      mesh.current?.setMatrixAt(i, m)
-      attrs.iPose.setXYZW(i, swing, w.look.backpack ? 1 : 0, w.look.longHair ? 1 : 0, wet ? 1 : 0)
+      draw(i, w, swing)
     }
     if (mesh.current) {
-      mesh.current.count = count
+      mesh.current.count = k
       mesh.current.instanceMatrix.needsUpdate = true
     }
     attrs.iPose.needsUpdate = true
+    if (recolor) {
+      attrs.iColorsA.needsUpdate = true
+      attrs.iColorsB.needsUpdate = true
+    }
     const key = talking.map((w) => w.id).join()
     if (key !== standKey.current) {
       standKey.current = key

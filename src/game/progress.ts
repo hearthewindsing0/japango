@@ -4,12 +4,21 @@
 // grows). Players are anonymous: a random id kept in this browser.
 import { useEffect, useRef } from 'react'
 
-const KEY = 'japango.player'
+// Not 'japango.player': the saved character (avatar.ts) took that name,
+// and overwrote the id with itself. An id still kept there moves over.
+const KEY = 'japango.playerId'
+const OLD_KEY = 'japango.player'
+const UUID = /^[0-9a-f-]{36}$/
 
-function playerId() {
+export function playerId() {
   try {
     let id = localStorage.getItem(KEY)
-    if (!id) {
+    const old = localStorage.getItem(OLD_KEY)
+    if (!id && old && UUID.test(old)) {
+      id = old
+      localStorage.setItem(KEY, id)
+    }
+    if (!id || !UUID.test(id)) {
       id = crypto.randomUUID()
       localStorage.setItem(KEY, id)
     }

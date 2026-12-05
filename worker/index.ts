@@ -4,22 +4,28 @@
 //                         key (see scripts/data.mjs; falls back to a copy
 //                         built into the site, if there is one)
 //   /api/progress         a player's found places and stamps, in D1
+//   /api/bonds            what people remember about a player, in D1
+//                         (worker/bonds.ts)
 //   /api/trains/live      live train delays and line status from ODPT
 //                         (worker/trains-live.ts; key stays here)
 //   /api/health           a quick check that the API is up
 //   /api/gate             invite-code passes for the paid endpoints
+//   /api/card/*           the KAERU card: its balance, paying with it,
+//                         and charging it through Stripe (worker/card.ts)
 //   /api/ai/*             anything that spends money per call (AI models,
 //                         hosted speech...); only with a pass, and capped
 //                         per day (worker/gate.ts)
 // Everything else is the game itself, from the static assets.
 
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
+import { card, type CardEnv } from './card'
 import { MAX_CHARS, elevenSpeak } from './elevenlabs'
+import { bonds } from './bonds'
 import { gate, guardPaid, type GateEnv } from './gate'
 import { npcReply } from './npc-reply'
 import { trainsLive } from './trains-live'
 
-interface Env extends GateEnv {
+interface Env extends GateEnv, CardEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
@@ -182,9 +188,11 @@ export default {
     const url = new URL(req.url)
     if (DATA.test(url.pathname)) return data(req, env, url)
     if (url.pathname === '/api/progress') return progress(req, env, url)
+    if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES)
     if (url.pathname === '/api/trains/live') return trainsLive(url, env.ODPT_TOKEN, ctx)
     if (url.pathname === '/api/health') return json({ ok: true })
     if (url.pathname === '/api/gate') return gate(req, env)
+    if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
     if (url.pathname.startsWith('/api/ai/')) {
       const route = AI[url.pathname.slice('/api/ai/'.length)]
       if (!route) return json({ error: 'not found' }, 404)

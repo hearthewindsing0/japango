@@ -23,6 +23,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { AREA_ID } from '../area.mjs'
 import { VOICES } from '../voices.mjs'
 import { checkCircle, fixMeets, PLACE_KINDS_SOCIAL } from './plan.mjs'
+import { habits, listenerFrom, REGISTER_GUIDE, REGISTER_TEXT, registerFor, STYLE_SCHEMA } from '../../src/game/speech-style.ts'
 
 const MODEL = 'claude-haiku-5-5'
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
@@ -121,7 +122,7 @@ const PEOPLE_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['key', 'name', 'family', 'nameEn', 'age', 'gender', 'occupation', 'personality', 'mood', 'speech', 'appearance', 'look', 'voice', 'home', 'work', 'relations', 'approach'],
+        required: ['key', 'name', 'family', 'nameEn', 'age', 'gender', 'occupation', 'personality', 'mood', 'speech', 'style', 'appearance', 'look', 'voice', 'home', 'work', 'relations', 'approach'],
         properties: {
           key: { type: 'string', description: 'Short lowercase romaji id, unique in the circle, e.g. "saki"' },
           name: { type: 'string', description: 'Given name in Japanese' },
@@ -133,6 +134,7 @@ const PEOPLE_SCHEMA = {
           personality: { type: 'string', description: 'A few English words' },
           mood: { type: 'string', description: 'Their mood today, a few English words' },
           speech: { type: 'string', description: 'How they talk, in English: register, dialect, habits' },
+          style: { ...STYLE_SCHEMA, description: 'How they talk, as data: register with a stranger, dialect, slang, habits' },
           appearance: { type: 'string', description: 'One English sentence on how they look and dress' },
           look: {
             type: 'object',
@@ -155,9 +157,11 @@ const PEOPLE_SCHEMA = {
           approach: {
             type: 'object',
             additionalProperties: false,
-            required: ['openness', 'register', 'topics', 'knows', 'avoids', 'lines'],
+            required: ['openness', 'register', 'english', 'foreigners', 'topics', 'knows', 'avoids', 'lines'],
             properties: {
               openness: { type: 'string', enum: ['chatty', 'polite-brief', 'busy', 'shy'] },
+              english: { type: 'string', enum: ['none', 'little', 'conversational', 'fluent'], description: 'How much English they speak' },
+              foreigners: { type: 'string', enum: ['welcoming', 'neutral', 'reserved', 'refuses'], description: 'How they take to a foreigner walking up; refuses = sticks to Japanese and waves off English even if they could' },
               register: { type: 'string', enum: ['casual', 'polite', 'keigo'], description: 'How they talk to a stranger' },
               topics: { type: 'array', items: { type: 'string' }, description: 'English: what they will happily talk about' },
               knows: { type: 'array', items: { type: 'string' }, description: 'Place ids they know well and might recommend' },
@@ -202,6 +206,7 @@ function checkPeople(out) {
     for (const r of x.relations) if (!keys.has(r.key)) p.push(`${x.key}: relation to unknown "${r.key}"`)
     if (VOICE_NAMES.includes(x.name) || VOICES[`${x.family}${x.name}`]) p.push(`${x.key}: named after a voice (${x.family}${x.name})`)
     for (const [k, ls] of Object.entries(x.approach.lines)) if (!ls.length) p.push(`${x.key}: no ${k} lines`)
+    if (x.style && x.approach.register !== (x.style.register === 'rough' ? 'casual' : x.style.register)) p.push(`${x.key}: approach.register should match style.register (${x.style.register}, rough counts as casual)`)
   }
   return p
 }
@@ -252,7 +257,7 @@ const TALK_SCHEMA = {
   },
 }
 
-const TALK_RULES = `Write the way people really talk in Tokyo today, at an intermediate learner level: mostly JLPT N4-N3 vocabulary and grammar, short spoken sentences, casual speech between friends and polite speech with seniors. Each line under 40 Japanese characters, Japanese only in "ja" (no romaji, furigana or brackets), a natural English translation in "en". Use real places by name when it fits. Only the people listed speak: no lines for staff, waiters or passers-by (their "key" must be one of the listed keys).`
+const TALK_RULES = `Write the way people really talk in Japan today, mostly JLPT N4-N3 vocabulary and grammar in short spoken sentences, but let each person sound like themself: the register they use with this listener, their dialect, slang, sentence endings, fillers and what they call themselves. Each line under 40 Japanese characters, Japanese only in "ja" (no romaji, furigana or brackets), a natural English translation in "en". Use real places by name when it fits. Only the people listed speak: no lines for staff, waiters or passers-by (their "key" must be one of the listed keys).`
 
 function checkTalk(out, o, keys) {
   const p = []
@@ -295,9 +300,12 @@ for (let i = 0; n < CIRCLES; i++) {
 
   const cast = await ask(
     STYLE,
-    `Write one circle of 4 to 8 people: ${seed}. Vary ages, jobs and temperaments. Their homes are in the area, or a map edge or station exit if they live elsewhere and come in. Give each a few relations to others in the circle.
+    `Write one circle of 4 to 8 people: ${seed}. Vary ages, jobs, temperaments and the way they talk: in a circle, give people clearly different speech styles (one keeps keigo, one speaks heavy slang, one has a regional dialect such as Kansai-ben or Hakata-ben, one is blunt...), as fits who they are.
 
-"approach" is what happens when the player, a stranger learning Japanese, walks up to them: how open they are, what they like talking about, places they know (ids), and a bank of short lines (2 or 3 each) in their own voice for greeting the player, recommending a place, giving directions, chatting about one of their topics, and saying goodbye. ${TALK_RULES}
+"style" is how they talk, as data. ${REGISTER_GUIDE}
+Put in "toward" only where someone breaks that pattern (stays polite with friends, is casual with their boss). Their homes are in the area, or a map edge or station exit if they live elsewhere and come in. Give each a few relations to others in the circle.
+
+"approach" is what happens when the player, a stranger learning Japanese, walks up to them: how open they are, how much English they speak and how they take to foreigners (like real Roppongi: most know a little English and are polite but reserved; give each circle one or two who speak English well and are welcoming, since beginners lean on them, and maybe one who refuses to use English), what they like talking about, places they know (ids), and a bank of short lines (2 or 3 each) in their own voice (the register in style.register, with their dialect and habits) for greeting the player, recommending a place, giving directions, chatting about one of their topics, and saying goodbye. ${TALK_RULES}
 
 Pick each person a voice from this list that fits their age and manner:
 ${Object.entries(VOICES)
@@ -345,7 +353,18 @@ Rules, which are checked:
       STYLE,
       `${cast.people
         .filter((x) => okeys.has(x.key))
-        .map((x) => `- ${x.key}: ${x.family}${x.name}, ${x.age}, ${x.occupation}. ${x.personality}. Mood: ${x.mood}. Talks: ${x.speech}`)
+        .map((x) => {
+          // How they talk to each of the others here, from what they are to them.
+          const to = cast.people
+            .filter((y) => okeys.has(y.key) && y.key !== x.key)
+            .map((y) => {
+              const is = x.relations.find((r) => r.key === y.key)?.is ?? ''
+              const l = listenerFrom(is, x.age, y.age)
+              return `to ${y.key} (${is || 'acquaintance'}): ${x.style ? REGISTER_TEXT[registerFor(x.style, l)].split(':')[0] : l}`
+            })
+            .join('; ')
+          return `- ${x.key}: ${x.family}${x.name}, ${x.age}, ${x.occupation}. ${x.personality}. Mood: ${x.mood}. Talks: ${x.speech}${x.style ? ` ${habits(x.style)}` : ''} Register ${to}.`
+        })
         .join('\n')}
 
 At ${o.at} they meet outside ${label(byId.get(o.meet) ?? { id: o.meet, kind: '?' })}. ${o.talk}

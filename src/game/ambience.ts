@@ -118,13 +118,14 @@ export function useAmbience(inputs: Inputs) {
     let ctx: AudioContext | null = null
     let master: GainNode | null = null
     const gains: Partial<Record<Kind, GainNode>> = {}
+    const players: Partial<Record<Kind, HTMLAudioElement>> = {}
     let timer = 0
     let carTimer = 0
     const voices: { g: GainNode; lp: BiquadFilterNode; pan: StereoPannerNode }[] = []
     let closed = false
 
     // Browsers only allow sound after the player does something.
-    const start = async () => {
+    const start = () => {
       window.removeEventListener('pointerdown', start)
       window.removeEventListener('keydown', start)
       if (ctx || closed) return
@@ -134,24 +135,23 @@ export function useAmbience(inputs: Inputs) {
       master.connect(ctx.destination)
       timer = window.setInterval(update, 250)
       startCars(ctx, master)
+      // The loops stream from <audio> elements rather than being decoded
+      // whole: decoded, the five recordings are ~180 MB of raw samples,
+      // which is a lot of a phone's memory. play() runs here, inside the tap
+      // or key press, so mobile browsers allow it.
       for (const k of have) {
-        try {
-          const res = await fetch(`${import.meta.env.BASE_URL}sounds/${k}.mp3`)
-          if (!res.ok || closed || !ctx || !master) continue
-          const buf = await ctx.decodeAudioData(await res.arrayBuffer())
-          if (closed) return
-          const src = ctx.createBufferSource()
-          src.buffer = buf
-          src.loop = true
-          const g = ctx.createGain()
-          g.gain.value = 0
-          src.connect(g).connect(master)
-          // Start each loop somewhere different so they don't line up.
-          src.start(0, Math.random() * buf.duration)
-          gains[k] = g
-        } catch {
-          // A sound that won't load just stays silent.
-        }
+        const el = new Audio(`${import.meta.env.BASE_URL}sounds/${k}.mp3`)
+        el.loop = true
+        el.preload = 'auto'
+        // Start each loop somewhere different so they don't line up.
+        el.addEventListener('loadedmetadata', () => (el.currentTime = Math.random() * (el.duration || 0)), { once: true })
+        const g = ctx.createGain()
+        g.gain.value = 0
+        ctx.createMediaElementSource(el).connect(g).connect(master)
+        // A sound that won't load just stays silent.
+        el.play().catch(() => {})
+        gains[k] = g
+        players[k] = el
       }
     }
 
@@ -285,15 +285,25 @@ export function useAmbience(inputs: Inputs) {
         target.cicadas = 0
       }
       const t = ctx.currentTime
-      for (const k of KINDS) gains[k]?.gain.setTargetAtTime(target[k], t, 0.6)
+      for (const k of KINDS) {
+        gains[k]?.gain.setTargetAtTime(target[k], t, 0.6)
+        // Loops that are silent (and have faded out) stop streaming.
+        const el = players[k]
+        if (!el) continue
+        const quiet = muted || document.hidden || (target[k] < 0.005 && (gains[k]?.gain.value ?? 0) < 0.005)
+        if (quiet && !el.paused) el.pause()
+        else if (!quiet && el.paused) el.play().catch(() => {})
+      }
       master.gain.setTargetAtTime(muted || document.hidden ? 0 : 0.8, t, muted ? 0.05 : 0.4)
     }
 
     // Stop using the speakers (and the CPU) while the tab is hidden.
     const onVisible = () => {
       if (!ctx) return
-      if (document.hidden) ctx.suspend()
-      else ctx.resume()
+      if (document.hidden) {
+        ctx.suspend()
+        for (const el of Object.values(players)) el.pause()
+      } else ctx.resume()
     }
 
     window.addEventListener('pointerdown', start)
@@ -306,6 +316,11 @@ export function useAmbience(inputs: Inputs) {
       document.removeEventListener('visibilitychange', onVisible)
       clearInterval(timer)
       clearInterval(carTimer)
+      for (const el of Object.values(players)) {
+        el.pause()
+        el.removeAttribute('src')
+        el.load()
+      }
       ctx?.close()
     }
   }, [map, credits])

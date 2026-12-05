@@ -47,8 +47,8 @@ export function Talkers({ talk, voices, rain }: { talk: Talk; voices: Record<str
           y: at.y,
           walking: false,
           group: key,
-          // Named as you heard them in their conversation.
-          person: () => passerby(`${key}:${i}`, hashId(vs[i]), lookFor(vs[i]), FEMALE.test(vs[i]), talkLive.names.get(s.id)?.[i]),
+          // Named, and talking, as you heard them in their conversation.
+          person: () => passerby(`${key}:${i}`, hashId(vs[i]), lookFor(vs[i]), FEMALE.test(vs[i]), talkLive.names.get(s.id)?.[i], talkLive.styles.get(s.id)?.[i]),
         }))
       })
       return key

@@ -6,6 +6,7 @@
 // details (src/game/npc-prompt.ts), never taken whole from the browser, and
 // everything is size-capped so a pass can't be used as a general chatbot.
 import { chatMessages, parseReply, persona, type NpcProfile, type ReplyRequest, type Turn } from '../src/game/npc-prompt'
+import { cleanStyle, LISTENERS, type Listener } from '../src/game/speech-style'
 
 /** Small, quick and cheap is right for one or two spoken sentences. */
 export const MODEL = 'claude-haiku-5-5'
@@ -15,6 +16,7 @@ const json = (body: unknown, status = 200) =>
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max).trim() : '')
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo)
+const pick = <T extends string>(v: unknown, ok: readonly T[]): T | undefined => (ok.includes(v as T) ? (v as T) : undefined)
 const list = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v.slice(0, n).map((x) => str(x, max)).filter(Boolean) : [])
 
 /** The request with every field checked and cut to size, or null. */
@@ -33,6 +35,7 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
     occupation: str(p.occupation, 60),
     personality: str(p.personality, 300),
     mood: str(p.mood, 120),
+    style: cleanStyle(p.style),
     approach:
       a && typeof a === 'object'
         ? {
@@ -41,6 +44,8 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
             topics: list(a.topics, 8, 60),
             knows: list(a.knows, 8, 60),
             avoids: str(a.avoids, 200),
+            english: pick(a.english, ['none', 'little', 'conversational', 'fluent'] as const),
+            foreigners: pick(a.foreigners, ['welcoming', 'neutral', 'reserved', 'refuses'] as const),
           }
         : undefined,
   }
@@ -50,12 +55,25 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
     family: str(o?.family, 20),
     age: num(o?.age, 10, 100),
     occupation: str(o?.occupation, 60),
+    is: LISTENERS.includes(o?.is as Listener) ? o.is : undefined,
   }))
   const turns: Turn[] = (Array.isArray(b?.turns) ? b.turns.slice(-16) : [])
     .map((t) => ({ who: t?.who === 'npc' ? ('npc' as const) : ('player' as const), ja: str(t?.ja, 300) }))
     .filter((t) => t.ja)
   if (!turns.some((t) => t.who === 'player')) return null
-  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined }
+  const bd = b?.bond
+  const bond =
+    bd && typeof bd === 'object'
+      ? {
+          level: num(bd.level, 0, 4) as 0 | 1 | 2 | 3 | 4,
+          met: num(bd.met, 0, 100000),
+          ago: str(bd.ago, 30),
+          warmth: num(bd.warmth, -5, 10),
+          memories: list(bd.memories, 12, 160),
+          heard: list(bd.heard, 6, 200),
+        }
+      : undefined
+  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined, bond }
 }
 
 export async function npcReply(req: Request, key: string | undefined) {
