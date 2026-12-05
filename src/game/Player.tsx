@@ -1,6 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { AvatarFigure, emptyRig, type AvatarRig } from './AvatarFigure'
+import { people, setPeopleMode, usePeopleMode } from './people3d/mode'
+import { Person3D } from './people3d/Person3D'
 import type { Avatar } from './avatar'
 import * as THREE from 'three'
 import { CHAT_SIDE_EVENT, autopilot, chatView, input, platformView, view } from './input'
@@ -55,6 +57,15 @@ const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 -
 export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
   const root = useRef<THREE.Group>(null)
   const rig = useRef<AvatarRig>(emptyRig())
+  // Toy figures or the modeled people (preview): Shift+P switches.
+  const mode = usePeopleMode()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyP' && e.shiftKey && !e.repeat && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) setPeopleMode(people.mode === 'modeled' ? 'toy' : 'modeled')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const s = useRef({ heading: autopilot.heading ?? 0, phase: 0, speed: 0, ground: 0, lastX: focus.current.x, lastY: focus.current.y, lastUnder: false, stuck: 0 })
   const camera = useThree((st) => st.camera)
   const placed = useRef(false)
@@ -382,7 +393,13 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
         <circleGeometry args={[0.42, 24]} />
         <meshBasicMaterial color="#000" transparent opacity={0.22} depthWrite={false} />
       </mesh>
-      <AvatarFigure avatar={avatar} rig={rig} />
+      {mode === 'modeled' ? (
+        <Suspense fallback={<AvatarFigure avatar={avatar} rig={rig} />}>
+          <Person3D avatar={avatar} drive={() => ({ speed: s.current.speed })} />
+        </Suspense>
+      ) : (
+        <AvatarFigure avatar={avatar} rig={rig} />
+      )}
     </group>
   )
 }

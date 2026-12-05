@@ -1,9 +1,12 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { PARTS, UMBRELLAS, hasPart, paintOf, randomLook, type Look } from './character'
 import { lifeLive, streetLive } from './life'
 import { hashId, passerby } from './passersby'
+import { avatarFromLook, chatFace, MODELED_RANGE, usePeopleMode } from './people3d/mode'
+import { Person3D } from './people3d/Person3D'
+import { isSpeaking } from './speech'
 import { talkLive, type Talk } from './talk'
 
 // The two people talking at each talking spot: standing on the pavement,
@@ -102,10 +105,10 @@ function SpotPair({ spot, voices, rain }: { spot: string; voices: [string, strin
   return (
     <group ref={group} visible={false}>
       <group ref={a}>
-        <Person look={lookFor(voices[0])} phase={0} rain={rain} state={() => stateOf(spot, 0)} />
+        <Person look={lookFor(voices[0])} phase={0} rain={rain} state={() => stateOf(spot, 0)} id={`spot:${spot}:0`} female={FEMALE.test(voices[0])} />
       </group>
       <group ref={b}>
-        <Person look={lookFor(voices[1])} phase={3.7} rain={rain} state={() => stateOf(spot, 1)} />
+        <Person look={lookFor(voices[1])} phase={3.7} rain={rain} state={() => stateOf(spot, 1)} id={`spot:${spot}:1`} female={FEMALE.test(voices[1])} />
       </group>
     </group>
   )
@@ -124,9 +127,61 @@ type Limb = 'armL' | 'armR'
 /** What someone is doing, for how they move. */
 export type PersonState = 'speak' | 'listen' | 'walk' | null
 
-/** One person, standing on the spot: talking hands when they speak, a nod
+interface PersonArgs {
+  look: Look
+  phase: number
+  rain: boolean
+  state: () => PersonState
+  /** Who this is (lifeLive ids), so their face can follow a chat. */
+  id?: string
+  female?: boolean
+}
+
+/** One person: a toy, or a modeled person when that preview is on and
+ *  they're near the player (people3d/). */
+export function Person(props: PersonArgs) {
+  const mode = usePeopleMode()
+  const here = useRef<THREE.Group>(null)
+  const [near, setNear] = useState(false)
+  const check = useRef(props.phase % 0.5)
+  const v = useMemo(() => new THREE.Vector3(), [])
+  useFrame((_, dt) => {
+    if (mode !== 'modeled' || !here.current) return
+    check.current -= dt
+    if (check.current > 0) return
+    check.current = 0.5
+    here.current.getWorldPosition(v)
+    const p = lifeLive.player
+    const d = Math.hypot(v.x - p.x, v.z - p.y)
+    // A little slack so people at the edge don't flicker between the two.
+    const want = near ? d < MODELED_RANGE + 3 : d < MODELED_RANGE
+    if (want !== near) setNear(want)
+  })
+  return <group ref={here}>{mode === 'modeled' && near ? <ModeledPerson {...props} /> : <ToyPerson {...props} />}</group>
+}
+
+function ModeledPerson({ look, state, id, female }: PersonArgs) {
+  const avatar = useMemo(() => avatarFromLook(look, female, id), [look.shirt, look.pants, look.hair, look.skin, look.longHair, look.backpack, look.height, female, id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const drive = () => {
+    const st = state()
+    const mine = !!id && chatFace.id === id
+    return {
+      speed: st === 'walk' ? 1.3 : 0,
+      talking: st === 'speak' && (!mine || isSpeaking()),
+      stance: st === 'speak' ? ('Talk' as const) : ('Idle' as const),
+      expression: mine ? chatFace.expression : st === 'listen' ? ('happy' as const) : ('neutral' as const),
+    }
+  }
+  return (
+    <Suspense fallback={null}>
+      <Person3D avatar={avatar} drive={drive} />
+    </Suspense>
+  )
+}
+
+/** One toy person, standing on the spot: talking hands when they speak, a nod
  *  when they listen, arms swinging when they walk. */
-export function Person({ look, phase, rain, state }: { look: Look; phase: number; rain: boolean; state: () => PersonState }) {
+function ToyPerson({ look, phase, rain, state }: PersonArgs) {
   const body = useRef<THREE.Group>(null)
   const armL = useRef<THREE.Group>(null)
   const armR = useRef<THREE.Group>(null)

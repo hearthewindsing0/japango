@@ -1,0 +1,310 @@
+import { useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { HEIGHT_SCALE, type Avatar } from '../avatar'
+import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type FaceKey } from './expressions'
+
+// A modeled person: one rigged body from public/characters/base.glb with
+// the hair, clothes and extras from an Avatar switched on and painted, a
+// face that blends between expressions, blinks and moves its lips, and
+// animation clips (idle, walk, talk and gestures). Every person shares
+// the same geometry and clips; each one only owns its skeleton, its
+// materials and its animation mixer.
+
+export const MODEL_URL = '/characters/base.glb'
+
+/** Drawn a little bigger than life, like the toys (character.ts TOY_SCALE). */
+export const PERSON_SCALE = 1.1
+
+export interface PersonProps {
+  avatar: Avatar
+  expression?: Expression
+  /** Lips move while true. `say` (kana) shapes the vowels, if given. */
+  talking?: boolean
+  say?: string
+  /** Walking speed in m/s (0 = standing). */
+  speed?: number
+  /** A one-shot gesture. Change `gestureKey` to play the same one again. */
+  gesture?: Clip | null
+  gestureKey?: number
+  /** Idle body loop while standing: plain idle or talking hands. */
+  stance?: 'Idle' | 'Talk'
+  castShadow?: boolean
+  /** Read every frame instead of the props above, for people the game
+   *  moves without re-rendering (speed, talking, stance, expression). */
+  /** Hold one frame of a clip (0..1 through it), for stills. */
+  freeze?: { clip: Clip; t: number }
+  drive?: () => Partial<Pick<PersonProps, 'speed' | 'talking' | 'stance' | 'expression'>>
+}
+
+const shade = (c: string, k: number) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString()
+const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()
+
+/** Which meshes in the model to show for an avatar. */
+function partsFor(a: Avatar): Set<string> {
+  const on = new Set(['Body', 'HeadMesh', 'Face', 'Shoes'])
+  const hatted = a.hat !== 'none'
+  // Hats sit over close-cut styles; spikes and buns flatten under them.
+  const hair = hatted ? ({ spiky: 'short', bun: 'ponytail' } as Record<string, string>)[a.hair] ?? a.hair : a.hair
+  on.add('Hair_' + hair)
+  switch (a.outfit) {
+    case 'tee':
+      on.add('Top_tee').add('Pants')
+      break
+    case 'hoodie':
+      on.add('Top_long').add('Hood').add('Strings').add('Pants')
+      break
+    case 'shirt':
+      on.add('Top_long').add('Collar').add('Pants')
+      break
+    case 'jacket':
+      on.add('Top_jacket').add('Lapels').add('Pants')
+      break
+    case 'dress':
+      on.add('Top_tee').add('Dress_skirt')
+      break
+    case 'skirt':
+      on.add('Top_tee').add('Skirt')
+      break
+  }
+  if (a.glasses !== 'none') on.add('Glasses_' + a.glasses)
+  if (hatted) on.add('Hat_' + a.hat)
+  if (a.backpack) on.add('Backpack')
+  return on
+}
+
+/** Paint for each material slot in the model. */
+function paintFor(a: Avatar): Record<string, string> {
+  const skirted = a.outfit === 'dress' || a.outfit === 'skirt'
+  return {
+    skin: a.skin,
+    hair: a.hairColor,
+    brow: shade(a.hairColor, 0.8),
+    top: a.top,
+    bottom: a.bottom,
+    accent: a.outfit === 'jacket' ? (a.top === '#f4f1e8' ? '#2b3445' : '#f4f1e8') : a.accent,
+    bag: a.accent,
+    trim: mix(a.top, '#ffffff', 0.7),
+    shoes: a.outfit === 'tee' || a.outfit === 'hoodie' ? '#ece8df' : skirted ? (a.bottom === a.top ? '#3a3330' : shade(a.bottom, 0.6)) : '#3a3330',
+    frame: '#2a2320',
+    eye: '#2b211d',
+    eyeShine: '#ffffff',
+    mouth: '#6e3434',
+    tongue: '#e27b7b',
+    blush: '#ff8f9a',
+    sweat: '#9fd8ff',
+  }
+}
+
+/** Face features are unlit decals; the rest takes light like the diorama. */
+const DECALS = new Set(['eye', 'eyeShine', 'brow', 'mouth', 'tongue', 'blush', 'sweat'])
+
+function makeMaterial(name: string, color: string): THREE.Material {
+  if (DECALS.has(name)) {
+    const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    if (name === 'blush') Object.assign(m, { transparent: true, opacity: 0.75, depthWrite: false })
+    if (name === 'sweat') Object.assign(m, { transparent: true, opacity: 0.9 })
+    return m
+  }
+  return new THREE.MeshLambertMaterial({ color })
+}
+
+/** Vowels of a kana line, for lip shapes. */
+const VOWEL: Record<string, FaceKey> = { a: 'aa', i: 'ih', u: 'ou', e: 'ee', o: 'oh' }
+function vowelsOf(kana: string): FaceKey[] {
+  const rows: [string, string][] = [
+    ['あかさたなはまやらわがざだばぱぁゃ', 'a'],
+    ['いきしちにひみりぎじぢびぴぃ', 'i'],
+    ['うくすつぬふむゆるぐずづぶぷぅゅ', 'u'],
+    ['えけせてねへめれげぜでべぺぇ', 'e'],
+    ['おこそとのほもよろをごぞどぼぽぉょ', 'o'],
+  ]
+  const out: FaceKey[] = []
+  for (const ch of kana) {
+    const c = ch.charCodeAt(0) >= 0x30a1 && ch.charCodeAt(0) <= 0x30f6 ? String.fromCharCode(ch.charCodeAt(0) - 0x60) : ch
+    const row = rows.find(([s]) => s.includes(c))
+    if (row) out.push(VOWEL[row[1]])
+    else if (c === 'ん' || c === 'っ') out.push('ou')
+  }
+  return out
+}
+
+/** Top-level parts in the model (Blender object names). */
+const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack)$/
+
+const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
+
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze }: PersonProps) {
+  const gltf = useGLTF(MODEL_URL)
+  // Each person gets its own skeleton and materials over shared geometry.
+  const { root, faces, built, meshes, mixer, actions } = useMemo(() => {
+    const root = cloneSkinned(gltf.scene) as THREE.Group
+    const faces: THREE.Mesh[] = []
+    const built: THREE.Mesh[] = []
+    // Each mesh with its part name (the Blender object) and material names.
+    const meshes: { mesh: THREE.Mesh; part: string; mats: string[] }[] = []
+    root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.frustumCulled = false
+      const part = (PART.test(m.name) ? m.name : m.parent?.name ?? m.name).replace(/\.\d+$/, '').replace(/_\d+$/, '')
+      const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name.replace(/\.\d+$/, ''))
+      meshes.push({ mesh: m, part, mats })
+      if (part === 'Face') faces.push(m)
+      if (m.morphTargetDictionary && 'sturdy' in m.morphTargetDictionary) built.push(m)
+    })
+    const mixer = new THREE.AnimationMixer(root)
+    const actions = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)])) as Record<Clip, THREE.AnimationAction>
+    return { root, faces, built, meshes, mixer, actions }
+  }, [gltf])
+
+  // Show the avatar's parts and paint them.
+  const look = JSON.stringify({ ...avatar, name: '', kana: '' })
+  useEffect(() => {
+    const on = partsFor(avatar)
+    const paint = paintFor(avatar)
+    const made = new Map<string, THREE.Material>()
+    const mat = (name: string) => {
+      if (!made.has(name)) made.set(name, makeMaterial(name, paint[name] ?? '#ff00ff'))
+      return made.get(name)!
+    }
+    for (const { mesh, part, mats } of meshes) {
+      mesh.visible = on.has(part)
+      mesh.material = mats.length > 1 ? mats.map(mat) : mat(mats[0])
+      mesh.castShadow = castShadow && part !== 'Face'
+    }
+    // Build: body shape keys on the body and the clothes over it.
+    const fem = avatar.gender === 'woman' ? 1 : 0
+    for (const m of built) {
+      const d = m.morphTargetDictionary!
+      const w = m.morphTargetInfluences!
+      if (d.feminine !== undefined) w[d.feminine] = fem
+      if (d.sturdy !== undefined) w[d.sturdy] = avatar.build === 'sturdy' ? 1 : 0
+      if (d.slim !== undefined) w[d.slim] = avatar.build === 'slim' ? 1 : 0
+    }
+    return () => made.forEach((m) => m.dispose())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look, meshes, castShadow])
+
+  // Body animation: idle/talk/walk loops, one-shot gestures on top.
+  const state = useRef({ base: '' as Clip | '', gesture: null as THREE.AnimationAction | null })
+  useEffect(() => {
+    if (!gesture) return
+    const a = actions[gesture]
+    if (!a) return
+    const s = state.current
+    a.reset().setLoop(THREE.LoopOnce, 1)
+    a.clampWhenFinished = false
+    a.fadeIn(0.25).play()
+    if (s.base) actions[s.base as Clip].fadeOut(0.25)
+    s.gesture = a
+    const done = (e: { action: THREE.AnimationAction }) => {
+      if (e.action !== a) return
+      s.gesture = null
+      if (s.base) actions[s.base as Clip].reset().fadeIn(0.3).play()
+      a.fadeOut(0.3)
+    }
+    mixer.addEventListener('finished', done)
+    return () => mixer.removeEventListener('finished', done)
+  }, [gesture, gestureKey, actions, mixer])
+
+  const face_ = useRef({ w: {} as Partial<Record<FaceKey, number>>, blinkAt: 2, blinkT: -1, gazeAt: 1, gaze: [0, 0] as [number, number], vowelT: 0, vowelI: 0, vowel: 'aa' as FaceKey, open: 0 })
+  const vowels = useMemo(() => (say ? vowelsOf(say) : []), [say])
+
+  useFrame(({ clock }, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.1)
+    const t = clock.elapsedTime
+    const d = drive?.() ?? {}
+    const speed = d.speed ?? speedProp
+    const talking = d.talking ?? talkingProp
+    const stance = d.stance ?? stanceProp
+    const expression = d.expression ?? expressionProp
+    if (freeze && actions[freeze.clip]) {
+      const a = actions[freeze.clip]
+      if (state.current.base !== freeze.clip) {
+        mixer.stopAllAction()
+        a.reset().play()
+        a.paused = true
+        state.current.base = freeze.clip
+      }
+      a.time = freeze.t * a.getClip().duration
+      mixer.update(0)
+    } else {
+    // Pick the loop.
+    const want: Clip = speed > 0.15 ? 'Walk' : stance
+    const s = state.current
+    if (s.base !== want) {
+      const next = actions[want]
+      if (next) {
+        next.reset().play()
+        if (s.gesture) next.weight = 0
+        else next.fadeIn(s.base ? 0.25 : 0)
+        if (s.base) actions[s.base as Clip].fadeOut(0.25)
+      }
+      s.base = want
+    }
+    if (actions.Walk) actions.Walk.timeScale = want === 'Walk' ? Math.max(0.6, speed / 1.35) : 1
+    mixer.update(dt)
+    }
+
+    // Face.
+    if (!faces.length) return
+    const f = face_.current
+    const target: Partial<Record<FaceKey, number>> = { ...EXPRESSIONS[expression] }
+    // Blink every few seconds (not while eyes are already closed in a smile).
+    if (t > f.blinkAt && f.blinkT < 0) {
+      f.blinkT = 0
+      f.blinkAt = t + 2 + Math.random() * 3.5
+    }
+    if (f.blinkT >= 0) {
+      f.blinkT += dt
+      const b = f.blinkT < 0.07 ? f.blinkT / 0.07 : Math.max(0, 1 - (f.blinkT - 0.07) / 0.09)
+      if (f.blinkT > 0.16) f.blinkT = -1
+      const happy = target.happy ?? 0
+      target.blink = Math.max(target.blink ?? 0, b * (1 - happy) * (1 - 0.6 * (target.halfLid ?? 0)))
+    }
+    // Small glances.
+    if (t > f.gazeAt) {
+      f.gazeAt = t + 1.2 + Math.random() * 3
+      f.gaze = Math.random() < 0.55 ? [0, 0] : [(Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.4]
+    }
+    const gx = f.gaze[0]
+    const gy = f.gaze[1]
+    target.lookLeft = (target.lookLeft ?? 0) + Math.max(0, gx)
+    target.lookRight = (target.lookRight ?? 0) + Math.max(0, -gx)
+    target.lookUp = (target.lookUp ?? 0) + Math.max(0, gy)
+    target.lookDown = (target.lookDown ?? 0) + Math.max(0, -gy)
+    // Lips: one vowel per mora, about 8 a second.
+    f.open = damp(f.open, talking ? 1 : 0, 12, dt)
+    if (talking) {
+      f.vowelT -= dt
+      if (f.vowelT <= 0) {
+        f.vowelT = 0.1 + Math.random() * 0.06
+        f.vowel = vowels.length ? vowels[f.vowelI++ % vowels.length] : VISEMES[Math.floor(Math.random() * VISEMES.length)]
+        // Now and then the mouth closes between words.
+        if (Math.random() < 0.15) f.vowel = 'blink'
+      }
+    }
+    if (f.open > 0.01) {
+      for (const k of MOUTH_KEYS) if (target[k]) target[k] = target[k]! * (1 - 0.65 * f.open)
+      if (f.vowel !== 'blink') target[f.vowel] = (target[f.vowel] ?? 0) + 0.85 * f.open
+    }
+    // The face is split by material; every piece has the same keys.
+    const cur = f.w
+    for (const key of Object.keys(faces[0].morphTargetDictionary ?? {}) as FaceKey[]) {
+      const goal = Math.min(1, target[key] ?? 0)
+      const speedK = key === 'blink' || VISEMES.includes(key) ? 40 : 9
+      cur[key] = damp(cur[key] ?? 0, goal, speedK, dt)
+    }
+    for (const m of faces) {
+      const d = m.morphTargetDictionary!
+      const w = m.morphTargetInfluences!
+      for (const k in d) w[d[k]] = cur[k as FaceKey] ?? 0
+    }
+  })
+
+  const k = PERSON_SCALE * HEIGHT_SCALE[avatar.height]
+  return <primitive object={root} scale={k} />
+}

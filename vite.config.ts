@@ -46,11 +46,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       // The game, the UI kit playground at /playground/, and art-direction
-      // samples at /looks/.
+      // samples at /looks/, and the modeled people at /characters/.
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         playground: resolve(import.meta.dirname, 'playground/index.html'),
         looks: resolve(import.meta.dirname, 'looks/index.html'),
+        characters: resolve(import.meta.dirname, 'characters/index.html'),
       },
     },
   },
