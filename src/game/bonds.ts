@@ -11,6 +11,9 @@
 // when the game is back online. The newer copy of a bond wins.
 //
 // This is step 1 of the storylines design: arcs and meet-ups build on it.
+import { mutationOptions, onlineManager, queryOptions } from '@tanstack/react-query'
+import { queryClient, runMutation } from '../query/client'
+import { getJson, sendJson } from '../query/http'
 import { addMemories, ago, levelOf, MAX_PUT, STEP, WARMTH, type Bond, type BondBrief } from './bond'
 import { playerId } from './progress'
 import { durable, store } from './store'
@@ -165,6 +168,23 @@ export function againLine(p: LifePerson, turn: number) {
 // next time the game is online.
 
 const unsent = store<number>('bonds-unsent')
+
+/** What the server remembers for this player, from earlier visits. */
+export const bondsQuery = (player: string) =>
+  queryOptions({
+    queryKey: ['bonds', player],
+    queryFn: ({ signal }) => getJson<{ people?: Record<string, Bond> }>(`/api/bonds?player=${player}`, { signal }),
+    retry: 1,
+  })
+
+/** One batch up to the server. The upload queue above is what keeps
+ *  unsent changes across visits; this is one try at sending a batch. */
+const putBonds = mutationOptions({
+  mutationKey: ['bonds', 'put'],
+  scope: { id: 'bonds' },
+  mutationFn: (body: { player: string; people: Record<string, Bond> }) => sendJson<unknown>('/api/bonds', body, 'PUT'),
+  retry: 1,
+})
 let flushing = false
 
 async function queue(ids: string[]) {
@@ -182,12 +202,8 @@ export async function flush() {
     for (;;) {
       const waiting = [...(await unsent.all())].filter(([id]) => bonds[id]).slice(0, MAX_PUT)
       if (!waiting.length) break
-      const res = await fetch('/api/bonds', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ player, people: Object.fromEntries(waiting.map(([id]) => [id, bonds[id]])) }),
-      })
-      if (!res.ok) break
+      // A failed upload throws (and stops this round); offline, it waits.
+      await runMutation(putBonds, { player, people: Object.fromEntries(waiting.map(([id]) => [id, bonds[id]])) })
       // Done, unless it changed again while uploading.
       for (const [id] of waiting) if ((await unsent.get(id)) === bonds[id]?.updated) await unsent.delete(id)
     }
@@ -204,15 +220,13 @@ export async function syncBonds() {
   const player = playerId()
   if (!player) return
   await bondsReady
-  if (typeof window !== 'undefined') window.addEventListener('online', () => void flush())
+  // Back online: send what waited.
+  onlineManager.subscribe((online) => online && void flush())
   try {
-    const res = await fetch(`/api/bonds?player=${player}`)
-    if (res.ok && res.headers.get('content-type')?.includes('json')) {
-      const { people } = (await res.json()) as { people?: Record<string, Bond> }
-      if (people) mergeBonds(people)
-      const newer = Object.entries(bonds).filter(([id, b]) => !people?.[id] || people[id].updated < b.updated)
-      if (newer.length) await unsent.setMany(newer.map(([id, b]) => [id, b.updated]))
-    }
+    const { people } = await queryClient.fetchQuery(bondsQuery(player))
+    if (people) mergeBonds(people)
+    const newer = Object.entries(bonds).filter(([id, b]) => !people?.[id] || people[id].updated < b.updated)
+    if (newer.length) await unsent.setMany(newer.map(([id, b]) => [id, b.updated]))
   } catch {
     // Offline: just upload what's queued when we can.
   }

@@ -7,10 +7,9 @@ import { AREA_ID } from './game/area'
 import { hoursToday, isOpen, tokyoWeekMinute } from './game/hours'
 import { CHAT_SIDE_EVENT, autopilot, chatView, input, turnView, view } from './game/input'
 import { LabelLayerSync, Labels } from './game/Labels'
-import { discoveryNear, loadMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
+import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
 import { useAmbience, useSoundCredits } from './game/ambience'
-import { loadDict, type Dict } from './game/dict'
 import { ControlsHelp, DPad, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, StampBook, Toaster, UiRoot, Window, cn, toast } from './ui'
 import { JaText, WordPopup, jaSegments, pickWord, type WordPick } from './game/JaText'
 import { Minimap } from './game/Minimap'
@@ -21,6 +20,9 @@ import { Toy } from './game/Toy'
 import { World, type Focus } from './game/World'
 import { loadAround, useTileStream } from './game/stream'
 import { useProgressSync } from './game/progress'
+import type { Dict } from './game/dict'
+import { useQuery } from '@tanstack/react-query'
+import { dictQuery, lifeQuery, manifestQuery, talkQuery, weatherQuery } from './query/queries'
 import { syncBonds } from './game/bonds'
 import { Underground, type Station } from './game/station'
 import { Stations, boardRows, liveNote } from './game/Stations'
@@ -38,20 +40,20 @@ import { STARTER_YEN, yen } from './game/shop'
 import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
-import { loadLife, streetLive, useApproachable, useLifeTalk, type Life } from './game/life'
+import { streetLive, useApproachable, useLifeTalk } from './game/life'
 import { Approach, TALK_EVENT } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { finishSignIn, loadAi } from './game/ai'
 import { TalkCaption } from './game/TalkCaption'
-import { loadTalk, talkLive, useTalk, type Talk } from './game/talk'
+import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, saveAvatar, type Avatar } from './game/avatar'
 import { Creator } from './onboarding/Creator'
 import { Title } from './onboarding/Title'
 import { TitleCamera } from './onboarding/TitleCamera'
 import { arrivalPath } from './onboarding/arrival'
-import { WEATHER_WORDS, fetchWeather, japaneseTime, skyState, tokyoClock, tokyoTimeToday, weatherKind, type Weather, type WeatherKind } from './game/sky'
+import { WEATHER_WORDS, japaneseTime, skyState, tokyoClock, tokyoTimeToday, weatherKind, type Weather, type WeatherKind } from './game/sky'
 
 const MIN_DIST = 10
 const MAX_DIST = 160
@@ -67,7 +69,7 @@ export default function App() {
   // Device pixel ratio range for the 3D view (lowered on phones, and when
   // the frame rate drops).
   const [dpr, setDpr] = useState<number | [number, number]>([1, QUALITY.maxDpr])
-  const [error, setError] = useState<string | null>(null)
+  const [tileError, setError] = useState<string | null>(null)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   // Down in a station (off the street).
   const [under, setUnder] = useState(false)
@@ -135,7 +137,7 @@ export default function App() {
   // The bar's menu is open (it takes the bottom of the screen).
   const [barOpen, setBarOpen] = useState(false)
   // Dictionary for furigana and tap-for-meaning.
-  const [dict, setDict] = useState<Dict | null>(null)
+  const dict = useQuery(dictQuery(AREA_ID)).data ?? null
   const [furigana, setFurigana] = useState(false)
   const [word, setWord] = useState<WordPick | null>(null)
   // A hint about word cards until the player opens their first one.
@@ -155,19 +157,10 @@ export default function App() {
       // Shown again next visit; fine.
     }
   }, [word, wordHint])
-  useEffect(() => {
-    loadDict(AREA_ID).then(setDict)
-  }, [])
   // People talking at the talking spots, and English under what they say.
-  const [talk, setTalk] = useState<Talk | null>(null)
-  useEffect(() => {
-    loadTalk('roppongi').then(setTalk)
-  }, [])
+  const talk = useQuery(talkQuery(AREA_ID)).data ?? null
   // The people of the area going about their day.
-  const [life, setLife] = useState<Life | null>(null)
-  useEffect(() => {
-    loadLife(AREA_ID).then(setLife)
-  }, [])
+  const life = useQuery(lifeQuery(AREA_ID)).data ?? null
   const [english, setEnglish] = useState(() => {
     try {
       return localStorage.getItem('japango.english') === '1'
@@ -208,7 +201,6 @@ export default function App() {
   // code) override them for testing.
   const params = useMemo(() => new URLSearchParams(location.search), [])
   const [now, setNow] = useState(() => new Date())
-  const [weather, setWeather] = useState<Weather>({ kind: 'clear', cloud: 0.1 })
   // How far the game clock runs from the real one (0 unless ?time=).
   const clockOffset = useMemo(() => {
     const fixed = params.get('time')
@@ -222,21 +214,21 @@ export default function App() {
     const id = setInterval(tick, 30000)
     return () => clearInterval(id)
   }, [clockOffset])
-  useEffect(() => {
+  const forcedWeather = useMemo((): Weather | null => {
     const forced = params.get('weather')
-    if (forced) {
-      const kind = (Number.isFinite(Number(forced)) ? weatherKind(Number(forced)) : forced) as WeatherKind
-      if (WEATHER_WORDS[kind]) setWeather({ kind, cloud: kind === 'clear' ? 0.1 : 0.9 })
-      return
-    }
-    const load = () => fetchWeather().then(setWeather, () => {})
-    load()
-    const id = setInterval(load, 15 * 60000)
-    return () => clearInterval(id)
+    const kind = (forced && Number.isFinite(Number(forced)) ? weatherKind(Number(forced)) : forced) as WeatherKind | null
+    return kind && WEATHER_WORDS[kind] ? { kind, cloud: kind === 'clear' ? 0.1 : 0.9 } : null
   }, [params])
+  const liveWeather = useQuery({ ...weatherQuery(), enabled: !params.has('weather') }).data
+  const weather = forcedWeather ?? liveWeather ?? CLEAR
 
+  // The map's manifest; then the tiles around the start, before the
+  // player appears.
+  const manifest = useQuery(manifestQuery(AREA_ID))
   useEffect(() => {
-    loadMap(AREA_ID)
+    if (!manifest.data) return
+    let alive = true
+    Promise.resolve(gameMap(manifest.data))
       .then((m) => {
         // ?at=x,y starts somewhere else (map meters), handy for testing.
         // (Or wherever the player was before charging their IC card.)
@@ -254,12 +246,14 @@ export default function App() {
         if (at?.length === 3 && Number.isFinite(at[2])) focus.current = { ...start, z: at[2], under: true }
         // The tiles around the start, before the player appears.
         return loadAround(m, start.x, start.y, 32).then(() => {
+          if (!alive) return
           setMap(m)
           setPos({ ...start })
         })
       })
-      .catch((e: Error) => setError(e.message))
-  }, [])
+      .catch((e: Error) => alive && setError(e.message))
+    return () => void (alive = false)
+  }, [manifest.data])
 
   useEffect(() => {
     const zoomBy = (f: number) => setDistance((d) => Math.min(MAX_DIST, Math.max(MIN_DIST, d * f)))
@@ -363,16 +357,10 @@ export default function App() {
   const clock = tokyoClock(now)
   const hour = clock.h + clock.m / 60
   const week = tokyoWeekMinute(now)
-  const timetable = useTimetable(map?.id)
   // Live delays only while the game clock is the real one.
   const live = useLiveTrains(map?.id, clockOffset === 0)
-  const trainClock = useMemo(
-    () => ({
-      timetable: live ? { ...(timetable ?? { area: map?.id ?? '', built: 'none', sources: [], stations: {} }), live } : timetable,
-      offset: clockOffset,
-    }),
-    [timetable, live, map?.id, clockOffset],
-  )
+  const timetable = useTimetable(map?.id, live)
+  const trainClock = useMemo(() => ({ timetable, offset: clockOffset }), [timetable, clockOffset])
   const month = tokyoMonth(now)
   const holiday = isHoliday(now)
   const when = useMemo(() => ({ month, holiday, hour }), [month, holiday, hour])
@@ -464,6 +452,7 @@ export default function App() {
   // The people who ride the trains, on the platforms.
   const riders = useRiders(map?.id, ug?.stations ?? NO_STATIONS)
 
+  const error = manifest.error?.message ?? tileError
   if (error)
     return (
       <div className="center-msg">
@@ -1136,6 +1125,8 @@ const HELP: [string, string][] = [
 ]
 
 const NO_STATIONS: Station[] = []
+/** Until the real weather is in. */
+const CLEAR: Weather = { kind: 'clear', cloud: 0.1 }
 
 const UNDERGROUND_BG = new THREE.Color('#15171c')
 

@@ -246,23 +246,29 @@ function decodeRle(b64: string, size: number) {
 /** Tiles come with the game unless VITE_TILES_URL points elsewhere (R2). */
 const TILES_URL: string = import.meta.env.VITE_TILES_URL || `${import.meta.env.BASE_URL}tiles/`
 
-export async function loadMap(id: string): Promise<GameMap> {
-  const base = `${TILES_URL.replace(/\/?$/, '/')}${id}/`
-  const res = await fetch(`${base}manifest.json`)
-  if (!res.ok) throw new Error(`Map "${id}" not found (${res.status})`)
-  const file = (await res.json()) as Manifest
-  if (file.version !== 3) throw new Error(`Map "${id}" is an old format. Run npm run map:build.`)
+/** Where a map's manifest and tiles are fetched from. */
+export const mapBase = (id: string) => `${TILES_URL.replace(/\/?$/, '/')}${id}/`
+
+/** Checks a fetched manifest (see manifestQuery in src/query/queries.ts). */
+export function checkManifest(id: string, file: Manifest): Manifest {
+  if (file.version !== 3) throw new Error(`Map "${id}" is an old format. Run bun run map:build.`)
+  return file
+}
+
+/** The game's map for a manifest, with no tiles loaded yet. */
+export function gameMap(file: Manifest): GameMap {
   const { tiles, ...rest } = file
-  return { ...rest, index: tiles, tiles: new Map(), base }
+  return { ...rest, index: tiles, tiles: new Map(), base: mapBase(file.id) }
 }
 
 export const tileKey = (col: number, row: number) => `${col}_${row}`
 
-export async function loadTile(map: GameMap, col: number, row: number): Promise<MapTile> {
-  const v = map.builtAt ? `?v=${encodeURIComponent(map.builtAt)}` : ''
-  const res = await fetch(`${map.base}${tileKey(col, row)}.json${v}`)
-  if (!res.ok) throw new Error(`Tile ${tileKey(col, row)}: ${res.status}`)
-  const file = (await res.json()) as TileFile
+/** A tile's URL: with the build time on it, so caches can keep it for good. */
+export const tileUrl = (map: Pick<GameMap, 'base' | 'builtAt'>, col: number, row: number) =>
+  `${map.base}${tileKey(col, row)}.json${map.builtAt ? `?v=${encodeURIComponent(map.builtAt)}` : ''}`
+
+/** Unpacks a fetched tile file (see tileQuery in src/query/queries.ts). */
+export function parseTile(map: Pick<GameMap, 'width' | 'height'>, col: number, row: number, file: TileFile): MapTile {
   const { grid, terrain, ...rest } = file
   let ground: MapTile['ground'] = null
   if (terrain) {
