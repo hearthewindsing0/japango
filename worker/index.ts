@@ -8,18 +8,21 @@
 //                         (worker/trains-live.ts; key stays here)
 //   /api/health           a quick check that the API is up
 //   /api/gate             invite-code passes for the paid endpoints
+//   /api/card/*           the KAERU card: its balance, paying with it,
+//                         and charging it through Stripe (worker/card.ts)
 //   /api/ai/*             anything that spends money per call (AI models,
 //                         hosted speech...); only with a pass, and capped
 //                         per day (worker/gate.ts)
 // Everything else is the game itself, from the static assets.
 
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
+import { card, type CardEnv } from './card'
 import { MAX_CHARS, elevenSpeak } from './elevenlabs'
 import { gate, guardPaid, type GateEnv } from './gate'
 import { npcReply } from './npc-reply'
 import { trainsLive } from './trains-live'
 
-interface Env extends GateEnv {
+interface Env extends GateEnv, CardEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
@@ -185,6 +188,7 @@ export default {
     if (url.pathname === '/api/trains/live') return trainsLive(url, env.ODPT_TOKEN, ctx)
     if (url.pathname === '/api/health') return json({ ok: true })
     if (url.pathname === '/api/gate') return gate(req, env)
+    if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
     if (url.pathname.startsWith('/api/ai/')) {
       const route = AI[url.pathname.slice('/api/ai/'.length)]
       if (!route) return json({ error: 'not found' }, 404)

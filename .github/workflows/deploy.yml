@@ -31,6 +31,8 @@ jobs:
       INVITE_CODES: ${{ secrets.INVITE_CODES }}
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       ANTHROPIC_WORKER_KEY: ${{ secrets.ANTHROPIC_WORKER_KEY }}
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Waiting for Cloudflare secrets
@@ -104,3 +106,12 @@ jobs:
         # sign-in. Skipped until the ANTHROPIC_WORKER_KEY secret is set.
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_WORKER_KEY != '' }}
         run: printf '%s' "$ANTHROPIC_WORKER_KEY" | bunx wrangler secret put ANTHROPIC_API_KEY
+      - name: Give the Worker the Stripe keys
+        # Charging the KAERU card with real money (worker/card.ts): the
+        # secret key (sk_test_... while testing) and the signing secret of
+        # the webhook at /api/card/stripe. Each is skipped until its
+        # repository secret is set; without the key the card can't be charged.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.STRIPE_SECRET_KEY != '' }}
+        run: |
+          printf '%s' "$STRIPE_SECRET_KEY" | bunx wrangler secret put STRIPE_SECRET_KEY
+          [ -z "$STRIPE_WEBHOOK_SECRET" ] || printf '%s' "$STRIPE_WEBHOOK_SECRET" | bunx wrangler secret put STRIPE_WEBHOOK_SECRET

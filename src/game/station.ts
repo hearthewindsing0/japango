@@ -315,6 +315,12 @@ export class Underground {
   cabinets: ReturnType<typeof gateBoxes> = []
   readonly stations: Station[]
   readonly interiors: Interior[]
+  /** Rows of ticket-gate lanes, with which side is inside the gates
+   *  (`paid`: +1 or -1 along the row's normal, -ay, ax). */
+  lanes: { station: string; x: number; y: number; ax: number; ay: number; w: number; z: number; paid: number }[] = []
+  /** Asked as the player walks through a gate lane: may they pass? (The
+   *  IC card answers; see card.ts.) Unset: the gates are always open. */
+  onGate: ((station: string, inward: boolean) => boolean) | null = null
   constructor(stations: Station[], interiors: Interior[] = []) {
     this.stations = stations
     this.interiors = interiors
@@ -322,6 +328,23 @@ export class Underground {
       this.floors.push(...s.floors)
       this.ramps.push(...s.ramps)
       for (const g of s.gates) this.cabinets.push(...gateBoxes(g))
+      // Inside the gates is the side the platforms are on.
+      const plats = s.floors.filter((f) => f.kind === 'platform')
+      let px = 0
+      let py = 0
+      let n = 0
+      for (const f of plats)
+        for (let i = 0; i < f.p.length; i += 2) {
+          px += f.p[i]
+          py += f.p[i + 1]
+          n++
+        }
+      const ref = (lineStation(s.line.ref, s.name) ?? { ref: s.line.ref }).ref
+      for (const g of s.gates) {
+        if (g.solid || !n) continue
+        const side = (px / n - g.x) * -g.ay + (py / n - g.y) * g.ax
+        this.lanes.push({ station: ref, x: g.x, y: g.y, ax: g.ax, ay: g.ay, w: g.w, z: g.z, paid: side >= 0 ? 1 : -1 })
+      }
       addDepartureBoards(s)
     }
     for (const s of stations) addNameBoards(s, this)
@@ -375,6 +398,21 @@ export class Underground {
       if (Math.abs(dx * c.ax + dy * c.ay) <= c.hl && Math.abs(-dx * c.ay + dy * c.ax) <= c.hd) return null
     }
     return { z: best[0], street: best[1] === 'street' }
+  }
+
+  /** A step from (x0, y0) to (x1, y1) at height z through a row of gate
+   *  lanes: which station's, and whether it goes in (to the platforms). */
+  gateCrossing(x0: number, y0: number, x1: number, y1: number, z: number) {
+    for (const l of this.lanes) {
+      if (Math.abs(l.z - z) > 1.5) continue
+      const a0 = (x0 - l.x) * -l.ay + (y0 - l.y) * l.ax
+      const a1 = (x1 - l.x) * -l.ay + (y1 - l.y) * l.ax
+      if (a0 * a1 > 0 || a0 === a1) continue
+      const along = (x1 - l.x) * l.ax + (y1 - l.y) * l.ay
+      if (Math.abs(along) > l.w / 2 + 0.3) continue
+      return { station: l.station, inward: Math.sign(a1 - a0) === l.paid }
+    }
+    return null
   }
 
   /** Like standAt, for a body of radius r: every edge point must stand too. */
