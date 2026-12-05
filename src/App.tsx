@@ -357,16 +357,10 @@ export default function App() {
   const clock = tokyoClock(now)
   const hour = clock.h + clock.m / 60
   const week = tokyoWeekMinute(now)
-  const timetable = useTimetable(map?.id)
   // Live delays only while the game clock is the real one.
   const live = useLiveTrains(map?.id, clockOffset === 0)
-  const trainClock = useMemo(
-    () => ({
-      timetable: live ? { ...(timetable ?? { area: map?.id ?? '', built: 'none', sources: [], stations: {} }), live } : timetable,
-      offset: clockOffset,
-    }),
-    [timetable, live, map?.id, clockOffset],
-  )
+  const timetable = useTimetable(map?.id, live)
+  const trainClock = useMemo(() => ({ timetable, offset: clockOffset }), [timetable, clockOffset])
   const month = tokyoMonth(now)
   const holiday = isHoliday(now)
   const when = useMemo(() => ({ month, holiday, hour }), [month, holiday, hour])

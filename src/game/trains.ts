@@ -14,6 +14,7 @@
 // next while move by that delay, and the boards show 遅れ and the line's
 // status. Only while the game clock is the real one (no ?time=).
 import { useQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { liveTrainsQuery, timetableQuery } from '../query/queries'
 import type { Station } from './station'
 
@@ -92,8 +93,13 @@ export function useLiveTrains(area: string | undefined, on: boolean): Live | nul
 const LIVE_BEFORE = 15 * 60
 const LIVE_AFTER = 45 * 60
 
-export function useTimetable(area: string | undefined): Timetable | null {
-  return useQuery({ ...timetableQuery(area ?? ''), enabled: !!area }).data ?? null
+/** The area's timetable, with the live delays merged in when there are
+ *  some (`live`, from useLiveTrains). */
+export function useTimetable(area: string | undefined, live: Live | null = null): Timetable | null {
+  const withLive = useCallback((tt: Timetable): Timetable => (live ? { ...tt, live } : tt), [live])
+  const { data } = useQuery({ ...timetableQuery(area ?? ''), enabled: !!area, select: withLive })
+  // No timetable file, but live data: the boards can still show the status.
+  return data ?? (live && area ? { area, built: 'none', sources: [], stations: {}, live } : null)
 }
 
 const DAY = 86400

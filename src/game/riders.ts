@@ -10,7 +10,7 @@
 // and boards when the doors open; someone arriving gets off when the train
 // stands at the platform and walks to the stairs.
 import { useQueries } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback } from 'react'
 import { lifeFileQuery } from '../query/queries'
 import type { Look } from './character'
 import { everydayTier } from './everyday'
@@ -115,29 +115,30 @@ export function ridesFromPlans(people: LifePerson[], legs: LifeLeg[], places: Li
 /** Everyone who rides, from the people of the area, plus the stand-in
  *  everyday tier while the data has none. */
 export function useRiders(area: string | undefined, stations: Station[]) {
-  // The same files as the people on the street (lifeFileQuery), fetched once.
-  const files = useQueries({
-    queries: (['people', 'outings', 'places'] as const).map((f) => ({ ...lifeFileQuery(area ?? '', f), enabled: !!area && stations.length > 0 })),
-    combine: (rs) => ({
+  // Who rides, worked out from the files in `combine`: only again when a
+  // file or the stations change.
+  const toRiders = useCallback(
+    (rs: { data?: unknown; isSuccess: boolean; isError: boolean }[]): RiderSource | null => {
       // A missing file is no riders from it, not an error.
-      settled: rs.every((r) => r.isSuccess || r.isError),
-      people: (rs[0].data as { people?: LifePerson[] } | undefined)?.people,
-      outings: (rs[1].data as { outings?: { legs?: LifeLeg[] }[] } | undefined)?.outings,
-      places: (rs[2].data as { places?: LifePlace[] } | undefined)?.places,
-    }),
+      if (!stations.length || !rs.every((r) => r.isSuccess || r.isError)) return null
+      const people = (rs[0].data as { people?: LifePerson[] } | undefined)?.people ?? []
+      const outings = (rs[1].data as { outings?: { legs?: LifeLeg[] }[] } | undefined)?.outings ?? []
+      const places = (rs[2].data as { places?: LifePlace[] } | undefined)?.places ?? []
+      const out = ridesFromPlans(people, outings.flatMap((o) => o.legs ?? []), places, stations)
+      if (!people.some((p) => p.tier === 'everyday')) {
+        const ev = everydayTier(stations)
+        ev.riders.forEach((r, id) => out.riders.set(id, r))
+        out.rides.push(...ev.rides)
+      }
+      return out
+    },
+    [stations],
+  )
+  // The same files as the people on the street (lifeFileQuery), fetched once.
+  return useQueries({
+    queries: (['people', 'outings', 'places'] as const).map((f) => ({ ...lifeFileQuery(area ?? '', f), enabled: !!area && stations.length > 0 })),
+    combine: toRiders,
   })
-  const { settled, people, outings, places } = files
-  return useMemo(() => {
-    if (!area || !stations.length || !settled) return null
-    const legs: LifeLeg[] = (outings ?? []).flatMap((o) => o.legs ?? [])
-    const out = ridesFromPlans(people ?? [], legs, places ?? [], stations)
-    if (!(people ?? []).some((p) => p.tier === 'everyday')) {
-      const ev = everydayTier(stations)
-      ev.riders.forEach((r, id) => out.riders.set(id, r))
-      out.rides.push(...ev.rides)
-    }
-    return out as RiderSource
-  }, [area, stations, settled, people, outings, places])
 }
 
 // ---------------------------------------------------------------------------

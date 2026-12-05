@@ -9,7 +9,7 @@
 // gates just open.
 
 import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
-import { useMemo, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { queryClient, runMutation } from '../query/client'
 import { HttpError, getJson, sendJson } from '../query/http'
 import { FARE_YEN, type PackId } from './shop'
@@ -82,20 +82,23 @@ export const cardQuery = () =>
   })
 
 const KEY = cardQuery().queryKey
-const toState = (status: 'pending' | 'error' | 'success', card: CardView | null | undefined): CardState =>
-  status === 'pending' ? { status: 'loading' } : card ? { status: 'ready', card } : { status: 'none' }
+const LOADING: CardState = { status: 'loading' }
+const NONE: CardState = { status: 'none' }
+/** Card → state (a select: only worked out again when the card changes). */
+const toState = (card: CardView | null): CardState => (card ? { status: 'ready', card } : NONE)
 
 /** The card as it is right now, for code that can't wait (the gates). */
 export function cardState(): CardState {
   const q = queryClient.getQueryState(KEY)
-  return toState(q?.status ?? 'pending', q?.data)
+  return q?.status === 'pending' || !q ? LOADING : toState(q.data ?? null)
 }
 
 const set = (card: CardView | null | undefined) => queryClient.setQueryData(KEY, card ?? null)
 
 export function useCard(): CardState {
-  const q = useQuery(cardQuery())
-  return useMemo(() => toState(q.status, q.data), [q.status, q.data])
+  const q = useQuery({ ...cardQuery(), select: toState })
+  // Failed to load: playing without a card, like no API.
+  return q.data ?? (q.isError ? NONE : LOADING)
 }
 
 // ---- Taps at a reader ----
