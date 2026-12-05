@@ -8,6 +8,7 @@
 // cost to the game.
 import { loadAvatar } from './avatar'
 import { briefFor } from './bonds'
+import { englishOf } from './english'
 import { aiFetch } from './gate'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
@@ -30,7 +31,7 @@ function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { 
       personality,
       mood,
       style: styleOf(p),
-      approach: a && { openness: a.openness, register: a.register, topics: a.topics, knows: a.knows, avoids: a.avoids },
+      approach: a && { openness: a.openness, register: a.register, topics: a.topics, knows: a.knows, avoids: a.avoids, ...englishOf(p) },
     },
     others: group
       .filter((g) => g.id !== p.id)
