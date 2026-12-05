@@ -305,6 +305,36 @@ is cached for 30 s for everyone. The backstops outside the code are the
 spend limit on the Anthropic Console workspace and Cloudflare's Spend
 Management (Billing) and budget alerts.
 
+### Money coming in: the KAERU IC card
+
+Every player gets a カエルカード (KAERU card, `worker/card.ts`), a tap-to-pay
+IC card like Suica or PASMO, with ¥1,000 of game yen on it. It pays at the
+station gates (¥178 going in, the real IC fare) and at the bar. Players
+charge it with real money through **Stripe Checkout** (packs and prices in
+`src/game/shop.ts`); the balance is kept in D1 (`cards`, `card_ledger`),
+never in the browser, and the Worker prices everything itself.
+
+Setting up Stripe (test mode first):
+
+1. Repository secret **`STRIPE_SECRET_KEY`**: the secret key from the Stripe
+   Dashboard (Developers > API keys), `sk_test_...` while testing.
+2. In Stripe, add a webhook endpoint (Developers > Webhooks) at
+   `https://<the site>/api/card/stripe` for the events
+   `checkout.session.completed` and `checkout.session.async_payment_succeeded`,
+   and put its signing secret (`whsec_...`) in the repository secret
+   **`STRIPE_WEBHOOK_SECRET`**.
+3. Push to `main` (or run Deploy): it copies both to the Worker. Pay with
+   Stripe's test card `4242 4242 4242 4242`.
+
+Players coming back from Checkout get their yen at once (the game confirms
+the session); the webhook covers anyone who closes the tab first. Each
+session is added once, however many times it's reported.
+
+To try it locally: `bunx wrangler d1 migrations apply japango --local`,
+put `STRIPE_SECRET_KEY` (and `SITE_ORIGIN=http://localhost:5173`) in
+`.dev.vars`, run `bunx wrangler dev`, then `JAPANGO_API=http://localhost:8787
+bun run dev`.
+
 ### Where the data lives
 
 Git holds the code, the scripts and what people write by hand: `areas/`
