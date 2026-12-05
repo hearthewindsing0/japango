@@ -4,6 +4,8 @@
 //                         key (see scripts/data.mjs; falls back to a copy
 //                         built into the site, if there is one)
 //   /api/progress         a player's found places and stamps, in D1
+//   /api/bonds            what people remember about a player, in D1
+//                         (worker/bonds.ts)
 //   /api/trains/live      live train delays and line status from ODPT
 //                         (worker/trains-live.ts; key stays here)
 //   /api/health           a quick check that the API is up
@@ -15,6 +17,7 @@
 
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
 import { MAX_CHARS, elevenSpeak } from './elevenlabs'
+import { bonds } from './bonds'
 import { gate, guardPaid, type GateEnv } from './gate'
 import { npcReply } from './npc-reply'
 import { trainsLive } from './trains-live'
@@ -182,6 +185,7 @@ export default {
     const url = new URL(req.url)
     if (DATA.test(url.pathname)) return data(req, env, url)
     if (url.pathname === '/api/progress') return progress(req, env, url)
+    if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES)
     if (url.pathname === '/api/trains/live') return trainsLive(url, env.ODPT_TOKEN, ctx)
     if (url.pathname === '/api/health') return json({ ok: true })
     if (url.pathname === '/api/gate') return gate(req, env)

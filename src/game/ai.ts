@@ -7,6 +7,7 @@
 // from the browser to the provider, so there is no server of ours and no
 // cost to the game.
 import { loadAvatar } from './avatar'
+import { briefFor } from './bonds'
 import { aiFetch } from './gate'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
@@ -41,6 +42,7 @@ function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { 
     place: ctx.place,
     time: ctx.time,
     player: loadAvatar()?.kana || undefined,
+    bond: briefFor(p),
   }
 }
 
