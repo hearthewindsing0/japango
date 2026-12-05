@@ -13,7 +13,7 @@ export function Title({ saved, scale, width, height, onStart, onContinue }: { sa
           <h1 className="font-arcade text-5xl leading-none text-paper [text-shadow:4px_4px_0_var(--color-shu),8px_8px_0_rgb(13_12_18/0.8)]">NAKA NAKA</h1>
           <div className="font-pixel text-3xl leading-none text-paper drop-hard" lang="ja">なかなか</div>
           <div className="corner-sm bg-ink/80 px-4 py-1.5 font-pixel text-2xl text-gold drop-hard" lang="ja">
-            六本木 <span className="text-lg text-paper-dim">· Roppongi, Tokyo</span>
+            東京
           </div>
         </div>
         <div className="flex w-[min(22rem,100%)] flex-col gap-3">
