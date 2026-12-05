@@ -1,28 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../ui'
-import { DEFAULT_MODEL, aiFromKey, loadAi, openRouterModels, saveAi, signInOpenRouter, type AiSettings } from './ai'
+import { useQuery } from '@tanstack/react-query'
+import { openRouterModelsQuery } from '../query/queries'
+import { DEFAULT_MODEL, aiFromKey, loadAi, saveAi, signInOpenRouter, type AiSettings } from './ai'
 import { gateStatus, type GateStatus } from './gate'
 import { canListen } from './speech'
 
 /** Models worth suggesting for quick in-character replies. */
 const GOOD = /claude-(haiku|sonnet)|gemini-[\d.]+-flash|gpt-[\d.o]+-mini|deepseek-chat|qwen3/
 
+const goodModels = (all: string[]) => all.filter((m) => GOOD.test(m)).sort()
+
 /** The AI settings window: connect your own AI for live conversations. */
 export function AiSettingsPanel() {
   const [ai, setAi] = useState<AiSettings | null>(loadAi)
   const [key, setKey] = useState('')
   const [bad, setBad] = useState(false)
-  const [models, setModels] = useState<string[]>([])
   const [gate, setGate] = useState<GateStatus | null>(null)
   useEffect(() => {
     gateStatus().then(setGate)
   }, [])
-  useEffect(() => {
-    if (ai?.provider !== 'openrouter') return
-    openRouterModels()
-      .then((all) => setModels(all.filter((m) => GOOD.test(m)).sort()))
-      .catch(() => {})
-  }, [ai?.provider])
+  const models = useQuery({ ...openRouterModelsQuery(), select: goodModels, enabled: ai?.provider === 'openrouter' }).data ?? []
   const update = (s: AiSettings | null) => {
     saveAi(s)
     setAi(s)

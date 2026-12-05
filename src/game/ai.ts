@@ -6,6 +6,9 @@
 // or Anthropic key. The key stays in this browser and calls go straight
 // from the browser to the provider, so there is no server of ours and no
 // cost to the game.
+import { mutationOptions } from '@tanstack/react-query'
+import { runMutation } from '../query/client'
+import { sendJson } from '../query/http'
 import { loadAvatar } from './avatar'
 import { briefFor } from './bonds'
 import { englishOf } from './english'
@@ -110,6 +113,15 @@ export async function signInOpenRouter() {
   location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(back)}&code_challenge=${challenge}&code_challenge_method=S256`
 }
 
+/** Trades the sign-in code for the player's OpenRouter key (once: a code
+ *  can't be used twice, so no retries). */
+const exchangeCode = mutationOptions({
+  mutationKey: ['ai', 'openrouter-key'],
+  retry: 0,
+  mutationFn: ({ code, verifier }: { code: string; verifier: string }) =>
+    sendJson<{ key?: string }>('https://openrouter.ai/api/v1/auth/keys', { code, code_verifier: verifier, code_challenge_method: 'S256' }),
+})
+
 /** On load: finish an OpenRouter sign-in if we've just come back from one. */
 export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   const q = new URLSearchParams(location.search)
@@ -120,13 +132,8 @@ export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   q.delete('code')
   history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`)
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/auth/keys', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' }),
-    })
-    const { key } = (await res.json()) as { key?: string }
-    if (!res.ok || !key) return 'failed'
+    const { key } = await runMutation(exchangeCode, { code, verifier })
+    if (!key) return 'failed'
     saveAi({ provider: 'openrouter', key, model: DEFAULT_MODEL.openrouter, via: 'signin' })
     return 'connected'
   } catch {
@@ -185,9 +192,15 @@ export async function npcReply(
   return parseReply(text)
 }
 
-/** OpenRouter's models, for the picker in AI settings (public list). */
-export async function openRouterModels(): Promise<string[]> {
-  const res = await fetch('https://openrouter.ai/api/v1/models')
-  const { data } = (await res.json()) as { data: { id: string }[] }
-  return data.map((m) => m.id)
-}
+// OpenRouter's model list: openRouterModelsQuery (src/query/queries.ts).
+
+/** A reply from the person being talked to, as a mutation (Approach.tsx):
+ *  never retried (the player can just say it again) and tried at once even
+ *  offline, so a dead connection shows as an error, not a long wait. */
+export const npcReplyMutation = mutationOptions({
+  mutationKey: ['ai', 'reply'],
+  networkMode: 'always',
+  retry: 0,
+  mutationFn: (v: { ai: AiSettings | null; person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: { place: string; time: string } }) =>
+    npcReply(v.ai, v.person, v.group, v.turns, v.ctx),
+})

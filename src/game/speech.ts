@@ -9,7 +9,9 @@
 // (scripts/voice-lines.mjs), and last the browser's own Japanese voice.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LifePerson } from './life'
-import { ELEVEN_CAST, clipPath, elevenClipPath, voiceFor } from './voices'
+import { queryClient } from '../query/client'
+import { elevenCastQuery } from '../query/queries'
+import { clipPath, elevenClipPath, voiceFor } from './voices'
 import { GateError, aiFetch, gateStatus } from './gate'
 
 /** The bits of SpeechRecognition used here (not in TS's DOM types yet). */
@@ -136,12 +138,8 @@ function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
 }
 
 const BASE = import.meta.env.BASE_URL
-let elevenCast: Promise<boolean> | null = null
 /** Whether the street has its ElevenLabs voices (the cast file is there). */
-const elevenOn = () =>
-  (elevenCast ??= fetch(`${BASE}${ELEVEN_CAST}`)
-    .then((r) => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
-    .catch(() => false))
+const elevenOn = () => queryClient.fetchQuery(elevenCastQuery()).catch(() => false)
 
 let pass: Promise<boolean> | null = null
 /** A line nobody has said yet (an AI reply), voiced by the Worker. Only
