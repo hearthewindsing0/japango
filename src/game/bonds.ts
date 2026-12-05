@@ -5,14 +5,15 @@
 // a stranger to a close friend, and so how they greet you and how they
 // talk to you (speech-style.ts: friends drop to casual speech).
 //
-// The browser keeps its own copy (localStorage) and stays the source of
-// truth while offline; each person's bond is also saved to the game's API
-// (D1, /api/bonds) so it survives a cleared browser. The newer copy of a
-// bond wins.
+// The server (D1, /api/bonds) keeps the lasting copy, so it survives a
+// cleared browser. The browser keeps one in IndexedDB (store.ts) for
+// playing offline, with a queue of changes not yet uploaded that goes up
+// when the game is back online. The newer copy of a bond wins.
 //
 // This is step 1 of the storylines design: arcs and meet-ups build on it.
 import { addMemories, ago, levelOf, MAX_PUT, STEP, WARMTH, type Bond, type BondBrief } from './bond'
 import { playerId } from './progress'
+import { durable, store } from './store'
 import { playerListener } from './npc-prompt'
 import { registerFor, styleOf, type Register } from './speech-style'
 import type { LifePerson } from './life'
@@ -21,25 +22,40 @@ export * from './bond'
 
 // ---- Storage ----
 
-const KEY = 'japango.bonds'
-let bonds: Record<string, Bond> = load()
+const saved = store<Bond>('bonds')
+/** Where bonds were kept before IndexedDB; moved over once. */
+const OLD_KEY = 'japango.bonds'
+let bonds: Record<string, Bond> = {}
 
-function load(): Record<string, Bond> {
+/** Settles once the saved bonds are loaded from IndexedDB. */
+export const bondsReady = load()
+
+async function load() {
   try {
-    const all = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Bond>
-    return all && typeof all === 'object' ? all : {}
+    const old = typeof localStorage !== 'undefined' ? localStorage.getItem(OLD_KEY) : null
+    if (old && (await durable())) {
+      await saved.setMany(Object.entries(JSON.parse(old) as Record<string, Bond>))
+      localStorage.removeItem(OLD_KEY)
+    }
   } catch {
-    return {}
+    // Unreadable old copy: the server copy still has it.
   }
+  try {
+    for (const [id, b] of await saved.all()) if (!bonds[id] || bonds[id].updated < b.updated) bonds[id] = b
+  } catch {
+    // Nothing saved, or no IndexedDB.
+  }
+  notify()
 }
 
-function store() {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(bonds))
-  } catch {
-    // Private window or full: fine until the page closes.
-  }
-  window.dispatchEvent(new Event('japango:bonds'))
+/** Saves changed bonds (in the background) and tells the UI. */
+function keep(entries: [string, Bond][]) {
+  void saved.setMany(entries).catch(() => {})
+  notify()
+}
+
+function notify() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('japango:bonds'))
 }
 
 export function bondOf(id: string): Bond | undefined {
@@ -51,16 +67,16 @@ export function allBonds(): Readonly<Record<string, Bond>> {
 }
 
 /** Keeps the newer of each bond. */
-export function mergeBonds(saved: Record<string, Bond>) {
-  let changed = false
-  for (const [id, b] of Object.entries(saved)) {
+export function mergeBonds(from: Record<string, Bond>) {
+  const changed: [string, Bond][] = []
+  for (const [id, b] of Object.entries(from)) {
     if (!b || typeof b.updated !== 'number') continue
     if (!bonds[id] || bonds[id].updated < b.updated) {
       bonds[id] = b
-      changed = true
+      changed.push([id, b])
     }
   }
-  if (changed) store()
+  if (changed.length) keep(changed)
 }
 
 /** One meeting over: what it changed. `warmth` is the summed tone of your
@@ -78,8 +94,8 @@ export function meet(id: string, { warmth, facts }: { warmth: number; facts: str
     updated: now,
   }
   bonds[id] = next
-  store()
-  void save(id, next)
+  keep([[id, next]])
+  void queue([id])
   return next
 }
 
@@ -144,38 +160,61 @@ export function againLine(p: LifePerson, turn: number) {
 }
 
 // ---- Saving to the API ----
+// Every change waits in an upload queue (also in IndexedDB) until the
+// server has it, so a meeting while offline, or a failed save, goes up the
+// next time the game is online.
 
-async function save(id: string, b: Bond) {
-  await saveMany({ [id]: b })
+const unsent = store<number>('bonds-unsent')
+let flushing = false
+
+async function queue(ids: string[]) {
+  await unsent.setMany(ids.filter((id) => bonds[id]).map((id) => [id, bonds[id].updated])).catch(() => {})
+  void flush()
 }
 
-async function saveMany(people: Record<string, Bond>) {
+/** Uploads what's waiting, a batch at a time; stops at the first failure
+ *  and tries again later (back online, next visit). */
+export async function flush() {
   const player = playerId()
-  if (!player) return
+  if (!player || flushing) return
+  flushing = true
   try {
-    await fetch('/api/bonds', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ player, people }),
-    })
+    for (;;) {
+      const waiting = [...(await unsent.all())].filter(([id]) => bonds[id]).slice(0, MAX_PUT)
+      if (!waiting.length) break
+      const res = await fetch('/api/bonds', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ player, people: Object.fromEntries(waiting.map(([id]) => [id, bonds[id]])) }),
+      })
+      if (!res.ok) break
+      // Done, unless it changed again while uploading.
+      for (const [id] of waiting) if ((await unsent.get(id)) === bonds[id]?.updated) await unsent.delete(id)
+    }
   } catch {
-    // Offline or local dev: the browser copy is enough.
+    // Offline or no API here: it waits.
+  } finally {
+    flushing = false
   }
 }
 
-/** Once at start: bring in bonds saved from another visit. */
+/** Once at start: bring in bonds saved from another visit, and upload
+ *  whatever only this browser has. */
 export async function syncBonds() {
   const player = playerId()
   if (!player) return
+  await bondsReady
+  if (typeof window !== 'undefined') window.addEventListener('online', () => void flush())
   try {
     const res = await fetch(`/api/bonds?player=${player}`)
-    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return
-    const { people } = (await res.json()) as { people?: Record<string, Bond> }
-    if (people) mergeBonds(people)
-    // Anything only this browser has goes up too.
-    const missing = Object.entries(bonds).filter(([id, b]) => !people?.[id] || people[id].updated < b.updated)
-    if (missing.length) void saveMany(Object.fromEntries(missing.slice(0, MAX_PUT)))
+    if (res.ok && res.headers.get('content-type')?.includes('json')) {
+      const { people } = (await res.json()) as { people?: Record<string, Bond> }
+      if (people) mergeBonds(people)
+      const newer = Object.entries(bonds).filter(([id, b]) => !people?.[id] || people[id].updated < b.updated)
+      if (newer.length) await unsent.setMany(newer.map(([id, b]) => [id, b.updated]))
+    }
   } catch {
-    // No API here.
+    // Offline: just upload what's queued when we can.
   }
+  void flush()
 }
