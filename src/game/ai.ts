@@ -5,21 +5,22 @@
 // with PKCE, which hands the page a key of theirs), or a pasted OpenRouter
 // or Anthropic key. The key stays in this browser and calls go straight
 // from the browser to the provider, so there is no server of ours and no
-// cost to the game.
+// cost to the game. Henry's rule (2026-12-05): players' keys are never
+// sent to or kept on our server, not even with an account, and the game
+// says so where they connect.
 import { mutationOptions } from '@tanstack/react-query'
 import { runMutation } from '../query/client'
 import { sendJson } from '../query/http'
 import { loadAvatar } from './avatar'
 import { briefFor } from './bonds'
 import { englishOf } from './english'
-import { aiFetch } from './gate'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
 import { listenerFrom, styleOf } from './speech-style'
 
 export type { Reply, Turn } from './npc-prompt'
 
-/** What the Worker needs to play this person (worker/npc-reply.ts). */
+/** What the prompt needs to play this person (npc-prompt.ts). */
 function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
   const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
   return {
@@ -48,14 +49,6 @@ function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { 
     player: loadAvatar()?.kana || undefined,
     bond: briefFor(p),
   }
-}
-
-/** Claude on the game's own key, through the invite gate (worker/gate.ts). */
-async function gameReply(req: ReplyRequest): Promise<Reply> {
-  const res = await aiFetch('reply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) })
-  const body = (await res.json().catch(() => ({}))) as Partial<Reply> & { error?: string }
-  if (!res.ok || !body.ja) throw new Error(body.error ?? `AI request failed (${res.status})`)
-  return body as Reply
 }
 
 export interface AiSettings {
@@ -104,13 +97,27 @@ const b64url = (bytes: ArrayBuffer | Uint8Array) =>
     .replace(/\//g, '_')
     .replace(/=+$/, '')
 
+/** The spending cap (US$) and lifetime OpenRouter prefills for the key
+ *  it makes for the game. About a cent a chat, so ~500 chats. */
+export const KEY_LIMIT_USD = 5
+export const KEY_EXPIRY = '90-days'
+
+/** OpenRouter's page for this key (change its cap, revoke it); only opens
+ *  for the key's owner. Made from the key's SHA-256, never the key. */
+export async function openRouterKeyPage(key: string) {
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return `https://openrouter.ai/keys/${hash}`
+}
+
 /** Off to OpenRouter's sign-in page; it comes back here with ?code=. */
 export async function signInOpenRouter() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
   sessionStorage.setItem(VERIFIER, verifier)
   const back = `${location.origin}${location.pathname}`
-  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(back)}&code_challenge=${challenge}&code_challenge_method=S256`
+  // A key made for the game is capped and runs out by itself (the player
+  // can change both on OpenRouter's page), as OpenRouter suggests for apps.
+  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(back)}&code_challenge=${challenge}&code_challenge_method=S256&limit=${KEY_LIMIT_USD}&expiration=${KEY_EXPIRY}`
 }
 
 /** Trades the sign-in code for the player's OpenRouter key (once: a code
@@ -141,18 +148,16 @@ export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   }
 }
 
-/** Ask the player's AI (or the game's, with an invite pass) what this
- *  person says next. */
+/** Ask the player's own AI what this person says next. (The game has no
+ *  AI of its own at runtime: nothing here spends the game's money.) */
 export async function npcReply(
-  /** The player's own AI, or null for the game's (invited players). */
-  ai: AiSettings | null,
+  ai: AiSettings,
   p: LifePerson,
   group: LifePerson[],
   turns: Turn[],
   ctx: { place: string; time: string },
 ): Promise<Reply> {
   const req = replyRequest(p, group, turns, ctx)
-  if (!ai) return gameReply(req)
   const system = persona(req)
   const messages = chatMessages(turns)
   let res: Response
@@ -201,6 +206,6 @@ export const npcReplyMutation = mutationOptions({
   mutationKey: ['ai', 'reply'],
   networkMode: 'always',
   retry: 0,
-  mutationFn: (v: { ai: AiSettings | null; person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: { place: string; time: string } }) =>
+  mutationFn: (v: { ai: AiSettings; person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: { place: string; time: string } }) =>
     npcReply(v.ai, v.person, v.group, v.turns, v.ctx),
 })

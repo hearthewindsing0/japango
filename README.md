@@ -274,36 +274,76 @@ and bucket if needed (`scripts/cf-setup.mjs`), applies database migrations,
 and deploys the site and API. It needs the `CLOUDFLARE_API_TOKEN` (Workers,
 R2 and D1 edit rights) and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
-### What can cost money, and the gate
+### What can cost money
 
-Nothing the game does by itself spends Henry's money per player. Scripted
-conversations and voices are made ahead of time by the Conversations Action
-(Anthropic sign-in by workload identity, only on `main`) and served as
-files. Live AI chats use the player's own key, called straight from their
-browser; the voice input and speech are the browser's own.
+Nothing the game does at runtime spends Henry's money per player. Scripted
+conversations and voices are made ahead of time by the Conversations and
+Voice lines Actions and served as files. Live AI chats use the player's own
+AI (OpenRouter sign-in or a pasted OpenRouter or Anthropic key, in
+`src/game/ai.ts`), called straight from their browser; a live reply is
+spoken by the browser's own voice, and the player's speech is heard by the
+browser too. There is no invite gate and no `/api/ai/*` any more: don't add
+a server-side call that spends money per player.
 
-Anything that ever needs to spend the game's own money per call (an AI
-model, hosted speech) goes under **`/api/ai/*`** in `worker/index.ts`
-(the `AI` table) and nowhere else. Those endpoints sit behind a gate
-(`worker/gate.ts`):
+The only outside services the Worker calls per player are Stripe (the
+player pays) and Resend for sign-in emails (free plan, capped at 8 a day
+per address and 90 a day in all in `worker/auth.ts`).
 
-- A player unlocks them once at **`/unlock/`** with an invite code and gets
-  a signed cookie for 30 days. In the game, `src/game/gate.ts` has
-  `gateStatus()` and `aiFetch()`.
-- The codes are the `INVITE_CODES` repository secret, as
-  `name:code, name:code` (codes of 12+ characters). The Deploy Action copies
-  it to the Worker. Change or remove a code and its passes stop working at
-  the next deploy. With no codes set, the endpoints are shut for everyone.
-- Every call is counted in D1 (`usage`) before it runs, with a daily cap per
-  code (`AI_PASS_DAILY_CAP`) and for everyone (`AI_DAILY_CAP`), both
-  `[vars]` in `wrangler.toml`. 20 wrong codes from one address shut it out
-  for the day.
+The rest of the API is bounded too: `/api/progress` and `/api/bonds` take
+at most 500 saves a day from one address, and `/api/trains/live` is cached
+for 30 s for everyone. The backstops outside the code are Cloudflare's
+Spend Management (Billing) and budget alerts.
 
-The rest of the API is bounded too: `/api/progress` takes at most 500 saves
-a day from one address and 1,000 items per player, and `/api/trains/live`
-is cached for 30 s for everyone. The backstops outside the code are the
-spend limit on the Anthropic Console workspace and Cloudflare's Spend
-Management (Billing) and budget alerts.
+### Accounts and sign-in
+
+Everyone plays as a **guest** first: an anonymous player id in the browser,
+and a KAERU card in a cookie. The game asks after walking up out of the
+station, then after every conversation (once the player has said something)
+until they save or tick **Don't ask me again**, to **save to an account** (the 💾 Save slot on the hotbar does
+it any time; the title has "I have an account" for a new device). Charging
+the card with real money **needs an account**: a guest who picks a pack is
+sent to sign in first, and `/api/card/charge` refuses guests while accounts
+are on.
+
+The device remembers which accounts have played on it (`nakanaka.accounts`
+in localStorage, kept when the game data is cleared). Signed out, or with
+the session run out, the title offers **Continue as** the last one (signing
+in the way it did last time: Google, Apple, passkey, or an email link sent
+straight to that address), the other accounts, **Switch account** and **New
+character**. A browser still holding an account's game without its session
+clears that game first (`/api/account?player=` answers `owned`), so a shared
+computer never shows one player's game to the next. Signing in moves the guest into the
+account: found places, stamps and bonds add up (newer bond wins), the card
+joins the account (if the account already had one, the yen move over), and
+the account's character comes along. After that, that player's data only
+opens with the account's session.
+
+Sign-in is [Better Auth](https://better-auth.com) on the Worker and D1
+(`worker/auth.ts`, endpoints under `/api/auth/*`; tables in
+`migrations/0005_accounts.sql`). The game's own side is `worker/account.ts`
+(`/api/account`, the guest-to-account merge) and, in the browser,
+`src/game/account.ts` and `AccountWindow.tsx`. No passwords. Each method
+switches on when its repository secrets are set (Deploy copies them to the
+Worker):
+
+| Secret | What it's for |
+| --- | --- |
+| `BETTER_AUTH_SECRET` | Turns accounts on. 32+ random characters (`openssl rand -hex 32`). Changing it signs everyone out. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud Console > APIs & Services > Credentials > OAuth client (Web). Authorized redirect URI: `https://nakanaka.app/api/auth/callback/google`. |
+| `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` | Needs the Apple Developer Program. A Services ID (the client id) with Sign in with Apple, domain `nakanaka.app`, return URL `https://nakanaka.app/api/auth/callback/apple`; the secret is a JWT from `bun scripts/apple-secret.mjs` and lasts 6 months. |
+| `RESEND_API_KEY` | Email sign-in links, through [Resend](https://resend.com) with `nakanaka.app` added as a sending domain (its DNS records go in Cloudflare). Sent from `hello@nakanaka.app` (`EMAIL_FROM` to change). |
+
+Passkeys need no secret: a signed-in player adds one from the account
+window, then signs in with it alone.
+
+Locally: put `BETTER_AUTH_SECRET` (and optionally `RESEND_API_KEY`, with
+`RESEND_API` pointing at a stand-in) in `.dev.vars`, plus
+`SITE_ORIGIN=http://localhost:5173`, then `bun run cf:dev` and
+`JAPANGO_API=http://localhost:8787 bun run dev`. (`wrangler dev` rewrites
+requests to the `nakanaka.app` route; a copy of `wrangler.toml` without
+`routes` avoids that.) After upgrading Better Auth or adding a plugin, its
+schema may change: compare with its generator's output and add a
+migration.
 
 ### Money coming in: the KAERU IC card
 

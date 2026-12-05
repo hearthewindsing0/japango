@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { openRouterModelsQuery } from '../query/queries'
-import { DEFAULT_MODEL, aiFromKey, loadAi, saveAi, signInOpenRouter, type AiSettings } from './ai'
-import { gateStatus, type GateStatus } from './gate'
+import { DEFAULT_MODEL, KEY_LIMIT_USD, aiFromKey, loadAi, openRouterKeyPage, saveAi, signInOpenRouter, type AiSettings } from './ai'
 import { canListen } from './speech'
 
 /** Models worth suggesting for quick in-character replies. */
@@ -16,10 +15,6 @@ export function AiSettingsPanel() {
   const [ai, setAi] = useState<AiSettings | null>(loadAi)
   const [key, setKey] = useState('')
   const [bad, setBad] = useState(false)
-  const [gate, setGate] = useState<GateStatus | null>(null)
-  useEffect(() => {
-    gateStatus().then(setGate)
-  }, [])
   const models = useQuery({ ...openRouterModelsQuery(), select: goodModels, enabled: ai?.provider === 'openrouter' }).data ?? []
   const update = (s: AiSettings | null) => {
     saveAi(s)
@@ -32,12 +27,11 @@ export function AiSettingsPanel() {
         Anyone on the street answers the stock questions for free. <b>Connect your own AI</b> and they’ll answer whatever you say, in character, with a note on your
         Japanese when something could be more natural. It uses your account, so you pay your provider for what you use (a chat costs about a cent or less).
       </p>
-      {gate?.open && (
-        <p className="corner-sm bg-matcha px-3 py-2 text-sumi">
-          🎟 Your invite pass{gate.name ? ` (${gate.name})` : ''} lets people answer with Claude, no key needed
-          {gate.left != null ? ` · ${gate.left} replies left today` : ''}. Your own AI, if you connect one, is used instead.
-        </p>
-      )}
+      <p className="corner-sm bg-ink-3 px-3 py-2 text-[0.9em]">
+        🔒 <b>Your key stays on this device.</b> It’s never sent to Naka Naka’s server or saved to your Naka Naka account: your browser talks straight to{' '}
+        {ai?.provider === 'anthropic' ? 'Anthropic' : ai ? 'OpenRouter' : 'OpenRouter or Anthropic'}. On another device, connect your AI there too. Switching accounts removes
+        it from this device.
+      </p>
       {ai ? (
         <div className="corner-sm flex flex-col gap-3 bg-ink-3 p-3">
           <p>
@@ -59,10 +53,15 @@ export function AiSettingsPanel() {
               ))}
             </datalist>
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => update({ ...ai, model: DEFAULT_MODEL[ai.provider] })}>
               Default model
             </Button>
+            {ai.provider === 'openrouter' && (
+              <Button size="sm" variant="outline" onClick={() => void openRouterKeyPage(ai.key).then((u) => window.open(u, '_blank', 'noopener'))}>
+                Spending cap &amp; revoke ↗
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={() => update(null)}>
               Disconnect
             </Button>
@@ -74,10 +73,12 @@ export function AiSettingsPanel() {
             Sign in with OpenRouter
           </Button>
           <p className="text-[0.8em] text-paper-dim">
-            OpenRouter lets one account use Claude, Gemini, GPT and others. You’ll come back here after signing in (your character and progress are kept).
+            OpenRouter lets one account use Claude, Gemini, GPT and others. It makes a key just for Naka Naka, capped at ${KEY_LIMIT_USD} and good for 90 days; you can
+            change or revoke it on OpenRouter any time. You’ll come back here after signing in (your character and progress are kept).
           </p>
-          <div className="flex flex-col gap-1 text-[0.85em]">
-            <span>Or paste an API key: OpenRouter (sk-or-…) or Anthropic (sk-ant-…)</span>
+          <details className="flex flex-col gap-1 text-[0.85em]">
+            <summary className="cursor-pointer text-paper-dim hover:text-paper">Advanced: paste an API key instead</summary>
+            <span className="mt-1 block">OpenRouter (sk-or-…) or Anthropic (sk-ant-…). Best to make a separate key with a spending limit for this.</span>
             <div className="flex gap-2">
               <input
                 type="password"
@@ -103,13 +104,10 @@ export function AiSettingsPanel() {
               </Button>
             </div>
             {bad && <span className="text-shu">That doesn’t look like an OpenRouter or Anthropic key.</span>}
-          </div>
+          </details>
         </div>
       )}
-      <p className="text-[0.8em] text-paper-dim">
-        Your key stays in this browser and goes only to the provider; the game has no server in between.
-        {!canListen() && ' This browser has no speech recognition, so type your side (Chrome, Edge and Safari can listen).'}
-      </p>
+      {!canListen() && <p className="text-[0.8em] text-paper-dim">This browser has no speech recognition, so type your side (Chrome, Edge and Safari can listen).</p>}
     </div>
   )
 }

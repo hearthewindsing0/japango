@@ -1,8 +1,6 @@
 // How a person on the street is asked to reply to the player: the system
 // prompt built from who they are, the recent turns, and the shape of the
-// answer. Shared by the browser (the player's own AI, ai.ts) and the Worker
-// (Claude on the game's key for invited players, worker/npc-reply.ts), so
-// both play the same character.
+// answer. Used by the browser, for the player's own AI (ai.ts).
 import type { BondBrief, Tone } from './bond'
 import { ENGLISH_TEXT, FOREIGNERS_TEXT, englishAnswer, type English, type Foreigners } from './english'
 import { LISTENER_TEXT, REGISTER_TEXT, registerFor, styleBrief, type Listener, type Register, type SpeechStyle } from './speech-style'
