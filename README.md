@@ -298,9 +298,11 @@ Spend Management (Billing) and budget alerts.
 
 Everyone plays as a **guest** first: an anonymous player id in the browser,
 and a KAERU card in a cookie. The game asks once, after walking up out of
-the station and again before the first real-money charge, to **save to an
-account** (the 💾 Save slot on the hotbar does it any time; the title has
-"I have an account" for a new device). Signing in moves the guest into the
+the station, to **save to an account** (the 💾 Save slot on the hotbar does
+it any time; the title has "I have an account" for a new device). Charging
+the card with real money **needs an account**: a guest who picks a pack is
+sent to sign in first, and `/api/card/charge` refuses guests while accounts
+are on. Signing in moves the guest into the
 account: found places, stamps and bonds add up (newer bond wins), the card
 joins the account (if the account already had one, the yen move over), and
 the account's character comes along. After that, that player's data only

@@ -30,7 +30,7 @@
 // Without STRIPE_SECRET_KEY the card works, but can't be charged.
 
 import { MAX_BALANCE, PACKS, STARTER_YEN, packOf, priceOf, yen } from '../src/game/shop'
-import { sessionUser, type AuthEnv, type SessionUser } from './auth'
+import { methods, sessionUser, type AuthEnv, type SessionUser } from './auth'
 
 export interface CardEnv extends AuthEnv {
   DB: D1Database
@@ -359,7 +359,11 @@ export async function card(req: Request, env: CardEnv, path: string): Promise<Re
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   if (!id || !known) return json({ error: 'no card' }, 401)
   if (path === 'pay') return pay(req, env, id)
-  if (path === 'charge') return charge(req, env, id, user)
+  if (path === 'charge') {
+    // Real money goes only on an account's card (once accounts are on).
+    if (!user && methods(env).length) return json({ error: 'sign in to charge your card', signIn: true }, 401)
+    return charge(req, env, id, user)
+  }
   if (path === 'confirm') return confirm(req, env, id)
   return json({ error: 'not found' }, 404)
 }

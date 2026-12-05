@@ -15,8 +15,8 @@ const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
     en: 'Welcome back! Sign in the way you did before, and your character, card and stamps come along.',
   },
   topup: {
-    ja: 'チャージの前に',
-    en: 'Before you put real money on your card: save it to an account, so the yen can’t be lost with this browser’s data and follow you to any device.',
+    ja: 'チャージにはアカウントが必要です',
+    en: 'You need an account to charge your card. Sign in first, then charge.',
   },
 }
 
@@ -146,7 +146,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
       {err && <p className="text-[0.85em] text-shu">{err}</p>}
       {onGuest && (
         <Button variant="outline" onClick={onGuest}>
-          {reason === 'topup' ? 'Charge as a guest' : 'Later: keep playing as a guest'}
+          {reason === 'topup' ? 'Not now' : 'Later: keep playing as a guest'}
         </Button>
       )}
       <p className="text-[0.75em] text-paper-dim">We only keep your email to sign you in and find your card. No passwords, no newsletters.</p>

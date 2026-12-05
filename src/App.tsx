@@ -46,7 +46,7 @@ import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { AccountPanel, type SaveReason } from './game/AccountWindow'
-import { markAsked, refresh as refreshAccount, shouldAsk, useAccount } from './game/account'
+import { accountState, markAsked, refresh as refreshAccount, shouldAsk, useAccount } from './game/account'
 import { finishSignIn, loadAi } from './game/ai'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
@@ -141,10 +141,9 @@ export default function App() {
     }, 4000)
     return () => clearTimeout(t)
   }, [justArrived, account.status])
-  /** Before a guest's first real-money charge: save to an account first? */
+  /** Charging the card needs an account: a guest signs in first. */
   const askSaveBeforeCharge = () => {
-    if (!shouldAsk('topup')) return false
-    markAsked('topup')
+    if (accountState().status !== 'guest') return false
     setCardOpen(false)
     setSaveReason('topup')
     setAccountOpen(true)

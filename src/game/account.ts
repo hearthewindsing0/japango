@@ -185,7 +185,7 @@ export async function signOut() {
 const ASKED = 'japango.saveAsked'
 
 /** Has this guest been asked to save at this moment already? */
-export function asked(when: 'arrived' | 'topup') {
+export function asked(when: 'arrived') {
   try {
     return (localStorage.getItem(ASKED) ?? '').split(',').includes(when)
   } catch {
@@ -193,7 +193,7 @@ export function asked(when: 'arrived' | 'topup') {
   }
 }
 
-export function markAsked(when: 'arrived' | 'topup') {
+export function markAsked(when: 'arrived') {
   try {
     const now = (localStorage.getItem(ASKED) ?? '').split(',').filter(Boolean)
     if (!now.includes(when)) localStorage.setItem(ASKED, [...now, when].join(','))
@@ -203,4 +203,4 @@ export function markAsked(when: 'arrived' | 'topup') {
 }
 
 /** Should a guest be asked to save now? Only when accounts are on. */
-export const shouldAsk = (when: 'arrived' | 'topup') => accountState().status === 'guest' && !asked(when)
+export const shouldAsk = (when: 'arrived') => accountState().status === 'guest' && !asked(when)
