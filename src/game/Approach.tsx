@@ -1,6 +1,7 @@
+import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
-import { loadAi, npcReply, type AiSettings, type Turn } from './ai'
+import { loadAi, npcReplyMutation, type AiSettings, type Turn } from './ai'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
 import { ENGLISH_BADGE, ENGLISH_LINES, englishAnswer, englishOf } from './english'
 import type { Dict } from './dict'
@@ -125,6 +126,7 @@ export function Approach({
   }, [])
   const live = !!ai
   const [typed, setTyped] = useState('')
+  const reply = useMutation(npcReplyMutation)
   // The chat boxes' top edge, so the camera frames faces above them.
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -177,7 +179,7 @@ export function Approach({
     if (ai) {
       setChat({ ...c, log, heard: { ja }, thinking: true, error: null })
       try {
-        const r = await npcReply(ai, c.person, c.group, log, { place: place.where, time: place.time })
+        const r = await reply.mutateAsync({ ai, person: c.person, group: c.group, turns: log, ctx: { place: place.where, time: place.time } })
         setChat((now) =>
           now && now.person.id === c.person.id
             ? {

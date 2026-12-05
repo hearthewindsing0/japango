@@ -10,13 +10,15 @@
 // which this browser keeps from then on.
 
 import { passkeyClient } from '@better-auth/passkey/client'
+import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
 import { createAuthClient } from 'better-auth/client'
 import { magicLinkClient } from 'better-auth/client/plugins'
-import { useSyncExternalStore } from 'react'
+import { queryClient, runMutation } from '../query/client'
+import { HttpError, getJson, sendJson } from '../query/http'
 import { loadAvatar, saveAvatar, type Avatar } from './avatar'
+import { flush as flushBonds } from './bonds'
 import { playerId, setPlayerId } from './progress'
 import { clearStore } from './store'
-import { flush as flushBonds } from './bonds'
 
 export type Method = 'google' | 'apple' | 'email' | 'passkey'
 
@@ -33,17 +35,6 @@ const auth = createAuthClient({
   plugins: [magicLinkClient(), passkeyClient()],
 })
 
-let state: AccountState = { status: 'loading' }
-const listeners = new Set<() => void>()
-const set = (s: AccountState) => {
-  state = s
-  listeners.forEach((l) => l())
-}
-const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
-
-export const useAccount = () => useSyncExternalStore(subscribe, () => state)
-export const accountState = () => state
-
 interface Me {
   methods: Method[]
   user: { email: string; name: string } | null
@@ -51,31 +42,34 @@ interface Me {
   avatar?: Avatar | null
 }
 
-/** Looks up who's signed in; if someone is and this browser's guest isn't
- *  theirs yet, saves it into their account. */
-export async function refresh(): Promise<AccountState> {
-  let me: Me
-  try {
-    const res = await fetch('/api/account', { credentials: 'same-origin' })
-    if (!res.ok || !res.headers.get('content-type')?.includes('json')) throw new Error('no api')
-    me = (await res.json()) as Me
-  } catch {
-    set({ status: 'off' })
-    return state
-  }
-  if (!me.methods.length) set({ status: 'off' })
-  else if (!me.user) set({ status: 'guest', methods: me.methods })
-  else {
-    if (!me.player || me.player !== playerId()) await claim()
-    else if (me.avatar && !loadAvatar()) applyAccountAvatar(me.avatar)
-    set({
-      status: 'signed',
-      methods: me.methods,
-      email: me.user.email,
-      name: me.user.name,
-    })
-  }
-  return state
+/** Who's signed in (null: no API here, so no accounts). */
+export const accountQuery = () =>
+  queryOptions({
+    queryKey: ['account'],
+    queryFn: ({ signal }) =>
+      getJson<Me>('/api/account', { credentials: 'same-origin', signal }).catch((e) => (e instanceof HttpError ? null : Promise.reject(e))),
+    structuralSharing: true,
+    retry: 1,
+  })
+
+const LOADING: AccountState = { status: 'loading' }
+const OFF: AccountState = { status: 'off' }
+/** Me → state (a select: only worked out again when the answer changes). */
+function toState(me: Me | null): AccountState {
+  if (!me?.methods.length) return OFF
+  if (!me.user) return { status: 'guest', methods: me.methods }
+  return { status: 'signed', methods: me.methods, email: me.user.email, name: me.user.name }
+}
+
+export function useAccount(): AccountState {
+  const q = useQuery({ ...accountQuery(), select: toState })
+  return q.data ?? (q.isError ? OFF : LOADING)
+}
+
+/** The account as it is right now, for code outside React. */
+export function accountState(): AccountState {
+  const q = queryClient.getQueryState(accountQuery().queryKey)
+  return !q || q.status === 'pending' ? LOADING : toState((q.data as Me | null | undefined) ?? null)
 }
 
 function applyAccountAvatar(a: Avatar) {
@@ -83,34 +77,46 @@ function applyAccountAvatar(a: Avatar) {
   window.dispatchEvent(new Event('japango:avatar-loaded'))
 }
 
-async function claim() {
-  try {
-    const res = await fetch('/api/account/claim', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ player: playerId(), avatar: loadAvatar() }),
-    })
-    if (!res.ok) return
-    const r = (await res.json()) as { player: string; avatar: Avatar | null }
+/** Saves this browser's guest into the signed-in account; the account's
+ *  player id and character come back and this browser keeps them. */
+const claim = mutationOptions({
+  mutationKey: ['account', 'claim'],
+  scope: { id: 'account' },
+  mutationFn: () => sendJson<{ player: string; avatar: Avatar | null }>('/api/account/claim', { player: playerId(), avatar: loadAvatar() }, 'POST', { credentials: 'same-origin' }),
+  retry: 1,
+  onSuccess: (r) => {
     // The account's character wins over one just made as a guest.
     if (r.avatar && JSON.stringify(r.avatar) !== JSON.stringify(loadAvatar())) applyAccountAvatar(r.avatar)
     setPlayerId(r.player)
-  } catch {
-    // Try again next load.
+    queryClient.setQueryData(accountQuery().queryKey, (me: Me | null | undefined) => (me ? { ...me, player: r.player, avatar: r.avatar } : me))
+    // The guest's card joins the account on its next look.
+    void queryClient.invalidateQueries({ queryKey: ['card'] })
+  },
+})
+
+/** Looks up who's signed in; if someone is and this browser's guest isn't
+ *  theirs yet, saves it into their account. */
+export async function refresh(): Promise<AccountState> {
+  await queryClient.invalidateQueries({ queryKey: accountQuery().queryKey, refetchType: 'none' })
+  const me = await queryClient.fetchQuery(accountQuery()).catch(() => null)
+  if (me?.user) {
+    if (!me.player || me.player !== playerId()) await runMutation(claim, undefined).catch(() => {})
+    else if (me.avatar && !loadAvatar()) applyAccountAvatar(me.avatar)
   }
+  return accountState()
 }
+
+const saveAvatarRemote = mutationOptions({
+  mutationKey: ['account', 'avatar'],
+  scope: { id: 'account' },
+  mutationFn: (avatar: Avatar) => sendJson<unknown>('/api/account/avatar', { avatar }, 'PUT', { credentials: 'same-origin' }),
+  retry: 2,
+})
 
 // A changed character goes up to the account (avatar.ts sends this).
 if (typeof window !== 'undefined')
   window.addEventListener('japango:avatar', (e) => {
-    if (state.status !== 'signed') return
-    void fetch('/api/account/avatar', {
-      method: 'PUT',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ avatar: (e as CustomEvent<Avatar>).detail }),
-    }).catch(() => {})
+    if (accountState().status === 'signed') void runMutation(saveAvatarRemote, (e as CustomEvent<Avatar>).detail).catch(() => {})
   })
 
 /** Where a sign-in that leaves the page comes back to: straight into play
@@ -165,6 +171,7 @@ export async function signOut() {
   await flushBonds().catch(() => {})
   await auth.signOut().catch(() => {})
   await clearStore().catch(() => {})
+  queryClient.clear()
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('japango.')) localStorage.removeItem(k)
   } catch {
@@ -196,4 +203,4 @@ export function markAsked(when: 'arrived' | 'topup') {
 }
 
 /** Should a guest be asked to save now? Only when accounts are on. */
-export const shouldAsk = (when: 'arrived' | 'topup') => state.status === 'guest' && !asked(when)
+export const shouldAsk = (when: 'arrived' | 'topup') => accountState().status === 'guest' && !asked(when)

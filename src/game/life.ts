@@ -118,31 +118,31 @@ export interface Life {
 /** How long a group stands and talks when they meet (plan.mjs TALK_MIN). */
 export const TALK_MIN = 4
 
-export async function loadLife(area: string): Promise<Life | null> {
-  const get = async (f: string) => {
-    const res = await fetch(`${import.meta.env.BASE_URL}life/${area}/${f}.json`)
-    if (!res.ok) throw new Error(`${f}: ${res.status}`)
-    return res.json()
-  }
-  try {
-    const [people, outings, talks, places] = await Promise.all([get('people'), get('outings'), get('conversations'), get('places')])
-    const legsOf = new Map<string, { leg: Leg; outing: Outing }[]>()
-    for (const o of outings.outings as Outing[])
-      for (const leg of o.legs) {
-        const list = legsOf.get(leg.who) ?? []
-        list.push({ leg, outing: o })
-        legsOf.set(leg.who, list)
-      }
-    for (const list of legsOf.values()) list.sort((a, b) => a.leg.depart - b.leg.depart)
-    return {
-      people: new Map((people.people as LifePerson[]).map((p) => [p.id, p])),
-      outings: outings.outings,
-      talks: new Map((talks.conversations as LifeTalk[]).map((c) => [c.outing, c])),
-      places: new Map((places.places as LifePlace[]).map((p) => [p.id, p])),
-      legsOf,
+/** The life files of an area, as fetched (see lifeQuery in src/query/queries.ts). */
+export interface LifeFiles {
+  people: { people: LifePerson[] }
+  outings: { outings: Outing[] }
+  conversations: { conversations: LifeTalk[] }
+  places: { places: LifePlace[] }
+}
+export const LIFE_FILES = ['people', 'outings', 'conversations', 'places'] as const
+
+/** Puts the files together into the area's life, indexed for the game. */
+export function buildLife({ people, outings, conversations, places }: LifeFiles): Life {
+  const legsOf = new Map<string, { leg: Leg; outing: Outing }[]>()
+  for (const o of outings.outings)
+    for (const leg of o.legs) {
+      const list = legsOf.get(leg.who) ?? []
+      list.push({ leg, outing: o })
+      legsOf.set(leg.who, list)
     }
-  } catch {
-    return null
+  for (const list of legsOf.values()) list.sort((a, b) => a.leg.depart - b.leg.depart)
+  return {
+    people: new Map(people.people.map((p) => [p.id, p])),
+    outings: outings.outings,
+    talks: new Map(conversations.conversations.map((c) => [c.outing, c])),
+    places: new Map(places.places.map((p) => [p.id, p])),
+    legsOf,
   }
 }
 

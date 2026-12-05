@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Furigana, WordCard, type JaSegment } from '../ui'
 import { AREA_ID } from './area'
-import { loadKanji, type Dict, type Kanji } from './dict'
+import { kanjiQuery } from '../query/queries'
+import type { Dict, Kanji } from './dict'
 import { hudScale } from './hud'
+
+const NO_KANJI: Record<string, Kanji> = {}
 
 export interface WordPick {
   key: string
@@ -64,14 +68,10 @@ export function WordPopup({
   onClose: () => void
 }) {
   const w = dict.words[pick.key]
-  const [kanji, setKanji] = useState<Record<string, Kanji> | null>(null)
-  useEffect(() => {
-    let live = true
-    loadKanji(AREA_ID).then((k) => live && setKanji(k))
-    return () => {
-      live = false
-    }
-  }, [])
+  // Fetched on the first word card (and kept); without it, the card still
+  // shows the kanji, just with no details.
+  const kanjiQ = useQuery(kanjiQuery(AREA_ID))
+  const kanji: Record<string, Kanji> | null = kanjiQ.data ?? (kanjiQ.isError ? NO_KANJI : null)
   if (!w) return null
   const chars = [...new Set([...pick.key].filter((c) => /[一-鿿]/.test(c)))]
   // Open below the word when it's in the top half of the screen. The card

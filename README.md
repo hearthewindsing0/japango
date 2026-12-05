@@ -404,6 +404,30 @@ workflow with `bun scripts/data.mjs push <set>` instead of a commit.
 Run it all locally with `bun run cf:dev`, which uses wrangler's local D1
 and R2.
 
+### How the game loads data: TanStack Query
+
+Every file and API call goes through one TanStack Query client
+(`src/query/client.ts`), with every query defined in `src/query/queries.ts`
+(card, progress and bonds keep theirs next to their code):
+
+- Generated files never go stale during a visit (`staleTime: Infinity`);
+  they change only when an Action pushes. Live train delays refetch every
+  minute while the tab is visible, the weather every 15 minutes, the IC
+  card balance when the tab comes back into focus.
+- Map tiles are queries keyed by the map's build time. The streamer
+  (`src/game/stream.ts`) fetches the ones in reach nearest first and
+  prefetches the next ring, the side the player is walking toward first.
+  Tiles walked away from stay cached for a minute, then go (phone memory).
+- Saves are mutations: progress and bonds wait while offline and go up when
+  the browser is back online (bonds also keep their IndexedDB upload queue);
+  IC card payments are never retried and never wait.
+- Small, slow-changing answers (weather, sound credits, the OpenRouter model
+  list) are kept in IndexedDB between visits (`meta: { persist: true }`).
+- Code outside React (the streamer, audio, the ticket gates) uses the same
+  client: `queryClient.fetchQuery`, `getQueryData`, and `runMutation`.
+- `bun run dev` shows the TanStack devtools (bottom right; `?devtools=0`
+  hides them).
+
 ## UI kit and playground
 
 Everything drawn over the 3D world (HUD boxes, cards, dialogue, menus,
@@ -448,4 +472,5 @@ that file with its controls (`text`, `boolean`, `select`, `number`,
 - `src/game/interior.ts`, `src/game/Interiors.tsx`, `src/game/BarMenu.tsx`: walk-in places (Ant 'n Bee) and ordering at the bar.
 - `src/game/Labels.tsx`: Japanese/English name tags for nearby places.
 - `src/game/Minimap.tsx`, `src/game/DPad.tsx`: overview map and touch controls.
+- `src/query/`: data loading (TanStack Query client, queries, fetch helpers).
 - `src/game/map.ts`, `src/game/tiles.ts`: map loading, ground types, colors and lookups.
