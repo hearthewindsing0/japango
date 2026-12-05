@@ -1,4 +1,5 @@
-import { SoftShadows } from '@react-three/drei'
+import { PerformanceMonitor, SoftShadows } from '@react-three/drei'
+import { QUALITY } from './game/quality'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -59,6 +60,9 @@ type Phase = 'title' | 'create' | 'arrive' | 'play'
 
 export default function App() {
   const [map, setMap] = useState<GameMap | null>(null)
+  // Device pixel ratio range for the 3D view (lowered on phones, and when
+  // the frame rate drops).
+  const [dpr, setDpr] = useState<number | [number, number]>([1, QUALITY.maxDpr])
   const [error, setError] = useState<string | null>(null)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   // Down in a station (off the street).
@@ -567,12 +571,15 @@ export default function App() {
         shadows
         camera={{ fov: 38, near: 0.5, far: 2000 }}
         gl={{ antialias: true, localClippingEnabled: true }}
-        dpr={[1, 2]}
+        dpr={dpr}
       >
+        {/* Drops the resolution when the frame rate sags (and back up when
+            it recovers). */}
+        <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr([1, QUALITY.maxDpr])} flipflops={3} onFallback={() => setDpr(1)} />
         <color attach="background" args={[bg]} />
         <fog attach="fog" args={[bg, under ? distance * 2 : distance * LENS * 2.2 * sky.fogScale, under ? distance * 4 : distance * LENS * 5 * sky.fogScale]} />
         {/* Soft-edged shadows, for the diorama's gentle light. */}
-        <SoftShadows size={14} samples={10} focus={0.5} />
+        {QUALITY.softShadows && <SoftShadows size={14} samples={10} focus={0.5} />}
         <World map={map} tiles={tiles} focus={focus} sky={sky} when={when} day={week.day} minute={week.minute} surface={!under} distance={distance} />
         {!under && <Discoveries map={map} tiles={tiles} found={found} stamps={stamps} />}
         <Toy>
