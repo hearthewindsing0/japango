@@ -79,6 +79,10 @@ if (typeof window !== 'undefined') {
   })
 }
 
+/** The floating thumbstick on touch screens (Thumbstick.tsx): x right, y
+ *  down, length up to 1; pushed all the way out, you run. */
+export const stick = { on: false, x: 0, y: 0, run: false }
+
 /** While on: the player stands still (talking to someone, picking a reply). */
 export const inputLock = { on: false }
 
@@ -87,15 +91,18 @@ export const input = {
    *  turning screen directions by the camera's yaw. Zero when idle. */
   vector(): [number, number] {
     if (inputLock.on) return [0, 0]
-    const x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0)
-    const y = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0)
-    const len = Math.hypot(x, y)
+    let x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0)
+    let y = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0)
+    let len = Math.hypot(x, y)
+    // The thumbstick, when held: its direction, and walking speed by how far
+    // it's pushed (len stays 1 so the vector keeps the stick's length).
+    if (!len && stick.on && Math.hypot(stick.x, stick.y) > 0.01) [x, y, len] = [stick.x, stick.y, 1]
     if (!len) return [0, 0]
     const c = Math.cos(view.yaw)
     const s = Math.sin(view.yaw)
     return [(x * c + y * s) / len, (-x * s + y * c) / len]
   },
-  running: () => running,
+  running: () => running || (stick.on && stick.run),
   press,
   release,
 }

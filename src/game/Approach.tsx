@@ -103,6 +103,8 @@ export function Approach({
   onWord,
   onChat,
   onAiSettings,
+  quiet = false,
+  compact = false,
 }: {
   near: Approachable | null
   dict: Dict | null
@@ -117,7 +119,15 @@ export function Approach({
   onChat: (on: boolean) => void
   /** Open the AI settings window. */
   onAiSettings: () => void
+  /** No "Space: join" prompt: the bubble over their heads is the invite
+   *  (the clean screen). Space and the bubble still start a chat. */
+  quiet?: boolean
+  /** Fewer controls while talking (the clean screen): no explainer, the
+   *  AI button only once it's connected, three replies until you ask for
+   *  more. */
+  compact?: boolean
 }) {
+  const [more, setMore] = useState(false)
   const [chat, setChat] = useState<Chat | null>(null)
   const chatRef = useRef(chat)
   chatRef.current = chat
@@ -287,7 +297,7 @@ export function Approach({
   useEffect(() => hush, [])
 
   if (!chat) {
-    if (!near) return null
+    if (!near || quiet) return null
     const p = near.person
     const group = near.group.length > 1
     const level = levelOf(bondOf(p.id))
@@ -324,6 +334,8 @@ export function Approach({
     void say(t)
   }
   const h = chat.heard
+  // Compact: ask for a tip, ask how they are, or say goodbye; "more" for the rest.
+  const shown = compact && !more ? [0, 2, 4] : REPLIES.map((_, i) => i)
   return (
     <div ref={box} className="pointer-events-auto flex w-full flex-col gap-2">
       {/* What you said, as the game heard it. */}
@@ -410,16 +422,16 @@ export function Approach({
                 e.stopPropagation()
               }}
             />
-            <button
+            {(!compact || live) && <button
               type="button"
               onClick={onAiSettings}
               className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', live ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
               title={ai ? 'Your AI answers for them. Click for AI settings.' : 'Connect your own AI so they can answer anything you say.'}
             >
               {live ? '🤖 AI' : '🤖 Connect AI'}
-            </button>
+            </button>}
           </div>
-          {!live && chat.log.length <= 3 && (
+          {!live && !compact && chat.log.length <= 3 && (
             <p className="px-1 text-[0.75em] text-paper-dim">
               Say or type anything. Without your own AI they understand the questions below; connect one and they answer whatever you say.
             </p>
@@ -428,9 +440,14 @@ export function Approach({
             key={`${chat.step}:${chat.turn}`}
             autoFocus={!typed}
             numbered
-            items={REPLIES.map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
-            onChoose={choose}
+            items={shown.map((i) => REPLIES[i]).map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
+            onChoose={(i) => choose(shown[i])}
           />
+          {compact && !more && (
+            <button type="button" onClick={() => setMore(true)} className="self-start px-2 text-[0.8em] text-paper-dim underline hover:text-paper">
+              もっと · more replies
+            </button>
+          )}
         </div>
       )}
     </div>

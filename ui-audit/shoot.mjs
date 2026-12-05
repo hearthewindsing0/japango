@@ -19,8 +19,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 })
+const phoneSet = set === 'phone' || set === 'clean-phone'
 const ctxOpts =
-  set === 'phone'
+  phoneSet
     ? { ...devices['iPhone 13'], deviceScaleFactor: 2 }
     : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }
 
@@ -49,7 +50,7 @@ async function open(query, { fresh = false, tipsSeen = false } = {}) {
 
 async function ready(page, extra = 25000) {
   // The hotbar appears once the map is loaded and the game is playing.
-  await page.waitForFunction(() => document.body.innerText.includes('ふりがな') || document.body.innerText.includes('Furigana'), null, { timeout: 300000 }).catch(() => say('hotbar never appeared'))
+  await page.waitForFunction(() => document.body.innerText.includes('ふりがな') || document.body.innerText.includes('Furigana') || !!document.querySelector('[aria-label="Phone menu (P)"]'), null, { timeout: 300000 }).catch(() => say('hotbar never appeared'))
   await sleep(extra)
 }
 
@@ -298,8 +299,88 @@ async function onboardingSet() {
   await p.context().close()
 }
 
+// The clean screen (?ui=clean), for the PR: the same moments as the audit.
+async function cleanSet() {
+  const phone = phoneSet
+  const q = (rest) => `?ui=clean&play&${rest}`
+  let p = await open(q('time=13:00&weather=clear'), { tipsSeen: true })
+  await ready(p, 30000).catch(() => {})
+  // ready() waits for the hotbar, which the clean screen hides: wait for the map instead.
+  await shot(p, 'clean-street', 'Standing at ALMOND: nothing on screen but the phone button')
+  const m = await manifest(p).catch(() => null)
+  // A new street: the banner.
+  const sp = m?.spawn ?? { x: 0, y: 0 }
+  const mid = (s) => s.pts[Math.floor(s.pts.length / 2)]
+  const st = (m?.streets ?? []).filter((s) => s.nameEn && s.name !== '六本木通り' && s.pts?.length).sort((a, b) => Math.hypot(mid(a)[0] - sp.x, mid(a)[1] - sp.y) - Math.hypot(mid(b)[0] - sp.x, mid(b)[1] - sp.y))[0] ?? null
+  if (st) {
+    const [x, y] = st.pts[Math.floor(st.pts.length / 2)]
+    await teleport(p, x, y)
+    await sleep(2500)
+    await shot(p, 'clean-banner', `Arriving on ${st.nameEn}: the place banner, fading after 3.5 s`)
+    await sleep(12000)
+    await shot(p, 'clean-banner-gone', 'A few seconds later: the banner is gone')
+  }
+  // A discovery: the read chip, then the card.
+  if (m?.discoveries?.length) {
+    const d = m.discoveries.find((d) => d.stamp) ?? m.discoveries[0]
+    await teleport(p, d.x + 1, d.y + 1)
+    await sleep(15000)
+    await shot(p, 'clean-read-chip', `Next to ${d.en}: a small chip, nothing opens by itself`)
+    if (phone) await clickText(p, 'Tap to read', 6000)
+    else await key(p, 'Space', 6000)
+    await shot(p, 'clean-read-card', 'Space (or a tap) opens the card')
+    if (!phone) await key(p, 'Space', 3000)
+  }
+  // People: bubble only; stop to listen; talk.
+  await teleport(p, m?.spawn?.x ?? 0, m?.spawn?.y ?? 0)
+  await sleep(12000)
+  await nextToSomeone(p, true)
+  await sleep(4000)
+  await shot(p, 'clean-bubble', 'Next to a pair: the bubble is the only invite')
+  await sleep(15000)
+  await shot(p, 'clean-listen', 'Standing still for a moment: their talk shows')
+  if (phone) await clickText(p, '会話に入る', 3000)
+  else await key(p, 'Space', 2000)
+  await sleep(45000)
+  await shot(p, 'clean-chat', 'Talking: three replies, no explainer, no hotbar')
+  await key(p, 'Escape', 25000)
+  // The phone menu.
+  if (phone) await p.locator('[aria-label="Phone menu (P)"]').click({ timeout: 10000, force: true }).catch(() => say('no phone button'))
+  else await key(p, 'p', 0)
+  await sleep(5000)
+  await shot(p, 'clean-phone-menu', 'P or the 📱 button: everything the hotbar held, with the clock and weather')
+  await p.keyboard.press('Escape')
+  await sleep(2000)
+  if (phone) {
+    // A thumb on the left half: the stick appears under it.
+    const vp = p.viewportSize()
+    const cdp = p._cdp
+    const pt = (x, y) => [{ x, y, id: 1 }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(vp.width * 0.25, vp.height * 0.7) })
+    for (let i = 1; i <= 6; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(vp.width * 0.25, vp.height * 0.7 - i * 8) })
+      await sleep(100)
+    }
+    await sleep(4000)
+    await shot(p, 'clean-thumbstick', 'Thumb down on the left half: a stick appears, push to walk')
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await sleep(2000)
+  }
+  await p.context().close()
+  // Night, and a platform.
+  p = await open(q('time=21:30&weather=clear'), { tipsSeen: true })
+  await ready(p, 30000).catch(() => {})
+  await shot(p, 'clean-night', 'Night on the street')
+  await p.context().close()
+  p = await open(q('at=975,943,9.78&time=13:00'), { tipsSeen: true })
+  await ready(p, 35000).catch(() => {})
+  await shot(p, 'clean-platform', 'Hibiya platform: no panel, no minimap')
+  await p.context().close()
+}
+
 try {
-  if (set === 'onboarding') await onboardingSet()
+  if (set.startsWith('clean')) await cleanSet()
+  else if (set === 'onboarding') await onboardingSet()
   else await streetSet()
 } catch (e) {
   say('FAILED', e.stack)
