@@ -16,6 +16,7 @@ const json = (body: unknown, status = 200) =>
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max).trim() : '')
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo)
+const pick = <T extends string>(v: unknown, ok: readonly T[]): T | undefined => (ok.includes(v as T) ? (v as T) : undefined)
 const list = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v.slice(0, n).map((x) => str(x, max)).filter(Boolean) : [])
 
 /** The request with every field checked and cut to size, or null. */
@@ -43,6 +44,8 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
             topics: list(a.topics, 8, 60),
             knows: list(a.knows, 8, 60),
             avoids: str(a.avoids, 200),
+            english: pick(a.english, ['none', 'little', 'conversational', 'fluent'] as const),
+            foreigners: pick(a.foreigners, ['welcoming', 'neutral', 'reserved', 'refuses'] as const),
           }
         : undefined,
   }
@@ -58,7 +61,19 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
     .map((t) => ({ who: t?.who === 'npc' ? ('npc' as const) : ('player' as const), ja: str(t?.ja, 300) }))
     .filter((t) => t.ja)
   if (!turns.some((t) => t.who === 'player')) return null
-  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined }
+  const bd = b?.bond
+  const bond =
+    bd && typeof bd === 'object'
+      ? {
+          level: num(bd.level, 0, 4) as 0 | 1 | 2 | 3 | 4,
+          met: num(bd.met, 0, 100000),
+          ago: str(bd.ago, 30),
+          warmth: num(bd.warmth, -5, 10),
+          memories: list(bd.memories, 12, 160),
+          heard: list(bd.heard, 6, 200),
+        }
+      : undefined
+  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined, bond }
 }
 
 export async function npcReply(req: Request, key: string | undefined) {
