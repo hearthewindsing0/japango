@@ -10,6 +10,7 @@ import { loadAvatar } from './avatar'
 import { aiFetch } from './gate'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
+import { listenerFrom, styleOf } from './speech-style'
 
 export type { Reply, Turn } from './npc-prompt'
 
@@ -17,8 +18,25 @@ export type { Reply, Turn } from './npc-prompt'
 function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
   const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
   return {
-    person: { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a && { openness: a.openness, register: a.register, topics: a.topics, knows: a.knows, avoids: a.avoids } },
-    others: group.filter((g) => g.id !== p.id).map(({ name, family, age, occupation }) => ({ name, family, age, occupation })),
+    person: {
+      id,
+      name,
+      family,
+      nameEn,
+      age,
+      gender,
+      occupation,
+      personality,
+      mood,
+      style: styleOf(p),
+      approach: a && { openness: a.openness, register: a.register, topics: a.topics, knows: a.knows, avoids: a.avoids },
+    },
+    others: group
+      .filter((g) => g.id !== p.id)
+      .map(({ id: oid, name, family, age: oage, occupation }) => {
+        const rel = p.relations?.find((r) => r.id === oid)?.is
+        return { name, family, age: oage, occupation, is: rel ? listenerFrom(rel, age, oage) : undefined }
+      }),
     turns,
     place: ctx.place,
     time: ctx.time,

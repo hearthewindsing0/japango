@@ -38,6 +38,8 @@ interface Heard {
   ja: string
   en?: string
   tip?: string
+  /** How formally you came across (live replies). */
+  register?: string
   /** Free mode: which stock reply it was taken as. */
   as?: string
 }
@@ -62,6 +64,9 @@ const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
   const bank = p.approach?.lines[step] ?? []
   return bank[turn % Math.max(1, bank.length)] ?? { ja: 'こんにちは。', en: 'Hello.' }
 }
+
+/** How you came across, as a little tag by what you said. */
+const REGISTER_TAG: Record<string, string> = { keigo: '敬語 keigo', polite: 'です・ます polite', casual: 'タメ口 casual', rough: '乱暴 rough' }
 
 const AS: Record<string, string> = {
   recommend: 'asking for a recommendation',
@@ -168,7 +173,7 @@ export function Approach({
         const r = await npcReply(ai, c.person, c.group, log, { place: place.where, time: place.time })
         setChat((now) =>
           now && now.person.id === c.person.id
-            ? { ...now, step: r.end ? 'bye' : 'live', line: { ja: r.ja, en: r.en }, turn, log: [...log, { who: 'npc', ja: r.ja }], heard: { ja, en: r.heardEn, tip: r.tip }, thinking: false }
+            ? { ...now, step: r.end ? 'bye' : 'live', line: { ja: r.ja, en: r.en }, turn, log: [...log, { who: 'npc', ja: r.ja }], heard: { ja, en: r.heardEn, tip: r.tip, register: r.heardRegister || undefined }, thinking: false }
             : now,
         )
       } catch (e) {
@@ -294,6 +299,7 @@ export function Approach({
         <div className="corner-sm self-end max-w-[90%] bg-paper px-3 py-1.5 text-ink drop-hard-sm [&_rt]:text-ink/60">
           <div className="flex items-baseline gap-2">
             <span className="shrink-0 font-pixel text-[0.75em] text-shu">{mic.listening ? '🎤 …' : 'あなた'}</span>
+            {!mic.listening && h?.register && <span className="shrink-0 rounded-full border border-ink/30 px-1.5 text-[0.7em] text-ink/70">{REGISTER_TAG[h.register]}</span>}
             <span className="text-[1.1em] leading-[1.8]">
               {mic.listening ? (
                 mic.interim || <span className="text-ink/50">聞いています… Listening</span>
