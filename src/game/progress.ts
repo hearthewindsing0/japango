@@ -1,7 +1,9 @@
 // Saves found places and stamps to the game's API (Cloudflare D1), so they
 // survive a cleared browser. The browser keeps its own copy too and stays
 // the source of truth while offline; the two are merged (progress only
-// grows). Players are anonymous: a random id kept in this browser.
+// grows). Players start as guests: a random id kept in this browser. Once
+// they save into an account (account.ts), the id is the account's player,
+// and only their signed-in session can use it.
 import { useEffect, useRef } from 'react'
 
 // Not 'japango.player': the saved character (avatar.ts) took that name,
@@ -28,6 +30,19 @@ export function playerId() {
   }
 }
 
+/** The account's player id, after signing in (account.ts). Tells the game
+ *  to load what that player has saved (japango:player). */
+export function setPlayerId(id: string) {
+  if (!UUID.test(id)) return
+  try {
+    if (localStorage.getItem(KEY) === id) return
+    localStorage.setItem(KEY, id)
+  } catch {
+    return
+  }
+  window.dispatchEvent(new Event('japango:player'))
+}
+
 interface Saved {
   found: string[]
   stamps: string[]
@@ -52,10 +67,15 @@ export function useProgressSync(found: Set<string>, stamps: Set<string>, merge: 
   mergeRef.current = merge
 
   useEffect(() => {
-    call().then((saved) => {
-      if (saved) mergeRef.current(saved)
-      ready.current = true
-    })
+    const load = () =>
+      call().then((saved) => {
+        if (saved) mergeRef.current(saved)
+        ready.current = true
+      })
+    void load()
+    // Signed in: the account's player is loaded and merged in too.
+    window.addEventListener('japango:player', load)
+    return () => window.removeEventListener('japango:player', load)
   }, [])
 
   const size = found.size + stamps.size

@@ -32,6 +32,7 @@
     "cf:dev": "vite build && wrangler d1 migrations apply japango --local && wrangler dev"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.29",
     "@fontsource-variable/m-plus-1": "^5.3.1",
     "@fontsource/dotgothic16": "^5.3.1",
     "@fontsource/m-plus-rounded-1c": "5",
@@ -43,6 +44,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "better-auth": "1.7.29",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "postprocessing": "^6.39.6",

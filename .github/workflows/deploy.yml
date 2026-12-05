@@ -28,9 +28,12 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ODPT_TOKEN: ${{ secrets.ODPT_TOKEN }}
-      INVITE_CODES: ${{ secrets.INVITE_CODES }}
-      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-      ANTHROPIC_WORKER_KEY: ${{ secrets.ANTHROPIC_WORKER_KEY }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+      APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
       STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       WRANGLER_SEND_METRICS: 'false'
@@ -87,25 +90,28 @@ jobs:
         # the ODPT_TOKEN repository secret is set.
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ODPT_TOKEN != '' }}
         run: printf '%s' "$ODPT_TOKEN" | bunx wrangler secret put ODPT_TOKEN
-      - name: Give the Worker the invite codes
-        # Passes for the paid /api/ai/* endpoints (worker/gate.ts), as
-        # "name:code, name:code". Without the INVITE_CODES repository secret
-        # those endpoints stay shut for everyone.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.INVITE_CODES != '' }}
-        run: printf '%s' "$INVITE_CODES" | bunx wrangler secret put INVITE_CODES
-      - name: Give the Worker the ElevenLabs key
-        # Voices live AI replies for players with an invite pass
-        # (/api/ai/voice, worker/elevenlabs.ts). Skipped until the
-        # ELEVENLABS_API_KEY repository secret is set.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ELEVENLABS_API_KEY != '' }}
-        run: printf '%s' "$ELEVENLABS_API_KEY" | bunx wrangler secret put ELEVENLABS_API_KEY
-      - name: Give the Worker the Anthropic key
-        # Claude replies for invited players' street chats (/api/ai/reply,
-        # worker/npc-reply.ts). A separate secret from ANTHROPIC_API_KEY,
-        # which would switch the Conversations workflow off its keyless
-        # sign-in. Skipped until the ANTHROPIC_WORKER_KEY secret is set.
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_WORKER_KEY != '' }}
-        run: printf '%s' "$ANTHROPIC_WORKER_KEY" | bunx wrangler secret put ANTHROPIC_API_KEY
+      - name: Take retired secrets off the Worker
+        # The invite gate and the game's own AI and live voice are gone:
+        # nothing at runtime spends money on players' behalf any more. Their
+        # keys come off the Worker too, so nothing could use them. (The
+        # ElevenLabs repository secret stays: the Voice lines workflow uses
+        # it to make the clips ahead of time.)
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          have=$(bunx wrangler secret list --format json 2>/dev/null || echo '[]')
+          for s in INVITE_CODES ELEVENLABS_API_KEY ANTHROPIC_API_KEY; do
+            if echo "$have" | grep -q "\"$s\""; then echo "Removing $s"; echo y | bunx wrangler secret delete "$s" || true; fi
+          done
+      - name: Give the Worker the sign-in secrets
+        # Accounts (worker/auth.ts): BETTER_AUTH_SECRET turns them on; each
+        # sign-in method comes on once its own secrets are set (Google,
+        # Apple, and RESEND_API_KEY for email links). Passkeys need none.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.BETTER_AUTH_SECRET != '' }}
+        run: |
+          for s in BETTER_AUTH_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET APPLE_CLIENT_ID APPLE_CLIENT_SECRET RESEND_API_KEY; do
+            v="${!s}"
+            [ -z "$v" ] || printf '%s' "$v" | bunx wrangler secret put "$s"
+          done
       - name: Give the Worker the Stripe keys
         # Charging the KAERU card with real money (worker/card.ts): the
         # secret key (sk_test_... while testing) and the signing secret of

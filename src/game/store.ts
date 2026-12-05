@@ -96,3 +96,12 @@ export function store<T>(kind: string): Store<T> {
     },
   }
 }
+
+/** Everything saved here, of every kind, gone (signing out on a shared
+ *  computer, account.ts). */
+export async function clearStore() {
+  const db = await open()
+  if (!db) return
+  const s = db.transaction(KV, 'readwrite').objectStore(KV)
+  await done(s.clear())
+}

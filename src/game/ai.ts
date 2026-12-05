@@ -9,14 +9,13 @@
 import { loadAvatar } from './avatar'
 import { briefFor } from './bonds'
 import { englishOf } from './english'
-import { aiFetch } from './gate'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
 import { listenerFrom, styleOf } from './speech-style'
 
 export type { Reply, Turn } from './npc-prompt'
 
-/** What the Worker needs to play this person (worker/npc-reply.ts). */
+/** What the prompt needs to play this person (npc-prompt.ts). */
 function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
   const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
   return {
@@ -45,14 +44,6 @@ function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { 
     player: loadAvatar()?.kana || undefined,
     bond: briefFor(p),
   }
-}
-
-/** Claude on the game's own key, through the invite gate (worker/gate.ts). */
-async function gameReply(req: ReplyRequest): Promise<Reply> {
-  const res = await aiFetch('reply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) })
-  const body = (await res.json().catch(() => ({}))) as Partial<Reply> & { error?: string }
-  if (!res.ok || !body.ja) throw new Error(body.error ?? `AI request failed (${res.status})`)
-  return body as Reply
 }
 
 export interface AiSettings {
@@ -134,18 +125,16 @@ export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   }
 }
 
-/** Ask the player's AI (or the game's, with an invite pass) what this
- *  person says next. */
+/** Ask the player's own AI what this person says next. (The game has no
+ *  AI of its own at runtime: nothing here spends the game's money.) */
 export async function npcReply(
-  /** The player's own AI, or null for the game's (invited players). */
-  ai: AiSettings | null,
+  ai: AiSettings,
   p: LifePerson,
   group: LifePerson[],
   turns: Turn[],
   ctx: { place: string; time: string },
 ): Promise<Reply> {
   const req = replyRequest(p, group, turns, ctx)
-  if (!ai) return gameReply(req)
   const system = persona(req)
   const messages = chatMessages(turns)
   let res: Response

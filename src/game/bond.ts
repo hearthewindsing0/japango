@@ -1,6 +1,6 @@
 // What a person remembers about the player, as data: shared by the game
 // (bonds.ts, which keeps and saves them), the reply prompt (npc-prompt.ts)
-// and the Worker (worker/bonds.ts, worker/npc-reply.ts). No browser APIs
+// and the Worker (worker/bonds.ts). No browser APIs
 // here, so the Worker can use it.
 
 export interface Memory {

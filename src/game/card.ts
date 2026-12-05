@@ -13,7 +13,7 @@ import { FARE_YEN, type PackId } from './shop'
 
 export interface CardLine {
   amount: number
-  kind: 'starter' | 'charge' | 'pay' | 'refund'
+  kind: 'starter' | 'charge' | 'pay' | 'refund' | 'move'
   item: string | null
   at: string
 }
