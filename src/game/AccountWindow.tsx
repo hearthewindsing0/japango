@@ -66,9 +66,9 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         {note && <p className="text-[0.85em] text-matcha">{note}</p>}
         {err && <p className="text-[0.85em] text-shu">{err}</p>}
         <Button variant="outline" disabled={!!busy} onClick={() => void signOut()}>
-          Sign out
+          Switch account
         </Button>
-        <p className="text-[0.8em] text-paper-dim">Signing out takes your game off this browser (handy on a shared computer). It stays safe in your account.</p>
+        <p className="text-[0.8em] text-paper-dim">Signs you out and back to the title, to sign in as someone else or start a new character. Your game stays safe in your account, and this device remembers it for next time.</p>
       </div>
     )
 

@@ -40,6 +40,58 @@ interface Me {
   user: { email: string; name: string } | null
   player?: string | null
   avatar?: Avatar | null
+  /** Signed out, and this browser's player id belongs to an account. */
+  owned?: boolean
+}
+
+// ---- Accounts used on this device ----
+// Kept apart from the game data (not a japango.* key), so signing out or
+// switching accounts doesn't forget them: the title then offers "Continue
+// as ..." for the last one, signing in the way it was used last time.
+
+export interface KnownAccount {
+  email: string
+  method: Method
+  at: number
+}
+
+const KNOWN = 'nakanaka.accounts'
+const PENDING = 'nakanaka.signingInWith'
+
+export function knownAccounts(): KnownAccount[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(KNOWN) ?? '[]') as KnownAccount[]
+    return Array.isArray(list) ? list.filter((a) => a?.email).sort((a, b) => b.at - a.at) : []
+  } catch {
+    return []
+  }
+}
+
+function remember(email: string, method: Method) {
+  try {
+    const list = [{ email, method, at: Date.now() }, ...knownAccounts().filter((a) => a.email !== email)].slice(0, 5)
+    localStorage.setItem(KNOWN, JSON.stringify(list))
+  } catch {
+    // not remembered; they'll pick it again
+  }
+}
+
+/** Takes an account off this device's list. */
+export function forgetAccount(email: string) {
+  try {
+    localStorage.setItem(KNOWN, JSON.stringify(knownAccounts().filter((a) => a.email !== email)))
+  } catch {
+    // ignore
+  }
+}
+
+/** How the sign-in now under way was started, for remember(). */
+function signingInWith(m: Method) {
+  try {
+    sessionStorage.setItem(PENDING, m)
+  } catch {
+    // remembered as an email sign-in, then
+  }
 }
 
 /** Who's signed in (null: no API here, so no accounts). */
@@ -47,7 +99,7 @@ export const accountQuery = () =>
   queryOptions({
     queryKey: ['account'],
     queryFn: ({ signal }) =>
-      getJson<Me>('/api/account', { credentials: 'same-origin', signal }).catch((e) => (e instanceof HttpError ? null : Promise.reject(e))),
+      getJson<Me>(`/api/account?player=${playerId() ?? ''}`, { credentials: 'same-origin', signal }).catch((e) => (e instanceof HttpError ? null : Promise.reject(e))),
     structuralSharing: true,
     retry: 1,
   })
@@ -99,7 +151,22 @@ const claim = mutationOptions({
 export async function refresh(): Promise<AccountState> {
   await queryClient.invalidateQueries({ queryKey: accountQuery().queryKey, refetchType: 'none' })
   const me = await queryClient.fetchQuery(accountQuery()).catch(() => null)
+  if (me && !me.user && me.owned) {
+    // Signed out (or the session ran out) while this browser still holds
+    // an account's game: clear it and start from the title, which offers
+    // to continue as that account or play as someone new.
+    await leave()
+    return accountState()
+  }
   if (me?.user) {
+    let pending: Method | null = null
+    try {
+      pending = sessionStorage.getItem(PENDING) as Method | null
+      sessionStorage.removeItem(PENDING)
+    } catch {
+      // ignore
+    }
+    remember(me.user.email, pending ?? knownAccounts().find((a) => a.email === me.user!.email)?.method ?? 'email')
     if (!me.player || me.player !== playerId()) await runMutation(claim, undefined).catch(() => {})
     else if (me.avatar && !loadAvatar()) applyAccountAvatar(me.avatar)
   }
@@ -127,6 +194,7 @@ const backTo = () => `${location.origin}/${loadAvatar() ? '?play' : ''}`
 const errorOf = (e: { error?: { message?: string } | null } | undefined) => e?.error?.message ?? null
 
 export async function signInWith(provider: 'google' | 'apple'): Promise<string | null> {
+  signingInWith(provider)
   const r = await auth.signIn.social({
     provider,
     callbackURL: backTo(),
@@ -137,6 +205,7 @@ export async function signInWith(provider: 'google' | 'apple'): Promise<string |
 
 /** Emails a sign-in link. null when sent, else what went wrong. */
 export async function emailLink(email: string): Promise<string | null> {
+  signingInWith('email')
   const r = await auth.signIn.magicLink({
     email,
     callbackURL: backTo(),
@@ -146,6 +215,7 @@ export async function emailLink(email: string): Promise<string | null> {
 }
 
 export async function signInPasskey(): Promise<string | null> {
+  signingInWith('passkey')
   const r = await auth.signIn.passkey()
   const err = errorOf(r as { error?: { message?: string } | null })
   if (!err) await refresh()
@@ -162,14 +232,31 @@ export async function addPasskey(): Promise<string | null> {
 }
 
 /**
- * Signs out, and takes this account's game off this browser (it might be
- * a shared computer): character, progress, bonds (IndexedDB), AI key. The next player
- * here starts fresh as a guest.
+ * Signs in again as an account used on this device before, the way it
+ * was used last time. An email sign-in sends the link: the answer then
+ * says so ('sent'); else null, or what went wrong.
+ */
+export async function resumeAccount(a: KnownAccount): Promise<string | null> {
+  if (a.method === 'google' || a.method === 'apple') return signInWith(a.method)
+  if (a.method === 'passkey') return signInPasskey()
+  return (await emailLink(a.email)) ?? 'sent'
+}
+
+/**
+ * Switching accounts: signs out, and takes this account's game off this
+ * browser (it might be a shared computer): character, progress, bonds
+ * (IndexedDB), AI key. The title then offers the accounts used here, or a
+ * new character.
  */
 export async function signOut() {
   // Anything not yet uploaded goes up first, while still signed in.
   await flushBonds().catch(() => {})
   await auth.signOut().catch(() => {})
+  await leave()
+}
+
+/** Clears this browser's game (not its list of accounts), back to the title. */
+async function leave() {
   await clearStore().catch(() => {})
   queryClient.clear()
   try {
