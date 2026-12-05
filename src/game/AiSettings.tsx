@@ -27,6 +27,11 @@ export function AiSettingsPanel() {
         Anyone on the street answers the stock questions for free. <b>Connect your own AI</b> and they’ll answer whatever you say, in character, with a note on your
         Japanese when something could be more natural. It uses your account, so you pay your provider for what you use (a chat costs about a cent or less).
       </p>
+      <p className="corner-sm bg-ink-3 px-3 py-2 text-[0.9em]">
+        🔒 <b>Your key stays on this device.</b> It’s never sent to Naka Naka’s server or saved to your Naka Naka account: your browser talks straight to{' '}
+        {ai?.provider === 'anthropic' ? 'Anthropic' : ai ? 'OpenRouter' : 'OpenRouter or Anthropic'}. On another device, connect your AI there too. Switching accounts removes
+        it from this device.
+      </p>
       {ai ? (
         <div className="corner-sm flex flex-col gap-3 bg-ink-3 p-3">
           <p>
@@ -95,10 +100,7 @@ export function AiSettingsPanel() {
           </div>
         </div>
       )}
-      <p className="text-[0.8em] text-paper-dim">
-        Your key stays in this browser and goes only to the provider; the game has no server in between.
-        {!canListen() && ' This browser has no speech recognition, so type your side (Chrome, Edge and Safari can listen).'}
-      </p>
+      {!canListen() && <p className="text-[0.8em] text-paper-dim">This browser has no speech recognition, so type your side (Chrome, Edge and Safari can listen).</p>}
     </div>
   )
 }

@@ -5,7 +5,9 @@
 // with PKCE, which hands the page a key of theirs), or a pasted OpenRouter
 // or Anthropic key. The key stays in this browser and calls go straight
 // from the browser to the provider, so there is no server of ours and no
-// cost to the game.
+// cost to the game. Henry's rule (2026-12-05): players' keys are never
+// sent to or kept on our server, not even with an account, and the game
+// says so where they connect.
 import { mutationOptions } from '@tanstack/react-query'
 import { runMutation } from '../query/client'
 import { sendJson } from '../query/http'
