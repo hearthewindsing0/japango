@@ -289,5 +289,29 @@ export function markAsked(when: 'arrived') {
   }
 }
 
+const NEVER = 'japango.saveNever'
+
+/** The guest ticked "Don't ask me again": no more save prompts by
+ *  themselves (the Save button, and charging the card, still ask). */
+export function neverAsk() {
+  try {
+    return localStorage.getItem(NEVER) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setNeverAsk(never: boolean) {
+  try {
+    if (never) localStorage.setItem(NEVER, '1')
+    else localStorage.removeItem(NEVER)
+  } catch {
+    // asks again next visit
+  }
+}
+
 /** Should a guest be asked to save now? Only when accounts are on. */
-export const shouldAsk = (when: 'arrived') => accountState().status === 'guest' && !asked(when)
+export const shouldAsk = (when: 'arrived') => accountState().status === 'guest' && !asked(when) && !neverAsk()
+
+/** After a conversation: every time, until they save or say never. */
+export const shouldAskAfterTalk = () => accountState().status === 'guest' && !neverAsk()

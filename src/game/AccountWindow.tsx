@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import { Button } from '../ui'
-import { addPasskey, emailLink, signInPasskey, signInWith, signOut, useAccount } from './account'
+import { addPasskey, emailLink, neverAsk, setNeverAsk, signInPasskey, signInWith, signOut, useAccount } from './account'
 
 /** Why the window opened by itself: just arrived, or about to charge the card. */
-export type SaveReason = 'arrived' | 'topup' | 'returning' | null
+export type SaveReason = 'arrived' | 'talked' | 'topup' | 'returning' | null
 
 const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   arrived: {
     ja: 'ようこそ、六本木へ！',
     en: 'Welcome to Roppongi! Save your game to an account so your character, stamps, card and the people who remember you are never lost, and come along to any device.',
+  },
+  talked: {
+    ja: 'また会えるように',
+    en: 'They’ll remember you. Make an account so they still do next time, on any device.',
   },
   returning: {
     ja: 'おかえりなさい！',
@@ -31,6 +35,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [never, setNever] = useState(neverAsk)
 
   const run = async (what: string, f: () => Promise<string | null>) => {
     setBusy(what)
@@ -149,6 +154,20 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         <Button variant="outline" onClick={onGuest}>
           {reason === 'topup' ? 'Not now' : 'Later: keep playing as a guest'}
         </Button>
+      )}
+      {(reason === 'arrived' || reason === 'talked') && (
+        <label className="flex cursor-pointer items-center gap-2 self-center text-[0.85em] text-paper-dim">
+          <input
+            type="checkbox"
+            className="size-4 accent-[var(--color-kin)]"
+            checked={never}
+            onChange={(e) => {
+              setNever(e.target.checked)
+              setNeverAsk(e.target.checked)
+            }}
+          />
+          Don’t ask me again (the 💾 Save button is always there)
+        </label>
       )}
       <p className="text-[0.75em] text-paper-dim">We only keep your email to sign you in and find your card. No passwords, no newsletters.</p>
     </div>

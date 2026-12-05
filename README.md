@@ -297,8 +297,9 @@ Spend Management (Billing) and budget alerts.
 ### Accounts and sign-in
 
 Everyone plays as a **guest** first: an anonymous player id in the browser,
-and a KAERU card in a cookie. The game asks once, after walking up out of
-the station, to **save to an account** (the 💾 Save slot on the hotbar does
+and a KAERU card in a cookie. The game asks after walking up out of the
+station, then after every conversation (once the player has said something)
+until they save or tick **Don't ask me again**, to **save to an account** (the 💾 Save slot on the hotbar does
 it any time; the title has "I have an account" for a new device). Charging
 the card with real money **needs an account**: a guest who picks a pack is
 sent to sign in first, and `/api/card/charge` refuses guests while accounts

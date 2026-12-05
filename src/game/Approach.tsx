@@ -22,6 +22,9 @@ import { hush, speak, useListen } from './speech'
 
 /** Fired to start talking to whoever is near, e.g. from the bubble over
  *  their head. */
+/** Sent when a conversation ends in which the player said something. */
+export const TALKED_EVENT = 'nakanaka:talked'
+
 export const TALK_EVENT = 'japango:talk'
 
 type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'english' | 'bye' | 'live' | 'again'
@@ -166,7 +169,11 @@ export function Approach({
     const c = chatRef.current
     // A meeting counts once you've said something. Live replies say how
     // you came across; a friendly scripted chat warms them a little.
-    if (c && c.log.some((t) => t.who === 'player')) meet(c.person.id, { warmth: live ? c.warmth : 1, facts: c.facts })
+    if (c && c.log.some((t) => t.who === 'player')) {
+      meet(c.person.id, { warmth: live ? c.warmth : 1, facts: c.facts })
+      // A conversation happened (App asks guests to save after each one).
+      window.dispatchEvent(new Event(TALKED_EVENT))
+    }
     setChat(null)
   }
 

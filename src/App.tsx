@@ -41,12 +41,12 @@ import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
 import { streetLive, useApproachable, useLifeTalk } from './game/life'
-import { Approach, TALK_EVENT } from './game/Approach'
+import { Approach, TALK_EVENT, TALKED_EVENT } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { AccountPanel, type SaveReason } from './game/AccountWindow'
-import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, shouldAsk, useAccount } from './game/account'
+import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, shouldAsk, shouldAskAfterTalk, useAccount } from './game/account'
 import { finishSignIn, loadAi } from './game/ai'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
@@ -144,6 +144,25 @@ export default function App() {
     }, 4000)
     return () => clearTimeout(t)
   }, [justArrived, account.status])
+  // And after every conversation, until they have an account (a moment
+  // after it ends, once the camera has swung back).
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const talked = () => {
+      if (!shouldAskAfterTalk()) return
+      clearTimeout(t)
+      t = setTimeout(() => {
+        if (!shouldAskAfterTalk()) return
+        setSaveReason('talked')
+        setAccountOpen(true)
+      }, 1200)
+    }
+    window.addEventListener(TALKED_EVENT, talked)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener(TALKED_EVENT, talked)
+    }
+  }, [])
   /** Charging the card needs an account: a guest signs in first. */
   const askSaveBeforeCharge = () => {
     if (accountState().status !== 'guest') return false
