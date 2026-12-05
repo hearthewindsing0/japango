@@ -3,6 +3,8 @@
 // plays from the speaker's head, panned and fading with distance, and the
 // words show as subtitles once you're close enough to follow.
 import { useEffect, useRef, useState } from 'react'
+import { queryClient } from '../query/client'
+import { clipQuery } from '../query/queries'
 import { view } from './input'
 import { cellAt, groundAt, isBlocked, tileAt, type GameMap } from './map'
 import type { Register, SpeechStyle } from './speech-style'
@@ -58,15 +60,7 @@ export function timeBand(hour: number): Band {
   return 'night'
 }
 
-export async function loadTalk(id: string): Promise<Talk | null> {
-  try {
-    const res = await fetch(`${import.meta.env.BASE_URL}talk/${id}.json`)
-    if (!res.ok) return null
-    return (await res.json()) as Talk
-  } catch {
-    return null
-  }
-}
+// Loaded with talkQuery (src/query/queries.ts).
 
 /** Where a spot's two people stand, worked out from the map once its tile
  *  is in. `facing` is the angle from a to b. */
@@ -199,9 +193,11 @@ export function useTalk(inputs: Inputs): Caption | null {
       let p = buffers.get(path)
       if (!p && ctx) {
         const c = ctx
-        p = fetch(`${import.meta.env.BASE_URL}${path}`)
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-          .then((b) => c.decodeAudioData(b))
+        // The bytes are a query (shared, cached); decoding detaches them,
+        // so decode a copy.
+        p = queryClient
+          .fetchQuery(clipQuery(path))
+          .then((b) => c.decodeAudioData(b.slice(0)))
           .catch(() => null)
         buffers.set(path, p)
       }

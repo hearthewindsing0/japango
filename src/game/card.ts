@@ -8,7 +8,10 @@
 // Without the API (plain `vite` dev, offline) there's no card, and the
 // gates just open.
 
+import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
+import { queryClient, runMutation } from '../query/client'
+import { HttpError, getJson, sendJson } from '../query/http'
 import { FARE_YEN, type PackId } from './shop'
 
 export interface CardLine {
@@ -46,73 +49,129 @@ export interface Tap {
   where: 'gate-in' | 'gate-out' | 'shop'
 }
 
-let state: CardState = { status: 'loading' }
+// The card is a query (['card']): the window, the gates and the bar all
+// read it. Paying and charging are mutations that write the Worker's
+// answer back into it.
+
+/** Whether the last load made a brand new card (with its starter yen). */
+let madeNew = false
+
+async function getCard(signal?: AbortSignal): Promise<CardView | null> {
+  try {
+    const got = await getJson<{ card: CardView | null }>('/api/card', { credentials: 'same-origin', signal })
+    if (got.card) return got.card
+    const made = await sendJson<{ card: CardView; new?: boolean }>('/api/card', {}, 'POST', { credentials: 'same-origin', signal })
+    madeNew ||= !!made.new
+    return made.card ?? null
+  } catch (e) {
+    // No API here (local dev) or it's down: playing without a card.
+    if (e instanceof HttpError) return null
+    throw e
+  }
+}
+
+export const cardQuery = () =>
+  queryOptions({
+    queryKey: ['card'],
+    queryFn: ({ signal }) => getCard(signal),
+    // The balance can change elsewhere (a Stripe webhook, another tab).
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    structuralSharing: true,
+    retry: 1,
+  })
+
+const KEY = cardQuery().queryKey
+const LOADING: CardState = { status: 'loading' }
+const NONE: CardState = { status: 'none' }
+/** Card → state (a select: only worked out again when the card changes). */
+const toState = (card: CardView | null): CardState => (card ? { status: 'ready', card } : NONE)
+
+/** The card as it is right now, for code that can't wait (the gates). */
+export function cardState(): CardState {
+  const q = queryClient.getQueryState(KEY)
+  return q?.status === 'pending' || !q ? LOADING : toState(q.data ?? null)
+}
+
+const set = (card: CardView | null | undefined) => queryClient.setQueryData(KEY, card ?? null)
+
+export function useCard(): CardState {
+  const q = useQuery({ ...cardQuery(), select: toState })
+  // Failed to load: playing without a card, like no API.
+  return q.data ?? (q.isError ? NONE : LOADING)
+}
+
+// ---- Taps at a reader ----
+// Not server data: a moment to show on the reader's little screen.
+
 let lastTap: Tap | null = null
 let tapId = 0
 const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((l) => l())
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
-
-function set(card: CardView | null | undefined) {
-  state = card ? { status: 'ready', card } : { status: 'none' }
-  emit()
-}
 
 function tap(t: Omit<Tap, 'id'>) {
   lastTap = { ...t, id: ++tapId }
-  emit()
+  listeners.forEach((l) => l())
 }
 
-export const useCard = () => useSyncExternalStore(subscribe, () => state)
 export const useTap = () => useSyncExternalStore(subscribe, () => lastTap)
-export const cardState = () => state
 
-async function api<T>(path: string, body?: unknown): Promise<{ status: number; data: T | null }> {
+/** Card calls whose error answers still say something (402: too little). */
+async function cardCall<T>(path: string, body: unknown): Promise<{ status: number; data: T | null }> {
   try {
-    const res = await fetch(`/api/card${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    if (!res.headers.get('content-type')?.includes('json')) return { status: 0, data: null }
-    return { status: res.status, data: (await res.json()) as T }
-  } catch {
-    return { status: 0, data: null }
+    return { status: 200, data: await sendJson<T>(`/api/card${path}`, body, 'POST', { credentials: 'same-origin' }) }
+  } catch (e) {
+    return e instanceof HttpError ? { status: e.status, data: (e.body as T) ?? null } : { status: 0, data: null }
   }
 }
 
 /** Finds this browser's card, or gets a new one. Resolves `true` when the
  *  card is brand new (with its starter yen). */
 export async function loadCard(): Promise<boolean> {
-  const got = await api<{ card: CardView | null }>('')
-  if (!got.data) return set(null), false
-  if (got.data.card) return set(got.data.card), false
-  const made = await api<{ card: CardView; new?: boolean }>('', {})
-  set(made.data?.card)
-  return !!made.data?.new
+  await queryClient.fetchQuery(cardQuery())
+  const fresh = madeNew
+  madeNew = false
+  return fresh
 }
 
 export type PayResult = { ok: true; paid: number } | { ok: false; reason: 'low'; need: number; balance: number } | { ok: false; reason: 'offline' }
 
+type PayAnswer = { ok?: boolean; paid?: number; card?: CardView; error?: string; balance?: number; need?: number }
+
+/** Paying for things by id (shop.ts). Money calls are never retried, and
+ *  need the Worker there and then (no waiting to go online). */
+const payMutation = mutationOptions({
+  mutationKey: ['card', 'pay'],
+  scope: { id: 'card' },
+  networkMode: 'always',
+  retry: 0,
+  // Don't let a refetch land between the gate's guess and the answer.
+  onMutate: () => queryClient.cancelQueries({ queryKey: KEY }),
+  mutationFn: async (items: string[]): Promise<PayResult> => {
+    const r = await cardCall<PayAnswer>('/pay', { items })
+    if (r.data?.card) set(r.data.card)
+    if (r.status === 200 && r.data?.ok) return { ok: true, paid: r.data.paid ?? 0 }
+    if (r.status === 402) {
+      const now = cardState()
+      if (now.status === 'ready' && r.data?.balance != null) set({ ...now.card, balance: r.data.balance })
+      return { ok: false, reason: 'low', need: r.data?.need ?? 0, balance: r.data?.balance ?? 0 }
+    }
+    return { ok: false, reason: 'offline' }
+  },
+})
+
 /** Pays for things by id (shop.ts). With no card here (offline, local
  *  dev) it says 'offline' and the caller decides; nothing is taken. */
 export async function pay(items: string[]): Promise<PayResult> {
-  if (state.status !== 'ready') return { ok: false, reason: 'offline' }
-  const r = await api<{ ok?: boolean; paid?: number; card?: CardView; error?: string; balance?: number; need?: number }>('/pay', { items })
-  if (r.data?.card) set(r.data.card)
-  if (r.status === 200 && r.data?.ok) return { ok: true, paid: r.data.paid ?? 0 }
-  if (r.status === 402) {
-    if (state.status === 'ready' && r.data?.balance != null) set({ ...state.card, balance: r.data.balance })
-    return { ok: false, reason: 'low', need: r.data?.need ?? 0, balance: r.data?.balance ?? 0 }
-  }
-  return { ok: false, reason: 'offline' }
+  if (cardState().status !== 'ready') return { ok: false, reason: 'offline' }
+  return runMutation(payMutation, items)
 }
 
 /** Pays at a register and shows it on the reader. */
 export async function payAtShop(items: string[]) {
   const r = await pay(items)
-  const balance = state.status === 'ready' ? state.card.balance : 0
+  const now = cardState()
+  const balance = now.status === 'ready' ? now.card.balance : 0
   if (r.ok) tap({ ok: true, paid: r.paid, balance, where: 'shop' })
   else if (r.reason === 'low') tap({ ok: false, paid: 0, balance: r.balance, need: r.need, where: 'shop' })
   return r
@@ -127,6 +186,7 @@ let lastNo = 0
  * know and paid in the background. Coming out is free (the fare's paid).
  */
 export function tapGate(station: string, inward: boolean): boolean {
+  const state = cardState()
   if (state.status !== 'ready') return true
   const card = state.card
   if (!inward) {
@@ -147,11 +207,30 @@ export function tapGate(station: string, inward: boolean): boolean {
 
 const AT_KEY = 'japango.card.at'
 
+/** Starts a Stripe Checkout for a pack: the Worker answers with its URL. */
+const chargeMutation = mutationOptions({
+  mutationKey: ['card', 'charge'],
+  networkMode: 'always',
+  retry: 0,
+  mutationFn: (pack: PackId) => cardCall<{ url?: string; error?: string }>('/charge', { pack }),
+})
+
+/** Back from Checkout: asks the Worker to add the yen (once; the webhook
+ *  may have already). */
+const confirmMutation = mutationOptions({
+  mutationKey: ['card', 'confirm'],
+  scope: { id: 'card' },
+  networkMode: 'always',
+  retry: 2,
+  mutationFn: (session: string) => cardCall<{ paid?: boolean; added?: number; card?: CardView }>('/confirm', { session }),
+  onSuccess: (r) => void (r.data?.card && set(r.data.card)),
+})
+
 /** Sends the player to Stripe Checkout for a pack. `at`: where they are
  *  ("x,y" or "x,y,z" underground), to put them back there after. Resolves
  *  with an error message if it couldn't start (else the page goes away). */
 export async function startCharge(pack: PackId, at?: string): Promise<string | null> {
-  const r = await api<{ url?: string; error?: string }>('/charge', { pack })
+  const r = await runMutation(chargeMutation, pack)
   if (r.data?.url) {
     try {
       if (at) sessionStorage.setItem(AT_KEY, at)
@@ -188,8 +267,7 @@ export async function finishCharge(): Promise<{ added: number } | 'cancelled' | 
   window.history.replaceState(null, '', url.pathname + url.search + url.hash)
   if (what === 'cancelled') return 'cancelled'
   if (what !== 'charged' || !session) return null
-  const r = await api<{ paid?: boolean; added?: number; card?: CardView }>('/confirm', { session })
-  if (r.data?.card) set(r.data.card)
+  const r = await runMutation(confirmMutation, session)
   if (!r.data?.paid) return 'pending'
   // Already added (the webhook got there first): still say how much.
   const last = r.data.card?.history.find((h) => h.kind === 'charge')
