@@ -202,8 +202,8 @@ Toei's live data is public. Tokyo Metro's needs the ODPT developer key:
    and add it as the `ODPT_TOKEN` repository secret.
 2. Run the **Train timetables** Action: the Hibiya Line then uses Tokyo
    Metro's real timetable instead of the approximate one.
-3. Run the **Deploy** Action (or push to main): it copies the key into the
-   Worker secret `ODPT_TOKEN`, which turns on the Hibiya Line's live data.
+3. Run **Deploy staging** and then **Deploy production** (see Staging
+   below): they copy the key into the Worker secret `ODPT_TOKEN`, which turns on the Hibiya Line's live data.
    The key never reaches players.
 
 To change which trains count for a platform's delay, or add a station,
@@ -269,10 +269,43 @@ The game runs as one Cloudflare Worker (`wrangler.toml`, `worker/index.ts`):
   random id their browser keeps. The browser keeps its own copy too, so the
   game works the same without the API.
 
-The **Deploy** Action runs on every push to `main`. It creates the database
-and bucket if needed (`scripts/cf-setup.mjs`), applies database migrations,
-and deploys the site and API. It needs the `CLOUDFLARE_API_TOKEN` (Workers,
-R2 and D1 edit rights) and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+### Staging and production
+
+There are two copies of the game, each its own Worker:
+
+| | Address | Worker | D1 database | Deployed by |
+|---|---|---|---|---|
+| **Staging** | https://staging.nakanaka.app | `nakanaka-staging` | `nakanaka-staging` | **Deploy staging**, on every push to `main` |
+| **Live** | https://nakanaka.app | `nakanaka` | `japango` | **Deploy production**, run by hand |
+
+1. Merge to `main`. **Deploy staging** (`deploy.yml`) creates staging's
+   database if needed (`scripts/cf-setup.mjs --env staging`), runs new
+   database migrations on it, deploys, and copies the secrets over
+   (`scripts/cf-secrets.mjs`).
+2. Try it on https://staging.nakanaka.app (it says STAGING at the top).
+3. Actions > **Deploy production** > Run workflow (`production.yml`). It
+   ships the exact commit staging is running (or one you type), runs the
+   same migrations on the live database, and deploys.
+
+Both read the same R2 bucket, `japango-tiles`: the generated data is big,
+the Worker only reads it, and the data Actions (Map data, Conversations...)
+upload to it straight away, so new data shows on both at once. New *code*
+and areas in `areas/` still wait for Deploy production.
+
+Each pull request also gets a **preview** (`preview.yml`, Cloudflare Worker
+Previews on the staging Worker) at
+`https://pr-<number>-nakanaka-staging.<account>.workers.dev`, posted as a
+comment on the PR and deleted when it closes. Previews use staging's
+database, so they can't touch real players.
+
+Staging and previews share the live game's sign-in and ODPT keys but
+never its Stripe keys (see the KAERU card below). Everything here fits the
+Workers Free plan: staging and previews count toward the same daily
+request limit as the live game, and D1 allows 10 databases.
+
+The Actions need the `CLOUDFLARE_API_TOKEN` (Workers, R2, D1 and the
+`nakanaka.app` zone's DNS edit rights) and `CLOUDFLARE_ACCOUNT_ID`
+repository secrets.
 
 ### What can cost money
 
@@ -311,8 +344,10 @@ Sign-in is [Better Auth](https://better-auth.com) on the Worker and D1
 `migrations/0005_accounts.sql`). The game's own side is `worker/account.ts`
 (`/api/account`, the guest-to-account merge) and, in the browser,
 `src/game/account.ts` and `AccountWindow.tsx`. No passwords. Each method
-switches on when its repository secrets are set (Deploy copies them to the
-Worker):
+switches on when its repository secrets are set (the Deploy Actions copy
+them to the Workers; staging shares them, so add
+`https://staging.nakanaka.app` as an allowed return address with Google
+and Apple too):
 
 | Secret | What it's for |
 | --- | --- |
@@ -351,8 +386,12 @@ Setting up Stripe (test mode first):
    `checkout.session.completed` and `checkout.session.async_payment_succeeded`,
    and put its signing secret (`whsec_...`) in the repository secret
    **`STRIPE_WEBHOOK_SECRET`**.
-3. Push to `main` (or run Deploy): it copies both to the Worker. Pay with
+3. Run **Deploy production**: it copies both to the Worker. Pay with
    Stripe's test card `4242 4242 4242 4242`.
+
+Staging never uses those two. It has its own pair, **`STAGING_STRIPE_SECRET_KEY`**
+(test keys only; a live key is refused) and **`STAGING_STRIPE_WEBHOOK_SECRET`**,
+from a test-mode webhook at `https://staging.nakanaka.app/api/card/stripe`.
 
 Players coming back from Checkout get their yen at once (the game confirms
 the session); the webhook covers anyone who closes the tab first. Each

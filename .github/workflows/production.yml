@@ -1,0 +1,109 @@
+# Deploys the game to the LIVE site, https://nakanaka.app (the Worker
+# nakanaka). Run it by hand (Actions > Deploy production > Run workflow)
+# once staging (https://staging.nakanaka.app) looks right. It ships the
+# commit staging is running, unless you type another one.
+#
+# It updates the live D1 database (migrations already ran on staging's),
+# deploys the Worker, keeps the old japango address redirecting, and copies
+# the secrets onto the Worker.
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to ship (leave empty for the one staging runs)
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://nakanaka.app
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ODPT_TOKEN: ${{ secrets.ODPT_TOKEN }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+      APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Check the Cloudflare secrets
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' }}
+        run: |
+          echo "::error::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets to deploy."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Find the commit to ship
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ -n "$COMMIT" ]; then sha=$(git rev-parse --verify "$COMMIT^{commit}"); else sha=$(bun scripts/staging-commit.mjs); fi
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main."; exit 1; }
+          echo "Shipping $sha: $(git log -1 --format=%s "$sha")"
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+      - name: Check out that commit (its own install)
+        run: |
+          git checkout -q "$SHA"
+          bun install --frozen-lockfile
+      - name: Make sure the D1 database and R2 bucket exist
+        run: bun scripts/cf-setup.mjs
+      - name: Move the data that used to be in git to R2 (once)
+        # Until this change, generated data was committed. If R2 doesn't
+        # have it yet, upload it from the last commit that still had it.
+        # Sets already in R2 are left alone, so this is quick after the
+        # first run.
+        run: |
+          [ ! -e public/tiles/roppongi/manifest.json ] || { echo "Data is still in git."; exit 0; }
+          # The commit (on main) that took it out; its first parent still had it.
+          gone=$(git log -1 --first-parent --format=%H -- public/tiles/roppongi/manifest.json)
+          [ -n "$gone" ] || { echo "Nothing to move."; exit 0; }
+          git worktree add -q --detach "$RUNNER_TEMP/old" "$gone^"
+          for f in "$RUNNER_TEMP"/old/areas/*.json; do
+            AREA=$(basename "$f" .json) bun scripts/data.mjs seed --root "$RUNNER_TEMP/old"
+          done
+          git worktree remove --force "$RUNNER_TEMP/old"
+      - name: Update the database
+        run: bunx wrangler d1 migrations apply japango --env "" --remote
+      - name: Build and deploy the Worker
+        # wrangler.toml's [build] command builds the site first.
+        run: bunx wrangler deploy --env "" --tag "$SHA" --message "main ${SHA::7}"
+      - name: Send the old japango address to the game
+        # The game was renamed Naka Naka; its first Worker now only
+        # redirects to the new address (wrangler.redirect.toml).
+        run: bunx wrangler deploy -c wrangler.redirect.toml
+      - name: Take retired secrets off the Worker
+        # The invite gate and the game's own AI and live voice are gone:
+        # nothing at runtime spends money on players' behalf any more. Their
+        # keys come off the Worker too, so nothing could use them. (The
+        # ElevenLabs repository secret stays: the Voice lines workflow uses
+        # it to make the clips ahead of time.)
+        run: |
+          have=$(bunx wrangler secret list --env "" --format json 2>/dev/null || echo '[]')
+          for s in INVITE_CODES ELEVENLABS_API_KEY ANTHROPIC_API_KEY; do
+            if echo "$have" | grep -q "\"$s\""; then echo "Removing $s"; echo y | bunx wrangler secret delete "$s" --env "" || true; fi
+          done
+      - name: Give the Worker its secrets
+        run: bun scripts/cf-secrets.mjs
+      - name: Summary
+        run: echo "https://nakanaka.app now runs \`${SHA::7}\` ($(git log -1 --format=%s))." >> "$GITHUB_STEP_SUMMARY"

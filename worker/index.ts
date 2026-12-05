@@ -34,6 +34,8 @@ interface Env extends CardEnv {
   DB: D1Database
   /** ODPT developer key (Worker secret), for Tokyo Metro's live data. */
   ODPT_TOKEN?: string
+  /** "staging" or "preview" off the live site (wrangler.toml [env.staging]). */
+  STAGE?: string
 }
 
 const PLAYER = /^[0-9a-f-]{36}$/
@@ -153,7 +155,7 @@ export default {
     if (url.pathname === '/api/progress') return progress(req, env, url)
     if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES, (p) => playerAccess(req, env, p))
     if (url.pathname === '/api/trains/live') return trainsLive(url, env.ODPT_TOKEN, ctx)
-    if (url.pathname === '/api/health') return json({ ok: true })
+    if (url.pathname === '/api/health') return json({ ok: true, stage: env.STAGE ?? 'production' })
     if (url.pathname.startsWith('/api/auth/')) return authRoutes(req, env)
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
