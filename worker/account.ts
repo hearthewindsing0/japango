@@ -1,6 +1,8 @@
 // /api/account: the player's account, and saving a guest into one.
 //
-//   GET  /api/account          { methods, user, player?, avatar? }
+//   GET  /api/account?player=  { methods, user, player?, avatar?, owned? }
+//                              owned (signed out): the browser's player id
+//                              belongs to an account
 //                              methods: the sign-in methods set up here
 //                              (none: accounts are off); user: who's signed
 //                              in, or null
@@ -27,6 +29,8 @@ import { methods, sessionUser } from './auth'
 const PLAYER = /^[0-9a-f-]{36}$/
 /** A saved character is small; anything bigger isn't one. */
 const MAX_AVATAR = 2000
+
+const url = (req: Request) => new URL(req.url)
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -139,7 +143,16 @@ export async function account(req: Request, env: CardEnv, path: string): Promise
   const user = on.length ? await sessionUser(req, env) : null
   if (path === '') {
     if (req.method !== 'GET') return json({ error: 'method not allowed' }, 405)
-    if (!user) return json({ methods: on, user: null })
+    if (!user) {
+      // ?player=: does this browser's player id belong to an account (it
+      // was signed in here, and isn't now)? Then it signs back in, or
+      // starts a fresh guest; it can't keep playing on that id.
+      const asked = url(req).searchParams.get('player') ?? ''
+      const row = PLAYER.test(asked)
+        ? await env.DB.prepare('SELECT user_id, merged_into FROM players WHERE id = ?').bind(asked).first<{ user_id: string | null; merged_into: string | null }>()
+        : null
+      return json({ methods: on, user: null, owned: !!(row?.user_id || row?.merged_into) })
+    }
     const p = await env.DB.prepare('SELECT id, avatar FROM players WHERE user_id = ?').bind(user.id).first<{ id: string; avatar: string | null }>()
     return json({
       methods: on,

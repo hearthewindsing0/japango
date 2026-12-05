@@ -41,12 +41,12 @@ import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
 import { streetLive, useApproachable, useLifeTalk } from './game/life'
-import { Approach, TALK_EVENT } from './game/Approach'
+import { Approach, TALK_EVENT, TALKED_EVENT } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { AccountPanel, type SaveReason } from './game/AccountWindow'
-import { markAsked, refresh as refreshAccount, shouldAsk, useAccount } from './game/account'
+import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, shouldAsk, shouldAskAfterTalk, useAccount } from './game/account'
 import { finishSignIn, loadAi } from './game/ai'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
@@ -61,6 +61,9 @@ const MIN_DIST = 10
 const MAX_DIST = 160
 /** Camera distance (for tiles and fog) while the title circles the city. */
 const TITLE_DIST = 90
+
+/** How an account on this device signs in, for the title. */
+const VIA = { google: 'Google', apple: 'Apple', email: 'email link', passkey: 'passkey' } as const
 
 /** Onboarding, then the game: the title over the turning city, the
  *  character creator, walking up out of the station, then playing. */
@@ -141,10 +144,28 @@ export default function App() {
     }, 4000)
     return () => clearTimeout(t)
   }, [justArrived, account.status])
-  /** Before a guest's first real-money charge: save to an account first? */
+  // And after every conversation, until they have an account (a moment
+  // after it ends, once the camera has swung back).
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const talked = () => {
+      if (!shouldAskAfterTalk()) return
+      clearTimeout(t)
+      t = setTimeout(() => {
+        if (!shouldAskAfterTalk()) return
+        setSaveReason('talked')
+        setAccountOpen(true)
+      }, 1200)
+    }
+    window.addEventListener(TALKED_EVENT, talked)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener(TALKED_EVENT, talked)
+    }
+  }, [])
+  /** Charging the card needs an account: a guest signs in first. */
   const askSaveBeforeCharge = () => {
-    if (!shouldAsk('topup')) return false
-    markAsked('topup')
+    if (accountState().status !== 'guest') return false
     setCardOpen(false)
     setSaveReason('topup')
     setAccountOpen(true)
@@ -687,6 +708,13 @@ export default function App() {
           onStart={() => setPhase('create')}
           onContinue={play}
           signIn={account.status === 'guest' && !avatar ? <AccountPanel reason="returning" /> : null}
+          accounts={account.status === 'guest' ? knownAccounts().map((a) => ({ email: a.email, via: VIA[a.method] })) : []}
+          onResume={async (email) => {
+            const a = knownAccounts().find((k) => k.email === email)
+            if (!a) return null
+            const r = await resumeAccount(a)
+            return r === 'sent' ? `📬 We emailed a sign-in link to ${email}. Open it on this device.` : r
+          }}
         />
       )}
       {phase === 'create' && <Creator initial={avatar ?? DEFAULT_AVATAR} scale={hud.scale} width={hud.width} height={hud.height} onDone={arrive} onBack={() => setPhase('title')} />}

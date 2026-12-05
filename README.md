@@ -330,10 +330,22 @@ Spend Management (Billing) and budget alerts.
 ### Accounts and sign-in
 
 Everyone plays as a **guest** first: an anonymous player id in the browser,
-and a KAERU card in a cookie. The game asks once, after walking up out of
-the station and again before the first real-money charge, to **save to an
-account** (the 💾 Save slot on the hotbar does it any time; the title has
-"I have an account" for a new device). Signing in moves the guest into the
+and a KAERU card in a cookie. The game asks after walking up out of the
+station, then after every conversation (once the player has said something)
+until they save or tick **Don't ask me again**, to **save to an account** (the 💾 Save slot on the hotbar does
+it any time; the title has "I have an account" for a new device). Charging
+the card with real money **needs an account**: a guest who picks a pack is
+sent to sign in first, and `/api/card/charge` refuses guests while accounts
+are on.
+
+The device remembers which accounts have played on it (`nakanaka.accounts`
+in localStorage, kept when the game data is cleared). Signed out, or with
+the session run out, the title offers **Continue as** the last one (signing
+in the way it did last time: Google, Apple, passkey, or an email link sent
+straight to that address), the other accounts, **Switch account** and **New
+character**. A browser still holding an account's game without its session
+clears that game first (`/api/account?player=` answers `owned`), so a shared
+computer never shows one player's game to the next. Signing in moves the guest into the
 account: found places, stamps and bonds add up (newer bond wins), the card
 joins the account (if the account already had one, the yen move over), and
 the account's character comes along. After that, that player's data only

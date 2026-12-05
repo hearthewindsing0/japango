@@ -1,22 +1,26 @@
 import { useState } from 'react'
 import { Button } from '../ui'
-import { addPasskey, emailLink, signInPasskey, signInWith, signOut, useAccount } from './account'
+import { addPasskey, emailLink, neverAsk, setNeverAsk, signInPasskey, signInWith, signOut, useAccount } from './account'
 
 /** Why the window opened by itself: just arrived, or about to charge the card. */
-export type SaveReason = 'arrived' | 'topup' | 'returning' | null
+export type SaveReason = 'arrived' | 'talked' | 'topup' | 'returning' | null
 
 const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   arrived: {
-    ja: 'ようこそ、六本木へ！',
-    en: 'Welcome to Roppongi! Save your game to an account so your character, stamps, card and the people who remember you are never lost, and come along to any device.',
+    ja: 'アカウントを作成',
+    en: 'Create an account to save your progress.',
+  },
+  talked: {
+    ja: 'アカウントを作成',
+    en: 'Create an account to save your progress.',
   },
   returning: {
     ja: 'おかえりなさい！',
     en: 'Welcome back! Sign in the way you did before, and your character, card and stamps come along.',
   },
   topup: {
-    ja: 'チャージの前に',
-    en: 'Before you put real money on your card: save it to an account, so the yen can’t be lost with this browser’s data and follow you to any device.',
+    ja: 'チャージにはアカウントが必要です',
+    en: 'You need an account to charge your card. Sign in first, then charge.',
   },
 }
 
@@ -31,6 +35,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [never, setNever] = useState(neverAsk)
 
   const run = async (what: string, f: () => Promise<string | null>) => {
     setBusy(what)
@@ -51,6 +56,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         <p className="corner-sm bg-matcha px-3 py-2 text-sumi">
           ✅ Saved to your account: <b>{st.email}</b>. Sign in with it on any device to pick up where you left off.
         </p>
+        <p className="text-[0.8em] text-paper-dim">🔒 Your AI key (if you connected one) isn’t part of your account: it stays on this device only.</p>
         {st.methods.includes('passkey') && (
           <div className="flex flex-col gap-1">
             <Button
@@ -66,9 +72,9 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         {note && <p className="text-[0.85em] text-matcha">{note}</p>}
         {err && <p className="text-[0.85em] text-shu">{err}</p>}
         <Button variant="outline" disabled={!!busy} onClick={() => void signOut()}>
-          Sign out
+          Switch account
         </Button>
-        <p className="text-[0.8em] text-paper-dim">Signing out takes your game off this browser (handy on a shared computer). It stays safe in your account.</p>
+        <p className="text-[0.8em] text-paper-dim">Signs you out and back to the title, to sign in as someone else or start a new character. Your game stays safe in your account, and this device remembers it for next time.</p>
       </div>
     )
 
@@ -121,7 +127,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
               void run('email', () => emailLink(to)).then((ok) => ok && setSent(to))
             }}
           >
-            <span>{m.includes('google') || m.includes('apple') ? 'Or get' : 'Get'} a sign-in link by email (no password)</span>
+            <span>{m.includes('google') || m.includes('apple') ? 'Or get' : 'Get'} a sign-in link by email</span>
             <div className="flex gap-2">
               <input
                 type="email"
@@ -140,14 +146,28 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         ))}
       {m.includes('passkey') && (
         <button type="button" className="self-start text-[0.85em] text-paper-dim underline hover:text-paper" disabled={!!busy} onClick={() => void run('passkey', signInPasskey)}>
-          🔑 I have a passkey: sign in with it
+          🔑 Sign in with a passkey
         </button>
       )}
       {err && <p className="text-[0.85em] text-shu">{err}</p>}
       {onGuest && (
         <Button variant="outline" onClick={onGuest}>
-          {reason === 'topup' ? 'Charge as a guest' : 'Later: keep playing as a guest'}
+          {reason === 'topup' ? 'Not now' : 'Continue as a guest'}
         </Button>
+      )}
+      {(reason === 'arrived' || reason === 'talked') && (
+        <label className="flex cursor-pointer items-center gap-2 self-center text-[0.85em] text-paper-dim">
+          <input
+            type="checkbox"
+            className="size-4 accent-[var(--color-kin)]"
+            checked={never}
+            onChange={(e) => {
+              setNever(e.target.checked)
+              setNeverAsk(e.target.checked)
+            }}
+          />
+          Don’t ask me again
+        </label>
       )}
       <p className="text-[0.75em] text-paper-dim">We only keep your email to sign you in and find your card. No passwords, no newsletters.</p>
     </div>

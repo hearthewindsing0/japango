@@ -5,7 +5,9 @@
 // with PKCE, which hands the page a key of theirs), or a pasted OpenRouter
 // or Anthropic key. The key stays in this browser and calls go straight
 // from the browser to the provider, so there is no server of ours and no
-// cost to the game.
+// cost to the game. Henry's rule (2026-12-05): players' keys are never
+// sent to or kept on our server, not even with an account, and the game
+// says so where they connect.
 import { mutationOptions } from '@tanstack/react-query'
 import { runMutation } from '../query/client'
 import { sendJson } from '../query/http'
@@ -95,13 +97,27 @@ const b64url = (bytes: ArrayBuffer | Uint8Array) =>
     .replace(/\//g, '_')
     .replace(/=+$/, '')
 
+/** The spending cap (US$) and lifetime OpenRouter prefills for the key
+ *  it makes for the game. About a cent a chat, so ~500 chats. */
+export const KEY_LIMIT_USD = 5
+export const KEY_EXPIRY = '90-days'
+
+/** OpenRouter's page for this key (change its cap, revoke it); only opens
+ *  for the key's owner. Made from the key's SHA-256, never the key. */
+export async function openRouterKeyPage(key: string) {
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return `https://openrouter.ai/keys/${hash}`
+}
+
 /** Off to OpenRouter's sign-in page; it comes back here with ?code=. */
 export async function signInOpenRouter() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
   sessionStorage.setItem(VERIFIER, verifier)
   const back = `${location.origin}${location.pathname}`
-  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(back)}&code_challenge=${challenge}&code_challenge_method=S256`
+  // A key made for the game is capped and runs out by itself (the player
+  // can change both on OpenRouter's page), as OpenRouter suggests for apps.
+  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(back)}&code_challenge=${challenge}&code_challenge_method=S256&limit=${KEY_LIMIT_USD}&expiration=${KEY_EXPIRY}`
 }
 
 /** Trades the sign-in code for the player's OpenRouter key (once: a code
