@@ -1,4 +1,4 @@
-// The japango Worker:
+// The nakanaka Worker:
 //   /tiles/ /dict/ /talk/ /life/ /trains/ /sounds/ /voice/ /data/ /index/
 //                         the game's generated data, from R2 under the same
 //                         key (see scripts/data.mjs; falls back to a copy

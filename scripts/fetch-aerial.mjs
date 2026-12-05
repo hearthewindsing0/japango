@@ -30,7 +30,7 @@ for (let ty = ty0; ty <= ty1; ty++)
   for (let tx = tx0; tx <= tx1; tx++) {
     let buf = null
     for (let attempt = 0; attempt < 3 && !buf; attempt++) {
-      const res = await fetch(URL(tx, ty), { headers: { 'User-Agent': 'japango-map-builder/0.1' } })
+      const res = await fetch(URL(tx, ty), { headers: { 'User-Agent': 'nakanaka-map-builder/0.1' } })
       if (res.ok) buf = Buffer.from(await res.arrayBuffer())
       else await new Promise((r) => setTimeout(r, 1500))
     }

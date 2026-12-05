@@ -42,7 +42,7 @@ async function download() {
       try {
         const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'japango-map-builder/0.1' },
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'nakanaka-map-builder/0.1' },
           body: 'data=' + encodeURIComponent(query),
         })
         if (res.ok) return await res.json()

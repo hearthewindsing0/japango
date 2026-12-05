@@ -725,7 +725,7 @@ export const STORIES: Story[] = [
     description: 'Title screen with an 80s sunset, a big logo, and either PRESS START or a menu.',
     layout: 'fill',
     controls: {
-      title: { type: 'text', default: 'JAPANGO' },
+      title: { type: 'text', default: 'NAKA NAKA' },
       subtitle: { type: 'text', default: '六本木 · Roppongi' },
       menu: { type: 'boolean', default: true },
     },

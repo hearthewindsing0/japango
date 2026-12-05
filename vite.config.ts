@@ -10,13 +10,13 @@ const DATA = /^\/(tiles|dict|talk|life|trains|sounds|voice|data|index)\//
 /**
  * In `bun run dev`, data files that aren't in public/ come from the live
  * site, so the game runs without downloading anything first. Files built
- * or pulled into public/ (`bun run data:pull`) win. JAPANGO_DATA_URL picks
+ * or pulled into public/ (`bun run data:pull`) win. NAKANAKA_DATA_URL picks
  * another site; set it to "off" to use only local files.
  */
 function serverData(): Plugin {
-  const site = (process.env.JAPANGO_DATA_URL || 'https://japango.hearthewindsing0.workers.dev').replace(/\/$/, '')
+  const site = (process.env.NAKANAKA_DATA_URL || process.env.JAPANGO_DATA_URL || 'https://nakanaka.app').replace(/\/$/, '')
   return {
-    name: 'japango-server-data',
+    name: 'nakanaka-server-data',
     apply: 'serve',
     configureServer(server) {
       if (site === 'off') return

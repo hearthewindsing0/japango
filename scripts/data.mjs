@@ -24,7 +24,7 @@
 // tiles-roppongi. With no sets, pull and status take all of them.
 //   --local       push to wrangler's local R2 (for `bun run cf:dev`)
 //   --root DIR    read and write files under DIR instead of this folder
-// JAPANGO_DATA_URL picks the site to pull from.
+// NAKANAKA_DATA_URL (or the old JAPANGO_DATA_URL) picks the site to pull from.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -36,7 +36,7 @@ import { parseArgs, promisify } from 'node:util'
 const run = promisify(execFile)
 
 export const BUCKET = 'japango-tiles'
-export const DATA_URL = (process.env.JAPANGO_DATA_URL || 'https://japango.hearthewindsing0.workers.dev').replace(/\/$/, '')
+export const DATA_URL = (process.env.NAKANAKA_DATA_URL || process.env.JAPANGO_DATA_URL || 'https://nakanaka.app').replace(/\/$/, '')
 
 /**
  * Every set of generated data: the paths it covers (a path ending in / is a

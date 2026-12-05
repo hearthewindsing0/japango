@@ -28,7 +28,7 @@ const api = (path, params) => {
 
 async function getJson(url) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(url, { headers: { 'User-Agent': 'japango-map-builder/0.1' } })
+    const res = await fetch(url, { headers: { 'User-Agent': 'nakanaka-map-builder/0.1' } })
     if (res.ok) return res.json()
     if (res.status === 401 || res.status === 403) throw new Error(`Freesound refused the key (${res.status})`)
     await new Promise((r) => setTimeout(r, 2000))

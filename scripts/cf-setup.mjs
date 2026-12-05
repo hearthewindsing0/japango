@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 
+// Named before the game became Naka Naka; Cloudflare can't rename them.
 const DB = 'japango'
 const BUCKET = 'japango-tiles'
 const wrangler = (...args) => execFileSync('bunx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })

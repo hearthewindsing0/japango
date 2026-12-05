@@ -1,3 +1,11 @@
+# Naka Naka (なかなか)
+
+A soft toy-diorama walk through real Tokyo, starting in Roppongi, where you
+overhear and join the conversations of everyone on the street while you learn
+Japanese. なかなか means "quite" or "not bad at all". Play it at
+https://nakanaka.app (the old japango.hearthewindsing0.workers.dev address
+redirects there).
+
 ## Run it
 
 ```sh
@@ -327,8 +335,8 @@ per set in R2 (`index/<set>.json`) so only changed files go up or down:
   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; add `--local` to fill
   wrangler's local R2 for `bun run cf:dev` instead.
 - `bun run dev` serves files from `public/` when they're there and fetches
-  the rest from the live site. `JAPANGO_DATA_URL` points it (and pull) at
-  another site; `JAPANGO_DATA_URL=off bun run dev` uses only local files.
+  the rest from the live site. `NAKANAKA_DATA_URL` points it (and pull) at
+  another site; `NAKANAKA_DATA_URL=off bun run dev` uses only local files.
 
 A new generator writes its output under `public/<kind>/<area>…` (or
 `data/…` for files only scripts read), adds a set to `SETS` in
