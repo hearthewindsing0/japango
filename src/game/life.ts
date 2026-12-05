@@ -5,6 +5,7 @@
 // meets, talks (you can listen in), then walks off to where they decided.
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './character'
+import type { English, Foreigners } from './english'
 import type { SpeechStyle } from './speech-style'
 import { walkPhase, walkSignal } from './signals'
 import type { Caption, Conversation } from './talk'
@@ -43,6 +44,10 @@ export interface Approach {
   topics: string[]
   knows: string[]
   avoids: string
+  /** How much English they speak, and how they take to foreigners
+   *  (english.ts; made up from who they are when not written). */
+  english?: English
+  foreigners?: Foreigners
   lines: Record<'greet' | 'recommend' | 'directions' | 'topic' | 'bye', ApproachLine[]>
 }
 

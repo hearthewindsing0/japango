@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises'
 import { BANKS } from '../src/game/passersby.ts'
 import { NOT_CAUGHT } from '../src/game/intent.ts'
 import { AGAIN } from '../src/game/bonds.ts'
+import { ENGLISH_LINES } from '../src/game/english.ts'
 import { AREA } from './area.mjs'
 import { VOICES } from './voices.mjs'
 
@@ -24,7 +25,7 @@ export async function streetLines() {
   }
   for (const [voice, v] of Object.entries(VOICES)) {
     for (const { bank, voices } of BANKS) if (voices(v, voice)) for (const l of Object.values(bank).flat()) add(voice, l.ja)
-    for (const l of [...NOT_CAUGHT, ...Object.values(AGAIN).flat()]) add(voice, l.ja)
+    for (const l of [...NOT_CAUGHT, ...Object.values(AGAIN).flat(), ...Object.values(ENGLISH_LINES).flat()]) add(voice, l.ja)
   }
   const people = `public/life/${AREA.id}/people.json`
   if (existsSync(people)) {

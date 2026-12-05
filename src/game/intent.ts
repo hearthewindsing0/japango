@@ -3,9 +3,10 @@
 // how they are, or say goodbye), and the person answers with their
 // scripted line for it. Free, and close enough for the stock questions.
 
-export type Intent = 'recommend' | 'directions' | 'topic' | 'bye' | 'greet'
+export type Intent = 'english' | 'recommend' | 'directions' | 'topic' | 'bye' | 'greet'
 
 const RULES: [Intent, RegExp][] = [
+  ['english', /英語|えいご|エイゴ|english|イングリッシュ|speak|help/i],
   ['bye', /ありがと|さよう?なら|じゃあね|またね|失礼します|しつれいします|バイバイ|では|それじゃ|サンキュー/],
   ['recommend', /おすすめ|オススメ|お勧め|お薦め|すすめ|いい店|いいお店|おいしい|美味しい|ごはん|ご飯|食べ|たべ|飲み|のみ|カフェ|ラーメン|何がある|なにがある|見どころ|楽しい|たのしい|観光/],
   ['directions', /道|みち|どこ|どちら|どっち|駅|えき|行き方|いきかた|行きたい|いきたい|迷|まよ|場所|ばしょ|近く.*(?:ある|あり)|トイレ|コンビニ|教えて|おしえて/],

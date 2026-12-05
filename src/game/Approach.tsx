@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { loadAi, npcReply, type AiSettings, type Turn } from './ai'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
+import { ENGLISH_BADGE, ENGLISH_LINES, englishAnswer, englishOf } from './english'
 import { GateError, gateStatus } from './gate'
 import type { Dict } from './dict'
 import { chatView, inputLock } from './input'
@@ -24,13 +25,14 @@ import { hush, speak, useListen } from './speech'
  *  their head. */
 export const TALK_EVENT = 'japango:talk'
 
-type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'bye' | 'live' | 'again'
+type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'english' | 'bye' | 'live' | 'again'
 
 /** Stock replies, with the kind of answer each gets. */
 const REPLIES: { step: Step; ja: string; en: string }[] = [
   { step: 'recommend', ja: 'このへんで、おすすめはありますか？', en: 'Anything around here you’d recommend?' },
   { step: 'directions', ja: 'すみません、道を教えてもらえますか？', en: 'Excuse me, could you tell me the way?' },
   { step: 'topic', ja: '最近どうですか？', en: 'How have you been?' },
+  { step: 'english', ja: '英語、話せますか？', en: 'Do you speak English?' },
   { step: 'bye', ja: 'ありがとうございました！', en: 'Thank you! (say goodbye)' },
 ]
 
@@ -62,10 +64,17 @@ interface Chat {
    *  what they picked up about you. */
   warmth: number
   facts: string[]
+  /** A phrase they offered for you to try (live replies). */
+  suggest: string
 }
 
 const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
   if (step === 'again' || step === 'live') return NOT_CAUGHT[turn % NOT_CAUGHT.length]
+  if (step === 'english') {
+    const { english, foreigners } = englishOf(p)
+    const bank = ENGLISH_LINES[englishAnswer(english, foreigners)]
+    return bank[turn % bank.length]
+  }
   const bank = p.approach?.lines[step] ?? []
   return bank[turn % Math.max(1, bank.length)] ?? { ja: 'こんにちは。', en: 'Hello.' }
 }
@@ -79,6 +88,7 @@ const AS: Record<string, string> = {
   topic: 'asking how they are',
   bye: 'saying goodbye',
   greet: 'saying hello',
+  english: 'asking if they speak English',
 }
 
 export function Approach({
@@ -160,7 +170,7 @@ export function Approach({
     const turn = Math.floor(Math.random() * 3)
     // Someone who knows you says so.
     const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)
-    setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [] })
+    setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '' })
   }
   const end = () => {
     hush()
@@ -193,6 +203,7 @@ export function Approach({
                 thinking: false,
                 warmth: now.warmth + TONE[r.tone],
                 facts: [...now.facts, ...r.facts],
+                suggest: r.suggest,
               }
             : now,
         )
@@ -207,7 +218,7 @@ export function Approach({
     const intent = stock ?? matchIntent(ja)
     const step: Step = intent ?? 'again'
     const line = lineFor(c.person, step, turn)
-    setChat({ ...c, step, line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja, as: stock ? undefined : intent ? AS[intent] : undefined }, error: null })
+    setChat({ ...c, step, line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja, as: stock ? undefined : intent ? AS[intent] : undefined }, error: null, suggest: '' })
   }
 
   const mic = useListen((text) => void say(text))
@@ -301,7 +312,7 @@ export function Approach({
           {level > 0 && (
             <span className="text-[0.8em] text-kin">
               {LEVEL_NAME[level].ja} · {group ? `${p.name}: ` : ''}
-              {LEVEL_NAME[level].en}, met {bondOf(p.id)!.met}×
+              {LEVEL_NAME[level].en}, met {bondOf(p.id)!.met}× · {ENGLISH_BADGE[englishOf(p).english]}
             </span>
           )}
         </span>
@@ -354,6 +365,19 @@ export function Approach({
         onNext={bye ? end : undefined}
         onWord={pickWord(onWord)}
       />
+      {chat.suggest && !bye && !chat.thinking && (
+        <button
+          type="button"
+          onClick={() => void say(chat.suggest)}
+          className="corner-sm self-start bg-kin px-3 py-1.5 text-left text-sumi drop-hard-sm"
+          title="Say this"
+        >
+          <span className="font-pixel text-[0.75em]">Try saying</span>{' '}
+          <span className="text-[1.05em]">
+            <Furigana text={jaSegments(chat.suggest, dict)} furigana={furigana} />
+          </span>
+        </button>
+      )}
       {chat.error && <div className="corner-sm bg-shu px-3 py-1.5 text-sm text-white">{chat.error}</div>}
       {mic.error && !mic.listening && <div className="corner-sm bg-ink-3 px-3 py-1.5 text-sm text-paper">🎤 {mic.error}</div>}
       {!bye && (
@@ -403,7 +427,7 @@ export function Approach({
           </div>
           {!live && chat.log.length <= 3 && (
             <p className="px-1 text-[0.75em] text-paper-dim">
-              Say or type anything. Without your own AI they understand the four questions below; connect one and they answer whatever you say.
+              Say or type anything. Without your own AI they understand the questions below; connect one and they answer whatever you say.
             </p>
           )}
           <ChoiceList

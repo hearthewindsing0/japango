@@ -16,6 +16,7 @@ const json = (body: unknown, status = 200) =>
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max).trim() : '')
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo)
+const pick = <T extends string>(v: unknown, ok: readonly T[]): T | undefined => (ok.includes(v as T) ? (v as T) : undefined)
 const list = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v.slice(0, n).map((x) => str(x, max)).filter(Boolean) : [])
 
 /** The request with every field checked and cut to size, or null. */
@@ -43,6 +44,8 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
             topics: list(a.topics, 8, 60),
             knows: list(a.knows, 8, 60),
             avoids: str(a.avoids, 200),
+            english: pick(a.english, ['none', 'little', 'conversational', 'fluent'] as const),
+            foreigners: pick(a.foreigners, ['welcoming', 'neutral', 'reserved', 'refuses'] as const),
           }
         : undefined,
   }
