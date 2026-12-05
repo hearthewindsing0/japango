@@ -35,3 +35,47 @@ database_name = "japango"
 # fills in its id for the deploy Action.
 database_id = "f8849de2-e8c7-424c-9a42-b7ae822f5105"
 migrations_dir = "migrations"
+
+# ---------------------------------------------------------------------------
+# Staging: a second Worker, nakanaka-staging, at https://staging.nakanaka.app.
+# Every push to main lands here first (.github/workflows/deploy.yml); the
+# live game only changes when "Deploy production" is run by hand
+# (.github/workflows/production.yml). Its own D1 database, so test players,
+# accounts and cards never touch real ones. The R2 data (tiles, voices...)
+# is the live bucket, shared: it is big, the Worker only reads it, and the
+# data Actions write it whichever site is looking.
+# Environments don't inherit bindings or vars, so they are all repeated.
+[env.staging]
+name = "nakanaka-staging"
+routes = [{ pattern = "staging.nakanaka.app", custom_domain = true }]
+workers_dev = true
+
+[env.staging.vars]
+STAGE = "staging"
+
+[[env.staging.r2_buckets]]
+binding = "DATA"
+bucket_name = "japango-tiles"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "nakanaka-staging"
+# scripts/cf-setup.mjs creates it and fills in its id for each run.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Pull request previews (Cloudflare Worker Previews, .github/workflows/
+# preview.yml): each open PR gets its own address on the staging Worker,
+# using staging's database and the shared data.
+[env.staging.previews.vars]
+STAGE = "preview"
+
+[[env.staging.previews.r2_buckets]]
+binding = "DATA"
+bucket_name = "japango-tiles"
+
+[[env.staging.previews.d1_databases]]
+binding = "DB"
+database_name = "nakanaka-staging"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
