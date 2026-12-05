@@ -157,9 +157,11 @@ const PEOPLE_SCHEMA = {
           approach: {
             type: 'object',
             additionalProperties: false,
-            required: ['openness', 'register', 'topics', 'knows', 'avoids', 'lines'],
+            required: ['openness', 'register', 'english', 'foreigners', 'topics', 'knows', 'avoids', 'lines'],
             properties: {
               openness: { type: 'string', enum: ['chatty', 'polite-brief', 'busy', 'shy'] },
+              english: { type: 'string', enum: ['none', 'little', 'conversational', 'fluent'], description: 'How much English they speak' },
+              foreigners: { type: 'string', enum: ['welcoming', 'neutral', 'reserved', 'refuses'], description: 'How they take to a foreigner walking up; refuses = sticks to Japanese and waves off English even if they could' },
               register: { type: 'string', enum: ['casual', 'polite', 'keigo'], description: 'How they talk to a stranger' },
               topics: { type: 'array', items: { type: 'string' }, description: 'English: what they will happily talk about' },
               knows: { type: 'array', items: { type: 'string' }, description: 'Place ids they know well and might recommend' },
@@ -303,7 +305,7 @@ for (let i = 0; n < CIRCLES; i++) {
 "style" is how they talk, as data. ${REGISTER_GUIDE}
 Put in "toward" only where someone breaks that pattern (stays polite with friends, is casual with their boss). Their homes are in the area, or a map edge or station exit if they live elsewhere and come in. Give each a few relations to others in the circle.
 
-"approach" is what happens when the player, a stranger learning Japanese, walks up to them: how open they are, what they like talking about, places they know (ids), and a bank of short lines (2 or 3 each) in their own voice (the register in style.register, with their dialect and habits) for greeting the player, recommending a place, giving directions, chatting about one of their topics, and saying goodbye. ${TALK_RULES}
+"approach" is what happens when the player, a stranger learning Japanese, walks up to them: how open they are, how much English they speak and how they take to foreigners (like real Roppongi: most know a little English and are polite but reserved; give each circle one or two who speak English well and are welcoming, since beginners lean on them, and maybe one who refuses to use English), what they like talking about, places they know (ids), and a bank of short lines (2 or 3 each) in their own voice (the register in style.register, with their dialect and habits) for greeting the player, recommending a place, giving directions, chatting about one of their topics, and saying goodbye. ${TALK_RULES}
 
 Pick each person a voice from this list that fits their age and manner:
 ${Object.entries(VOICES)

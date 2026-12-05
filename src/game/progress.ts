@@ -10,7 +10,7 @@ const KEY = 'japango.playerId'
 const OLD_KEY = 'japango.player'
 const UUID = /^[0-9a-f-]{36}$/
 
-function playerId() {
+export function playerId() {
   try {
     let id = localStorage.getItem(KEY)
     const old = localStorage.getItem(OLD_KEY)

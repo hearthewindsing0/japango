@@ -21,6 +21,7 @@ import { Toy } from './game/Toy'
 import { World, type Focus } from './game/World'
 import { loadAround, useTileStream } from './game/stream'
 import { useProgressSync } from './game/progress'
+import { syncBonds } from './game/bonds'
 import { Underground, type Station } from './game/station'
 import { Stations, boardRows, liveNote } from './game/Stations'
 import { useLiveTrains, useTimetable, type Timetable } from './game/trains'
@@ -100,6 +101,8 @@ export default function App() {
   // Places found and stamps collected, kept in this browser.
   const [found, setFound] = useState(() => loadSet('japango.found'))
   const [stamps, setStamps] = useState(() => loadSet('japango.stamps'))
+  // What people remember about you, from earlier visits (bonds.ts).
+  useEffect(() => void syncBonds(), [])
   useProgressSync(found, stamps, (saved) => {
     setFound((f) => saveSet('japango.found', new Set([...f, ...saved.found])))
     setStamps((st) => saveSet('japango.stamps', new Set([...st, ...saved.stamps])))
