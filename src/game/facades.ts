@@ -34,13 +34,18 @@ const SOLID = new Set<number>([T.BUILDING, T.VOID, T.WATER])
 
 const UP = new THREE.Vector3(0, 1, 0)
 
-let templates: Record<'box' | 'rbox' | 'cyl' | 'gem', THREE.BufferGeometry> | null = null
-function tpl() {
+export type PartShape = 'box' | 'rbox' | 'cyl' | 'gem'
+export const PART_SHAPES: PartShape[] = ['box', 'rbox', 'cyl', 'gem']
+
+// One shared geometry per part shape, used by every tile's instanced meshes
+// (never disposed).
+let templates: Record<PartShape, THREE.BufferGeometry> | null = null
+export function tpl() {
   templates ??= {
-    box: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(),
-    rbox: new RoundedBoxGeometry(1, 1, 1, 1, 0.12).toNonIndexed(),
-    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14).toNonIndexed(),
-    gem: new THREE.IcosahedronGeometry(0.5, 0).toNonIndexed(),
+    box: new THREE.BoxGeometry(1, 1, 1),
+    rbox: new RoundedBoxGeometry(1, 1, 1, 1, 0.12),
+    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
+    gem: new THREE.IcosahedronGeometry(0.5, 0),
   }
   return templates
 }
@@ -81,35 +86,52 @@ const COL = {
   padMark: c('#f7f3ea'),
 }
 
-/** Builds up one non-indexed mesh from transformed template parts. */
+/** One tile's parts of one shape: a matrix, a color and a night glow each. */
+export interface PartInstances {
+  count: number
+  matrices: Float32Array
+  colors: Float32Array
+  glow: Float32Array
+  /** Covers every part, for frustum culling. */
+  bounds: THREE.Sphere
+}
+
+/** Collects parts as instances of the shared shapes (one InstancedMesh per
+ *  shape per tile), instead of copying every vertex: a rounded box is 64
+ *  bytes of matrix rather than ~13 KB of vertices. */
 class Writer {
-  pos: number[] = []
-  nor: number[] = []
-  col: number[] = []
-  glow: number[] = []
+  private shapes = new Map<THREE.BufferGeometry, PartShape>()
+  private m: Record<PartShape, number[]> = { box: [], rbox: [], cyl: [], gem: [] }
+  private col: Record<PartShape, number[]> = { box: [], rbox: [], cyl: [], gem: [] }
+  private glw: Record<PartShape, number[]> = { box: [], rbox: [], cyl: [], gem: [] }
+  private box = new THREE.Box3()
   private v = new THREE.Vector3()
-  private nm = new THREE.Matrix3()
-  add(g: THREE.BufferGeometry, m: THREE.Matrix4, color: THREE.Color, glow = 0) {
-    const p = g.getAttribute('position')
-    const n = g.getAttribute('normal')
-    this.nm.getNormalMatrix(m)
-    for (let i = 0; i < p.count; i++) {
-      this.v.fromBufferAttribute(p, i).applyMatrix4(m)
-      this.pos.push(this.v.x, this.v.y, this.v.z)
-      this.v.fromBufferAttribute(n, i).applyMatrix3(this.nm).normalize()
-      this.nor.push(this.v.x, this.v.y, this.v.z)
-      this.col.push(color.r, color.g, color.b)
-      this.glow.push(glow)
-    }
+  constructor() {
+    const t = tpl()
+    for (const k of PART_SHAPES) this.shapes.set(t[k], k)
   }
-  geometry() {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3))
-    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1))
-    g.computeBoundingSphere()
-    return g
+  add(g: THREE.BufferGeometry, m: THREE.Matrix4, color: THREE.Color, glow = 0) {
+    const k = this.shapes.get(g)
+    if (!k) throw new Error('facade part must use a tpl() shape')
+    for (const e of m.elements) this.m[k].push(e)
+    this.col[k].push(color.r, color.g, color.b)
+    this.glw[k].push(glow)
+    this.box.expandByPoint(this.v.setFromMatrixPosition(m))
+  }
+  instances(): Record<PartShape, PartInstances> {
+    const bounds = this.box.isEmpty() ? new THREE.Sphere() : this.box.getBoundingSphere(new THREE.Sphere())
+    // Parts stick out a few meters from their centers (billboards, H pads).
+    bounds.radius += 6
+    const out = {} as Record<PartShape, PartInstances>
+    for (const k of PART_SHAPES)
+      out[k] = {
+        count: this.glw[k].length,
+        matrices: Float32Array.from(this.m[k]),
+        colors: Float32Array.from(this.col[k]),
+        glow: Float32Array.from(this.glw[k]),
+        bounds,
+      }
+    return out
   }
 }
 
@@ -290,7 +312,7 @@ function beats(e: Edge, step: number, margin: number, offset = 0) {
 }
 
 export interface FacadeGeometry {
-  parts: THREE.BufferGeometry
+  parts: Record<PartShape, PartInstances>
   signs: THREE.BufferGeometry
 }
 
@@ -379,7 +401,7 @@ export function buildFacades(tile: MapTile, cell: CellFn, height: HeightFn): Fac
     // --- Roof ----------------------------------------------------------
     roof(w, sw, ring, edges, streetEdges, kind, base + h + 0.3, area, rand)
   })
-  return { parts: w.geometry(), signs: sw.geometry() }
+  return { parts: w.instances(), signs: sw.geometry() }
 }
 
 /** An apartment block's balconies along one wall: a slab and a railing per

@@ -16,6 +16,8 @@ import {
   type HeightFn,
 } from './geometry'
 import { Crowd } from './Crowd'
+import { updateNear } from './lod'
+import { QUALITY } from './quality'
 import { Signals } from './Signals'
 import { Cars } from './Cars'
 import type { FlowTime } from './people-flow'
@@ -184,7 +186,7 @@ function Ground({ tile, clip, night }: { tile: MapTile; clip: THREE.Plane[]; nig
     // Footway plazas sit with the paths, above the other areas.
     return [...byType.entries()].map(([t, list]) => ({
       t,
-      geo: drape(polygonsGeometry(list, t === T.FOOTWAY ? Y.path : Y.area + (t === T.WATER ? 0.005 : 0)), heightFn(tile), cellOf(tile)),
+      geo: drape(polygonsGeometry(list, t === T.FOOTWAY ? Y.path : Y.area + (t === T.WATER ? 0.005 : 0)), heightFn(tile), cellOf(tile), tile),
     }))
   }, [tile])
   useEffect(() => () => areaLayers.forEach((l) => l.geo.dispose()), [areaLayers])
@@ -201,11 +203,11 @@ function Ground({ tile, clip, night }: { tile: MapTile; clip: THREE.Plane[]; nig
     const c = cellOf(tile)
     return {
       base: groundGeometry(tile),
-      sidewalk: drape(ribbonsGeometry(sidewalks, Y.sidewalk), h, c),
-      road: drape(ribbonsGeometry(roads, Y.road), h, c),
-      line: drape(dashesGeometry(centerLines, Y.line), h, c),
-      footway: drape(ribbonsGeometry(footways, Y.path), h, c),
-      crossing: drape(ribbonsGeometry(crossings, Y.crossing, false), h, c),
+      sidewalk: drape(ribbonsGeometry(sidewalks, Y.sidewalk), h, c, tile),
+      road: drape(ribbonsGeometry(roads, Y.road), h, c, tile),
+      line: drape(dashesGeometry(centerLines, Y.line), h, c, tile),
+      footway: drape(ribbonsGeometry(footways, Y.path), h, c, tile),
+      crossing: drape(ribbonsGeometry(crossings, Y.crossing, false), h, c, tile),
     }
   }, [tile])
   useEffect(() => () => Object.values(geos).forEach((g) => g.dispose()), [geos])
@@ -594,7 +596,7 @@ function Sun({ map, focus, sky }: { map: GameMap; focus: React.RefObject<Focus>;
         intensity={sky.sun.intensity}
         color={sky.sun.color}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[QUALITY.shadowMap, QUALITY.shadowMap]}
         shadow-camera-left={-70}
         shadow-camera-right={70}
         shadow-camera-top={70}
@@ -654,6 +656,8 @@ export function World({
   /** Camera distance, for how far around the player cars drive. */
   distance?: number
 }) {
+  // Keep the detail radius (lod.ts) round the player.
+  useFrame(() => updateNear(focus.current.x, focus.current.y, distance))
   return (
     <>
       <Sun map={map} focus={focus} sky={sky} />

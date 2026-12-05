@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ATLAS, buildFacades } from './facades'
+import { ATLAS, PART_SHAPES, buildFacades, tpl, type PartInstances, type PartShape } from './facades'
 import type { HeightFn } from './geometry'
 import { cellAt, groundAt, type GameMap, type MapTile } from './map'
 import { SEE_THROUGH_UNIFORMS, seeThroughGlsl, seeThroughUniforms } from './seeThrough'
 import type { Focus } from './World'
+import { inReach, near } from './lod'
 
 // Draws facades.ts's details for one tile: painted parts, and the tenant
 // signs and billboards from one shared texture. Signs, vending machines and
@@ -138,15 +139,16 @@ function useAtlas() {
   return tex
 }
 
-/** Lambert with vertex colors, a night glow per vertex (aGlow) or from the
+/** Lambert with a color and night glow per part (instanced) or from the
  *  map, and the buildings' see-through hole round the player. */
 function facadeMaterial(uniforms: ReturnType<typeof seeThroughUniforms> & { uNight: { value: number } }, map: THREE.Texture | null) {
-  const m = new THREE.MeshLambertMaterial(map ? { map } : { vertexColors: true })
+  // Parts are instanced: their color comes from instanceColor.
+  const m = new THREE.MeshLambertMaterial(map ? { map } : {})
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float aGlow; varying float vGlow; varying vec3 vWorld;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${map ? '1.0' : 'aGlow'};\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${map ? '1.0' : 'aGlow'};\n#ifdef USE_INSTANCING\nvWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SEE_THROUGH_UNIFORMS} uniform float uNight; varying float vGlow; varying vec3 vWorld;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nfloat vBase = uPlayer.y - 1.0;\n${seeThroughGlsl()}`)
@@ -156,11 +158,84 @@ function facadeMaterial(uniforms: ReturnType<typeof seeThroughUniforms> & { uNig
   return m
 }
 
+/** One shape's parts on a tile, as one instanced mesh. */
+function Parts({ shape, data, material }: { shape: PartShape; data: PartInstances; material: THREE.Material }) {
+  const mesh = useMemo(() => {
+    // The tile's own geometry shares the template's buffers and adds the
+    // night glow as a per-instance attribute.
+    const t = tpl()[shape]
+    const g = new THREE.BufferGeometry()
+    for (const [k, a] of Object.entries(t.attributes)) g.setAttribute(k, a)
+    g.setIndex(t.index)
+    g.setAttribute('aGlow', new THREE.InstancedBufferAttribute(data.glow.slice(), 1))
+    const m = new THREE.InstancedMesh(g, material, data.count)
+    m.instanceMatrix.array.set(data.matrices)
+    m.instanceColor = new THREE.InstancedBufferAttribute(data.colors.slice(), 3)
+    m.boundingSphere = data.bounds.clone()
+    m.castShadow = true
+    m.receiveShadow = true
+    m.count = 0
+    m.userData.version = -1
+    return m
+  }, [shape, data, material])
+  // Only the parts within reach of the player are drawn (lod.ts): pack them
+  // to the front of the buffers whenever the player has moved a bit.
+  // Roof things (tanks, penthouses, billboards) are bigger, so the rounded
+  // boxes reach a little further.
+  const margin = shape === 'rbox' ? 40 : 0
+  useFrame(() => {
+    if (mesh.userData.version === near.version) return
+    mesh.userData.version = near.version
+    const { matrices, colors, glow } = data
+    const mat = mesh.instanceMatrix
+    const col = mesh.instanceColor!
+    const glw = mesh.geometry.getAttribute('aGlow') as THREE.InstancedBufferAttribute
+    const M = mat.array as Float32Array
+    const C = col.array as Float32Array
+    const G = glw.array as Float32Array
+    // Whole tile out of reach: nothing to do.
+    const b = data.bounds
+    let k = 0
+    if (inReach(b.center.x, b.center.z, b.radius + margin))
+      for (let i = 0; i < data.count; i++) {
+        if (!inReach(matrices[i * 16 + 12], matrices[i * 16 + 14], margin)) continue
+        if (k !== i) {
+          M.set(matrices.subarray(i * 16, i * 16 + 16), k * 16)
+          C.set(colors.subarray(i * 3, i * 3 + 3), k * 3)
+          G[k] = glow[i]
+        }
+        k++
+      }
+    // Only the part that changed goes to the GPU.
+    for (const a of [mat, col, glw]) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, k * a.itemSize)
+      a.needsUpdate = true
+    }
+    mesh.count = k
+    // Cull and shadow against what's drawn, not the whole tile.
+    mesh.boundingSphere!.center.set(near.x, b.center.y, near.y)
+    mesh.boundingSphere!.radius = near.r + margin + 60
+  })
+  useEffect(
+    () => () => {
+      // Free only this tile's buffers: drop the shared template ones from
+      // the geometry first, or disposing it would delete them for every tile.
+      const g = mesh.geometry
+      for (const k of Object.keys(tpl()[shape].attributes)) g.deleteAttribute(k)
+      g.setIndex(null)
+      g.dispose()
+      mesh.dispose()
+    },
+    [mesh, shape],
+  )
+  return <primitive object={mesh} />
+}
+
 export function Facades({ map, tile, clip, height, focus, night }: { map: GameMap; tile: MapTile; clip: THREE.Plane[]; height: HeightFn; focus: React.RefObject<Focus>; night: number }) {
   const built = useMemo(() => buildFacades(tile, (x, y) => cellAt(map, x, y), height), [map, tile, height])
   useEffect(
     () => () => {
-      built.parts.dispose()
       built.signs.dispose()
     },
     [built],
@@ -189,7 +264,7 @@ export function Facades({ map, tile, clip, height, focus, night }: { map: GameMa
   })
   return (
     <>
-      <mesh geometry={built.parts} material={parts} castShadow receiveShadow />
+      {PART_SHAPES.map((k) => built.parts[k].count > 0 && <Parts key={k} shape={k} data={built.parts[k]} material={parts} />)}
       {tex && <mesh geometry={built.signs} material={signs} receiveShadow />}
     </>
   )
