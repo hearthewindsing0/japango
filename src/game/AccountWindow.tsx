@@ -152,7 +152,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
       {err && <p className="text-[0.85em] text-shu">{err}</p>}
       {onGuest && (
         <Button variant="outline" onClick={onGuest}>
-          {reason === 'topup' ? 'Not now' : 'Later: keep playing as a guest'}
+          {reason === 'topup' ? 'Not now' : 'Continue as a guest'}
         </Button>
       )}
       {(reason === 'arrived' || reason === 'talked') && (
