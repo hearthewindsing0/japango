@@ -127,7 +127,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
               void run('email', () => emailLink(to)).then((ok) => ok && setSent(to))
             }}
           >
-            <span>{m.includes('google') || m.includes('apple') ? 'Or get' : 'Get'} a sign-in link by email (no password)</span>
+            <span>{m.includes('google') || m.includes('apple') ? 'Or get' : 'Get'} a sign-in link by email</span>
             <div className="flex gap-2">
               <input
                 type="email"
@@ -146,7 +146,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         ))}
       {m.includes('passkey') && (
         <button type="button" className="self-start text-[0.85em] text-paper-dim underline hover:text-paper" disabled={!!busy} onClick={() => void run('passkey', signInPasskey)}>
-          🔑 I have a passkey: sign in with it
+          🔑 Sign in with a passkey
         </button>
       )}
       {err && <p className="text-[0.85em] text-shu">{err}</p>}
@@ -166,7 +166,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
               setNeverAsk(e.target.checked)
             }}
           />
-          Don’t ask me again (the 💾 Save button is always there)
+          Don’t ask me again
         </label>
       )}
       <p className="text-[0.75em] text-paper-dim">We only keep your email to sign you in and find your card. No passwords, no newsletters.</p>
