@@ -45,6 +45,8 @@ import { Approach, TALK_EVENT } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
+import { AccountPanel, type SaveReason } from './game/AccountWindow'
+import { markAsked, refresh as refreshAccount, shouldAsk, useAccount } from './game/account'
 import { finishSignIn, loadAi } from './game/ai'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
@@ -105,6 +107,49 @@ export default function App() {
   const [stamps, setStamps] = useState(() => loadSet('japango.stamps'))
   // What people remember about you, from earlier visits (bonds.ts).
   useEffect(() => void syncBonds(), [])
+  // The account (account.ts): who's signed in, and after a sign-in, this
+  // guest saved into it. Then the account's player, card and character
+  // load in (progress.ts listens for japango:player itself).
+  const account = useAccount()
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [saveReason, setSaveReason] = useState<SaveReason>(null)
+  useEffect(() => {
+    void refreshAccount()
+    const player = () => {
+      void syncBonds()
+      void loadCard()
+    }
+    const look = () => setAvatar(loadAvatar())
+    window.addEventListener('japango:player', player)
+    window.addEventListener('japango:avatar-loaded', look)
+    return () => {
+      window.removeEventListener('japango:player', player)
+      window.removeEventListener('japango:avatar-loaded', look)
+    }
+  }, [])
+  // A new player who's just walked up into the city is asked, once, to
+  // save to an account (after the welcome has sunk in).
+  const [justArrived, setJustArrived] = useState(false)
+  useEffect(() => {
+    if (!justArrived || account.status === 'loading') return
+    setJustArrived(false)
+    if (!shouldAsk('arrived')) return
+    const t = setTimeout(() => {
+      markAsked('arrived')
+      setSaveReason('arrived')
+      setAccountOpen(true)
+    }, 4000)
+    return () => clearTimeout(t)
+  }, [justArrived, account.status])
+  /** Before a guest's first real-money charge: save to an account first? */
+  const askSaveBeforeCharge = () => {
+    if (!shouldAsk('topup')) return false
+    markAsked('topup')
+    setCardOpen(false)
+    setSaveReason('topup')
+    setAccountOpen(true)
+    return true
+  }
   useProgressSync(found, stamps, (saved) => {
     setFound((f) => saveSet('japango.found', new Set([...f, ...saved.found])))
     setStamps((st) => saveSet('japango.stamps', new Set([...st, ...saved.stamps])))
@@ -492,6 +537,7 @@ export default function App() {
       // Turn round to the usual first view (ALMOND, in Roppongi).
       if (AREA_ID === 'roppongi') view.target = Math.PI
       setPhase('play')
+      setJustArrived(true)
       toast({ kind: 'stamp', title: 'ようこそ、六本木へ！', body: `Welcome to Roppongi, ${a.kana}さん (${a.name}-san)`, duration: 6000 })
     }
     setPos({ x: scene.start.x, y: scene.start.y })
@@ -632,7 +678,17 @@ export default function App() {
 
       {!under && phase === 'play' && !chatting && <Labels scale={hud.labelScale} map={map} tiles={tiles} x={pos.x} y={pos.y} distance={distance} layer={labelLayer} />}
 
-      {phase === 'title' && <Title saved={avatar} scale={hud.scale} width={hud.width} height={hud.height} onStart={() => setPhase('create')} onContinue={play} />}
+      {phase === 'title' && (
+        <Title
+          saved={avatar}
+          scale={hud.scale}
+          width={hud.width}
+          height={hud.height}
+          onStart={() => setPhase('create')}
+          onContinue={play}
+          signIn={account.status === 'guest' && !avatar ? <AccountPanel reason="returning" /> : null}
+        />
+      )}
       {phase === 'create' && <Creator initial={avatar ?? DEFAULT_AVATAR} scale={hud.scale} width={hud.width} height={hud.height} onDone={arrive} onBack={() => setPhase('title')} />}
       {phase === 'arrive' && (
         <UiRoot scale={hud.scale} className="pointer-events-none absolute top-0 left-0" style={{ width: hud.width, height: hud.height }}>
@@ -884,6 +940,20 @@ export default function App() {
                   active: cardOpen,
                   onClick: () => setCardOpen((o) => !o),
                 },
+                ...(account.status === 'guest' || account.status === 'signed'
+                  ? [
+                      {
+                        id: 'account',
+                        icon: account.status === 'signed' ? '☁' : '💾',
+                        label: account.status === 'signed' ? 'Saved' : 'Save',
+                        active: accountOpen,
+                        onClick: () => {
+                          setSaveReason(null)
+                          setAccountOpen((o) => !o)
+                        },
+                      },
+                    ]
+                  : []),
                 { id: 'ai', icon: '🤖', label: aiOn ? 'AI on' : 'AI', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
                 { id: 'sound', icon: muted ? '🔇' : '🔊', label: muted ? 'Muted' : 'Sound', shortcut: 'N', active: !muted, onClick: () => setMuted((m) => !m) },
                 ...(coarse
@@ -923,9 +993,22 @@ export default function App() {
             <StampBook stampSize={68} spots={rally.map((d) => ({ id: d.id, ja: d.ja, en: d.en, got: stamps.has(d.id) }))} found={found.size} total={map.discoveries?.length ?? 0} />
           </Window>
           <Window open={cardOpen} onOpenChange={setCardOpen} width={520} title="カエルカード" subtitle="KAERU IC card · C closes">
-            <CardPanel where={() => [focus.current.x, focus.current.y, ...(focus.current.under ? [focus.current.z ?? 0] : [])].map((n) => n.toFixed(2)).join(',')} />
+            <CardPanel askSave={askSaveBeforeCharge} where={() => [focus.current.x, focus.current.y, ...(focus.current.under ? [focus.current.z ?? 0] : [])].map((n) => n.toFixed(2)).join(',')} />
           </Window>
           <TapReader muted={muted} onCharge={() => setCardOpen(true)} />
+          <Window open={accountOpen} onOpenChange={setAccountOpen} width={460} title="アカウント" subtitle="Account · save your game">
+            <AccountPanel
+              reason={saveReason}
+              onGuest={
+                saveReason
+                  ? () => {
+                      setAccountOpen(false)
+                      if (saveReason === 'topup') setCardOpen(true)
+                    }
+                  : undefined
+              }
+            />
+          </Window>
           <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="AIと話す" subtitle="Talk with your own AI">
             <AiSettingsPanel />
           </Window>

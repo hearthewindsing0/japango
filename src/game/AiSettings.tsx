@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { openRouterModelsQuery } from '../query/queries'
 import { DEFAULT_MODEL, aiFromKey, loadAi, saveAi, signInOpenRouter, type AiSettings } from './ai'
-import { gateStatus, type GateStatus } from './gate'
 import { canListen } from './speech'
 
 /** Models worth suggesting for quick in-character replies. */
@@ -16,10 +15,6 @@ export function AiSettingsPanel() {
   const [ai, setAi] = useState<AiSettings | null>(loadAi)
   const [key, setKey] = useState('')
   const [bad, setBad] = useState(false)
-  const [gate, setGate] = useState<GateStatus | null>(null)
-  useEffect(() => {
-    gateStatus().then(setGate)
-  }, [])
   const models = useQuery({ ...openRouterModelsQuery(), select: goodModels, enabled: ai?.provider === 'openrouter' }).data ?? []
   const update = (s: AiSettings | null) => {
     saveAi(s)
@@ -32,12 +27,6 @@ export function AiSettingsPanel() {
         Anyone on the street answers the stock questions for free. <b>Connect your own AI</b> and they’ll answer whatever you say, in character, with a note on your
         Japanese when something could be more natural. It uses your account, so you pay your provider for what you use (a chat costs about a cent or less).
       </p>
-      {gate?.open && (
-        <p className="corner-sm bg-matcha px-3 py-2 text-sumi">
-          🎟 Your invite pass{gate.name ? ` (${gate.name})` : ''} lets people answer with Claude, no key needed
-          {gate.left != null ? ` · ${gate.left} replies left today` : ''}. Your own AI, if you connect one, is used instead.
-        </p>
-      )}
       {ai ? (
         <div className="corner-sm flex flex-col gap-3 bg-ink-3 p-3">
           <p>
