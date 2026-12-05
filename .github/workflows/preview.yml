@@ -64,6 +64,16 @@ jobs:
       - name: Point at staging's database
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: bun scripts/cf-setup.mjs --env staging
+      - name: Bring staging's database up to main
+        # Only migrations already on the PR's base branch: they are on their
+        # way to staging anyway. The PR's own new ones wait for the merge.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event.action != 'closed' }}
+        run: |
+          mv migrations "$RUNNER_TEMP/pr-migrations"
+          git archive "${{ github.event.pull_request.base.sha }}" migrations | tar x
+          bunx wrangler d1 migrations apply DB --env staging --remote
+          rm -rf migrations
+          mv "$RUNNER_TEMP/pr-migrations" migrations
       - name: Delete the preview (PR closed)
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event.action == 'closed' }}
         run: bunx wrangler preview delete --env staging --name "$NAME" --skip-confirmation || echo "No preview to delete."
@@ -85,7 +95,7 @@ jobs:
         if: ${{ env.URL != '' }}
         run: |
           base=${{ github.event.pull_request.base.sha }}
-          new_db=$(git diff --name-only --diff-filter=A "$base...$SHA" -- migrations/ | tr '\n' ' ')
+          new_db=$(git diff --name-only --diff-filter=A "$base...$SHA" -- migrations/ | sed 's|^migrations/||' | paste -sd, - | sed 's/,/, /g')
           body="<!-- nakanaka-preview -->
           **Preview:** $URL (commit \`${SHA::7}\`)
 
