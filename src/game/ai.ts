@@ -166,7 +166,7 @@ export async function npcReply(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${ai.key}`,
-        'X-Title': 'JapanGo',
+        'X-Title': 'Naka Naka',
         'HTTP-Referer': location.origin,
       },
       body: JSON.stringify({ model: ai.model, max_tokens: 400, messages: [{ role: 'system', content: system }, ...messages] }),

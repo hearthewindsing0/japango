@@ -10,7 +10,8 @@ export function Title({ saved, scale, width, height, onStart, onContinue }: { sa
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,transparent_30%,rgb(13_12_18/0.6)_100%)]" />
       <div className="absolute inset-0 flex flex-col items-center justify-between gap-6 px-6 pt-[12%] pb-[8%] text-center">
         <div className="flex flex-col items-center gap-3">
-          <h1 className="font-arcade text-5xl leading-none text-paper [text-shadow:4px_4px_0_var(--color-shu),8px_8px_0_rgb(13_12_18/0.8)]">JAPANGO</h1>
+          <h1 className="font-arcade text-5xl leading-none text-paper [text-shadow:4px_4px_0_var(--color-shu),8px_8px_0_rgb(13_12_18/0.8)]">NAKA NAKA</h1>
+          <div className="font-pixel text-3xl leading-none text-paper drop-hard" lang="ja">なかなか</div>
           <div className="corner-sm bg-ink/80 px-4 py-1.5 font-pixel text-2xl text-gold drop-hard" lang="ja">
             六本木 <span className="text-lg text-paper-dim">· Roppongi, Tokyo</span>
           </div>

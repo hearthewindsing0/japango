@@ -3,6 +3,7 @@ import { ANTNBEE } from './interiors/antnbee'
 import { Badge, Button, Furigana, Panel, PanelTitle, cn } from '../ui'
 import { JaText, jaSegments, type WordPick } from './JaText'
 import type { Dict } from './dict'
+import { payAtShop } from './card'
 
 // Ordering at the bar: the day's tap list, sizes and prices, and the
 // phrases you'd use, as a little back-and-forth with the bartender. Every
@@ -40,6 +41,17 @@ function fill(t: { ja: string; kana: string; en: string }, v: Record<string, str
   return { ja: sub(t.ja), kana: sub(t.kana), en: sub(t.en) }
 }
 
+/** Paying by IC card: what you say, and what the bartender says back. */
+const CARD_LINES = {
+  byCard: { ja: 'カードでお願いします。', kana: 'かーどで おねがいします', en: 'By card, please.' },
+  touch: { ja: 'こちらにタッチしてください。', kana: 'こちらに たっちして ください', en: 'Please touch it here.' },
+  low: {
+    ja: '残高が足りないようです。チャージしてからで大丈夫ですよ。',
+    kana: 'ざんだかが たりない ようです。 ちゃーじ してからで だいじょうぶですよ',
+    en: 'Looks like there isn’t enough on the card. It’s fine to charge it first.',
+  },
+}
+
 const phrase = (id: string) => ANTNBEE.phrases.find((p) => p.id === id)!
 
 export function BarMenu({
@@ -51,6 +63,7 @@ export function BarMenu({
   onWord,
   onServe,
   onPaid,
+  onCharge,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -63,10 +76,14 @@ export function BarMenu({
   onServe: (color: string) => void
   /** The tab's settled: clear the glasses. */
   onPaid: () => void
+  /** Open the IC card, to charge it. */
+  onCharge: () => void
 }) {
   const [beer, setBeer] = useState<Beer>(ANTNBEE.beers[0])
   const [lines, setLines] = useState<Line[]>([{ who: 'staff', ...ANTNBEE.staff.welcome }])
   const [tab, setTab] = useState<{ beer: Beer; size: Size }[]>([])
+  /** The bill's been asked for: waiting for the card. 'low': it bounced. */
+  const [due, setDue] = useState<false | true | 'low' | 'paying'>(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
 
@@ -104,8 +121,23 @@ export function BarMenu({
     if (!tab.length) return say({ who: 'you', ...phrase('bill') }, { who: 'staff', ...ANTNBEE.staff.nothing })
     const t = total.toLocaleString('en-US')
     say({ who: 'you', ...phrase('bill') }, { who: 'staff', ...fill(ANTNBEE.staff.bill, { total: t, totalKana: yenKana(total) }) })
+    setDue(true)
+  }
+  /** Paying the tab with the IC card: touch it on the reader. */
+  const payCard = async () => {
+    if (!tab.length || due === 'paying') return
+    setDue('paying')
+    say({ who: 'you', ...CARD_LINES.byCard }, { who: 'staff', ...CARD_LINES.touch })
+    const r = await payAtShop(tab.map((o) => `antnbee:${o.size.id}`))
+    if (!r.ok && r.reason === 'low') {
+      say({ who: 'staff', ...CARD_LINES.low })
+      setDue('low')
+      return
+    }
+    // Paid (or no card reader here, offline: on the house).
     later({ who: 'staff', ...ANTNBEE.staff.bye }, () => {
       setTab([])
+      setDue(false)
       onPaid()
     })
   }
@@ -193,6 +225,20 @@ export function BarMenu({
             ))}
           </div>
           <div className="mt-1 text-xs text-paper-dim">{ANTNBEE.listNote} Prices are before tax.</div>
+
+          {due && tab.length > 0 && (
+            <div className="corner-sm mt-3 flex flex-wrap items-center gap-2 bg-kin/15 px-2.5 py-2 [box-shadow:inset_0_0_0_1.5px_var(--color-kin)]">
+              <span className="font-arcade text-sm text-gold">¥{total.toLocaleString('en-US')}</span>
+              <Button variant="gold" size="sm" disabled={due === 'paying'} onClick={payCard}>
+                🐸 {label(CARD_LINES.byCard.ja)}
+              </Button>
+              {due === 'low' && (
+                <Button size="sm" onClick={onCharge}>
+                  チャージ · charge the card
+                </Button>
+              )}
+            </div>
+          )}
 
           {section('Say something')}
           <div className="flex flex-wrap gap-1.5">

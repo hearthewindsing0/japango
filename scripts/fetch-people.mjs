@@ -31,7 +31,7 @@ const CKAN = 'https://www.geospatial.jp/ckan/api/3/action'
 // when the catalog can't be reached.
 const BUCKET = 'https://gsic-opendata.s3.amazonaws.com/ckan/resources'
 const KNOWN = { 13: '3b69ffab-2fb8-4901-9cf3-9da2c19e3351' }
-const UA = { 'User-Agent': 'japango-map-builder/0.1 (game map data script)' }
+const UA = { 'User-Agent': 'nakanaka-map-builder/0.1 (game map data script)' }
 
 async function get(url, as = 'json', tries = 3) {
   for (let i = 0; i < tries; i++) {

@@ -1,7 +1,14 @@
 # Cloudflare Worker that hosts the game: the built site (dist/), map tiles
 # and the rest of the generated data (scripts/data.mjs) from R2, and a small API backed by D1. Deployed by .github/workflows/deploy.yml.
-name = "japango"
+name = "nakanaka"
+# The game was called japango at first. The R2 bucket and D1 database keep
+# that name (Cloudflare can't rename them), and wrangler.redirect.toml keeps
+# the old japango.*.workers.dev address sending players here.
 main = "worker/index.ts"
+# Henry's domain (bought on Cloudflare, 2026-12-05). The workers.dev
+# address stays on too, as a fallback.
+routes = [{ pattern = "nakanaka.app", custom_domain = true }]
+workers_dev = true
 compatibility_date = "2026-11-01"
 
 # Build the site before every deploy, so Cloudflare's own Git builds work

@@ -166,6 +166,9 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     if (f.under && ug) {
       const at = ug.standCircle(nx, ny, f.z ?? 0, RADIUS)
       if (!at) return
+      // Through a ticket gate: tap the IC card, if there's a reader.
+      const gate = ug.onGate && ug.gateCrossing(f.x, f.y, nx, ny, at.z)
+      if (gate && !ug.onGate!(gate.station, gate.inward)) return
       f.x = nx
       f.y = ny
       f.z = at.z
