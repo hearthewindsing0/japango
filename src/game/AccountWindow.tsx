@@ -7,12 +7,12 @@ export type SaveReason = 'arrived' | 'talked' | 'topup' | 'returning' | null
 
 const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   arrived: {
-    ja: 'ようこそ、六本木へ！',
-    en: 'Welcome to Roppongi! Save your game to an account so your character, stamps, card and the people who remember you are never lost, and come along to any device.',
+    ja: 'アカウントを作成',
+    en: 'Create an account to save your progress.',
   },
   talked: {
-    ja: 'また会えるように',
-    en: 'They’ll remember you. Make an account so they still do next time, on any device.',
+    ja: 'アカウントを作成',
+    en: 'Create an account to save your progress.',
   },
   returning: {
     ja: 'おかえりなさい！',
