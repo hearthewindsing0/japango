@@ -3,10 +3,15 @@
 // the passers-by (Crowd.tsx) and the pairs at the talking spots (Talkers.tsx)
 // get a seeded identity here (same person every visit) and stock lines that
 // fit their age and manner, until the everyday tier of people is written.
-// All scripted, so talking to them is free.
+// Each has a speech style (speech-style.ts) and the bank of lines that
+// fits it: polite, keigo, casual, youth slang, Kansai-ben, gruff, the
+// 〜っす of a young worker, an older lady's 〜わね. All scripted, so talking
+// to them is free.
 import type { Look } from './character'
 import { FAMILY, GIVEN_F, GIVEN_M, JOBS } from './everyday'
 import type { Approach, ApproachLine, LifePerson } from './life'
+import { styleOf, type SpeechStyle } from './speech-style'
+import type { Voice } from './voices'
 
 type Bank = Approach['lines']
 const L = (ja: string, en: string): ApproachLine => ({ ja, en })
@@ -86,13 +91,205 @@ export const BUSY: Bank = {
   bye: [L('いえいえ。失礼します。', 'Not at all. Excuse me.')],
 }
 
+/** Keigo: hotel and shop staff, people who are formal with everyone. */
+export const KEIGO: Bank = {
+  greet: [
+    L('はい、いかがなさいましたか？', 'Yes, how may I help you?'),
+    L('こんにちは。何かお探しでいらっしゃいますか？', 'Good afternoon. Are you looking for something?'),
+    L('失礼いたします。どうかなさいましたか？', 'Excuse me. Is something the matter?'),
+  ],
+  recommend: [
+    L('ミッドタウンのお庭は、ゆっくりお散歩いただけますよ。', 'You can take a leisurely stroll in the gardens at Midtown.'),
+    L('六本木ヒルズの展望台は、ぜひ一度ご覧になってください。', 'Please do see the observation deck at Roppongi Hills at least once.'),
+    L('国立新美術館は、建物も大変すばらしいですよ。', 'The National Art Center has a truly wonderful building, too.'),
+  ],
+  directions: [
+    L('駅でございましたら、あちらの交差点の角にございます。', 'If it is the station, it is on the corner of that intersection.'),
+    L('この道をまっすぐお進みいただいて、信号を右でございます。', 'Please go straight along this road, and it is right at the lights.'),
+    L('申し訳ございません、私もこの辺りは詳しくなくて…', 'I am terribly sorry, I am not familiar with this area either…'),
+  ],
+  topic: [
+    L('おかげさまで、元気にしております。', 'I am well, thank you for asking.'),
+    L('本日はよいお天気でございますね。', 'It is lovely weather today, is it not.'),
+    L('ただいま仕事に戻るところでございます。', 'I am just on my way back to work.'),
+  ],
+  bye: [
+    L('お気をつけていってらっしゃいませ。', 'Please take care on your way.'),
+    L('どうぞお楽しみくださいませ。', 'Please do enjoy yourself.'),
+    L('失礼いたします。', 'If you will excuse me.'),
+  ],
+}
+
+/** Youth slang: students and the young, chatty with anyone their age. */
+export const SLANG: Bank = {
+  greet: [
+    L('え、待って、日本語しゃべれんの？やば！', 'Wait, you can speak Japanese? No way!'),
+    L('どしたの？迷子系？', 'What’s up? Lost or something?'),
+    L('こんちゃー。なんか用？', 'Heyo. Need something?'),
+  ],
+  recommend: [
+    L('ヒルズの夜景、ガチでエモいよ。', 'The night view from the Hills is seriously aesthetic.'),
+    L('ドンキ行こ、ドンキ。マジなんでもあるから。', 'Go to Donki. They literally have everything.'),
+    L('このへんのタピオカ、まだ普通にうまいよ。', 'The bubble tea around here is still legit good.'),
+  ],
+  directions: [
+    L('駅？そこの角曲がったらすぐ。ワンチャン迷わない。', 'The station? Right after that corner. You probably won’t get lost.'),
+    L('うわ、ごめん、方向音痴だからわかんない。', 'Ugh, sorry, I’ve got zero sense of direction.'),
+    L('マップ見たほうが早くない？', 'Wouldn’t the map be quicker?'),
+  ],
+  topic: [
+    L('今からカラオケ。テンション上がるわ〜。', 'Off to karaoke now. So hyped.'),
+    L('バイト終わりで、もう眠すぎる。', 'Just finished my part-time job, I’m way too sleepy.'),
+    L('それな〜。六本木、人多すぎ。', 'Right?? Way too many people in Roppongi.'),
+  ],
+  bye: [
+    L('じゃね〜！', 'Later!'),
+    L('おけ、がんばって〜！', 'Okay, good luck!'),
+    L('ばいばーい。', 'Byeee.'),
+  ],
+}
+
+/** Kansai-ben: visitors from Osaka. */
+export const KANSAI: Bank = {
+  greet: [
+    L('はいはい、どないしたん？', 'Yes, yes, what’s the matter?'),
+    L('え、日本語しゃべれるん？めっちゃすごいやん！', 'Oh, you speak Japanese? That’s amazing!'),
+    L('こんにちは〜。うちらも観光やねん。', 'Hi~. We’re sightseeing too.'),
+  ],
+  recommend: [
+    L('ヒルズの展望台、ほんまにきれいやったで。', 'The deck at the Hills was really beautiful.'),
+    L('たこ焼きやったら、大阪のほうがうまいけどな。', 'If it’s takoyaki, Osaka’s is better, mind you.'),
+    L('ドンキ、おもろいで。なんでも売ってるわ。', 'Donki’s fun. They sell everything.'),
+  ],
+  directions: [
+    L('ごめんやで、うちらも東京よう知らんねん。', 'Sorry, we don’t really know Tokyo either.'),
+    L('駅やったら、あっちちゃうかな。', 'If it’s the station, I think it’s over there.'),
+    L('まっすぐ行ったらええと思うわ。', 'I reckon you just go straight.'),
+  ],
+  topic: [
+    L('東京は人多すぎてしんどいわ〜。', 'Tokyo’s so crowded, it’s exhausting.'),
+    L('今日は買い物しに来てん。めっちゃ楽しいで。', 'We came to shop today. It’s great fun.'),
+    L('ほんま寒なってきたなあ。', 'It’s really got cold, hasn’t it.'),
+  ],
+  bye: [
+    L('ほな、またな〜！', 'Right then, see you!'),
+    L('おおきに。気いつけてな。', 'Thanks. Take care now.'),
+    L('ほな、楽しんでや！', 'Well, enjoy yourself!'),
+  ],
+}
+
+/** Gruff: older men and some workers who talk down to strangers. */
+export const ROUGH: Bank = {
+  greet: [
+    L('おう、なんだ？', 'Yeah, what?'),
+    L('ん？なんか用か？', 'Hm? You want something?'),
+    L('おっ、日本語できんのか。で、どうした？', 'Oh, you can speak Japanese. So, what is it?'),
+  ],
+  recommend: [
+    L('うまいもん食いたきゃ、裏の定食屋に行け。', 'If you want good food, go to the set-meal place round the back.'),
+    L('ヒルズ？あんなとこ高いだけだぞ。', 'The Hills? That place is just expensive.'),
+  ],
+  directions: [
+    L('駅ならあっちだ。すぐわかる。', 'Station’s that way. You can’t miss it.'),
+    L('知らねえな。交番で聞きな。', 'Dunno. Ask at the police box.'),
+  ],
+  topic: [
+    L('まあ、ぼちぼちだな。', 'Eh, getting by.'),
+    L('仕事だよ、仕事。休みなんかねえよ。', 'Work, work. No days off for me.'),
+  ],
+  bye: [
+    L('おう、じゃあな。', 'Yeah, see ya.'),
+    L('気ぃつけて行けよ。', 'Watch yourself out there.'),
+  ],
+}
+
+/** 〜っす: young workers, sporty types, polite-ish to a stranger. */
+export const SUSU: Bank = {
+  greet: [
+    L('ちわっす！どうしたんすか？', 'Hey there! What’s up?'),
+    L('あ、はい、なんすか？', 'Oh, yeah, what is it?'),
+  ],
+  recommend: [
+    L('ラーメンなら、この先の店がマジうまいっす。', 'For ramen, the shop up ahead is seriously good.'),
+    L('ジムっすか？ヒルズの近くにあるっすよ。', 'A gym? There’s one near the Hills.'),
+  ],
+  directions: [
+    L('駅っすか？あっちっす。すぐっすよ。', 'The station? It’s that way. Real close.'),
+    L('すんません、自分、このへん詳しくないっす。', 'Sorry, I don’t know this area well.'),
+  ],
+  topic: [
+    L('現場終わりで、腹ペコっす。', 'Just finished at the site, I’m starving.'),
+    L('いや〜、今日も暑かったっすね。', 'Man, it was hot again today, huh.'),
+  ],
+  bye: [
+    L('うっす、お疲れっす！', 'Right, take it easy!'),
+    L('じゃ、失礼しまっす！', 'Okay, I’m off!'),
+  ],
+}
+
+/** An older lady: gentle, old-fashioned 〜わね, 〜のよ. */
+export const ELDER: Bank = {
+  greet: [
+    L('あら、こんにちは。どうなさったの？', 'Oh, hello. What’s the matter, dear?'),
+    L('まあ、日本語がお上手ねえ。', 'My, your Japanese is good.'),
+  ],
+  recommend: [
+    L('ミッドタウンのお庭、季節ごとにきれいなのよ。', 'The gardens at Midtown are lovely every season.'),
+    L('この先の和菓子屋さん、おいしいわよ。', 'The Japanese sweet shop up ahead is delicious.'),
+  ],
+  directions: [
+    L('駅なら、あの角を曲がったところよ。', 'The station is just around that corner.'),
+    L('あらごめんなさい、私もよくわからないのよ。', 'Oh, I’m sorry, I’m not quite sure myself.'),
+  ],
+  topic: [
+    L('孫に会いに来たのよ。楽しみだわ。', 'I came to see my grandchild. I’m looking forward to it.'),
+    L('すっかり寒くなったわねえ。', 'It’s turned quite cold, hasn’t it.'),
+  ],
+  bye: [
+    L('お気をつけてね。', 'Take care, now.'),
+    L('楽しんでいらしてね。', 'Do enjoy yourself.'),
+  ],
+}
+
+/** The stock banks, and which voices can say each (by voiceFor's rules:
+ *  women's and men's voices, the older ones for older people), so the
+ *  voicing scripts don't voice lines nobody can say in that voice. */
+export const BANKS: { bank: Bank; voices: (v: Voice, name: string) => boolean }[] = [
+  { bank: POLITE, voices: () => true },
+  { bank: CASUAL, voices: (v, n) => !v.older && n !== '青山龍星' },
+  { bank: BUSY, voices: () => true },
+  { bank: KEIGO, voices: () => true },
+  { bank: SLANG, voices: (v, n) => !v.older && n !== '青山龍星' },
+  { bank: KANSAI, voices: () => true },
+  { bank: ROUGH, voices: (v) => !v.female },
+  { bank: SUSU, voices: (v, n) => !v.female && !v.older && n !== '青山龍星' },
+  { bank: ELDER, voices: (v) => !!v.female && !!v.older },
+]
+
+/** The stock lines that fit a speech style. */
+export function bankFor(style: SpeechStyle, age: number, female: boolean, busy: boolean): Bank {
+  if (busy && style.register !== 'rough') return BUSY
+  if (style.dialect === 'kansai') return KANSAI
+  if (style.endings.includes('〜っす')) return SUSU
+  switch (style.register) {
+    case 'rough':
+      return female ? CASUAL : ROUGH
+    case 'keigo':
+      return KEIGO
+    case 'casual':
+      return style.slang >= 2 ? SLANG : CASUAL
+    case 'polite':
+      return female && age >= 60 ? ELDER : POLITE
+  }
+}
+
 function seeded(seed: number) {
   let s = seed >>> 0 || 1
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296)
 }
 
 /** A passer-by: who they are and what they say if you walk up. */
-export function passerby(id: string, seed: number, look: Look, female?: boolean, heardAs?: string): LifePerson {
+export function passerby(id: string, seed: number, look: Look, female?: boolean, heardAs?: string, style?: SpeechStyle): LifePerson {
   const r = seeded(seed)
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)]
   const woman = female ?? (look.longHair ? r() < 0.85 : r() < 0.25)
@@ -104,26 +301,29 @@ export function passerby(id: string, seed: number, look: Look, female?: boolean,
   const age = Math.round(18 + r() * r() * 55)
   const job = age < 23 ? pick(JOBS.other.slice(0, 2)) : age > 66 ? 'retiree' : pick(r() < 0.6 ? JOBS.office : r() < 0.7 ? JOBS.service : JOBS.other)
   const busy = r() < 0.15
-  const casual = !busy && age < 30
+  const gender = woman ? 'female' : 'male'
+  const speaks = style ?? styleOf({ id, age, gender, occupation: job })
+  const casual = !busy && (speaks.register === 'casual' || speaks.register === 'rough')
   return {
     id,
     name,
     family,
     nameEn: `${nameEn} ${familyEn}`,
     age,
-    gender: woman ? 'female' : 'male',
+    gender,
     occupation: job,
     personality: '',
     mood: '',
     look,
     voice: '',
+    style: speaks,
     approach: {
       openness: busy ? 'busy' : casual ? 'chatty' : 'polite-brief',
-      register: casual ? 'casual' : 'polite',
+      register: speaks.register === 'rough' ? 'casual' : speaks.register,
       topics: [],
       knows: [],
       avoids: '',
-      lines: busy ? BUSY : casual ? CASUAL : POLITE,
+      lines: bankFor(speaks, age, woman, busy),
     },
   }
 }

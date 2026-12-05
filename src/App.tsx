@@ -20,6 +20,7 @@ import { Toy } from './game/Toy'
 import { World, type Focus } from './game/World'
 import { loadAround, useTileStream } from './game/stream'
 import { useProgressSync } from './game/progress'
+import { syncBonds } from './game/bonds'
 import { Underground, type Station } from './game/station'
 import { Stations, boardRows, liveNote } from './game/Stations'
 import { useLiveTrains, useTimetable, type Timetable } from './game/trains'
@@ -92,6 +93,8 @@ export default function App() {
   // Places found and stamps collected, kept in this browser.
   const [found, setFound] = useState(() => loadSet('japango.found'))
   const [stamps, setStamps] = useState(() => loadSet('japango.stamps'))
+  // What people remember about you, from earlier visits (bonds.ts).
+  useEffect(() => void syncBonds(), [])
   useProgressSync(found, stamps, (saved) => {
     setFound((f) => saveSet('japango.found', new Set([...f, ...saved.found])))
     setStamps((st) => saveSet('japango.stamps', new Set([...st, ...saved.stamps])))
@@ -421,6 +424,7 @@ export default function App() {
   useEffect(() => {
     if (!talkingConv) return
     talkLive.names.set(talkingConv.spot, [talkingConv.speakers[0]?.name ?? '', talkingConv.speakers[1]?.name ?? ''])
+    talkLive.styles.set(talkingConv.spot, [talkingConv.speakers[0]?.style, talkingConv.speakers[1]?.style])
     const v: [string, string] = [talkingConv.speakers[0]?.voice ?? '', talkingConv.speakers[1]?.voice ?? '']
     setVoices((old) => (old[talkingConv.spot]?.join() === v.join() ? old : { ...old, [talkingConv.spot]: v }))
   }, [talkingConv])
