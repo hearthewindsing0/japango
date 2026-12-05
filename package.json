@@ -32,6 +32,7 @@
     "cf:dev": "vite build && wrangler d1 migrations apply japango --local && wrangler dev"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.29",
     "@fontsource-variable/m-plus-1": "^5.3.1",
     "@fontsource/dotgothic16": "^5.3.1",
     "@fontsource/m-plus-rounded-1c": "5",
@@ -43,6 +44,10 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@tanstack/query-async-storage-persister": "^5.108.4",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query-persist-client": "^5.108.4",
+    "better-auth": "1.7.29",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "postprocessing": "^6.39.6",
@@ -57,6 +62,7 @@
     "@cloudflare/workers-types": "^5.20261120.1",
     "@mapbox/vector-tile": "2",
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query-devtools": "^5.108.4",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

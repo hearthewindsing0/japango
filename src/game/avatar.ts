@@ -224,12 +224,15 @@ export function loadAvatar(): Avatar | null {
   }
 }
 
-export function saveAvatar(a: Avatar) {
+/** Keeps the character in this browser, and (unless it came from there)
+ *  in the player's account (account.ts listens for japango:avatar). */
+export function saveAvatar(a: Avatar, { fromAccount = false } = {}) {
   try {
     localStorage.setItem(KEY, JSON.stringify(a))
   } catch {
     // Not saved; they'll make it again next visit.
   }
+  if (!fromAccount) window.dispatchEvent(new CustomEvent('japango:avatar', { detail: a }))
 }
 
 export function forgetAvatar() {

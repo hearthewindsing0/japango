@@ -35,24 +35,4 @@ export interface Kanji {
   p?: string[]
 }
 
-export async function loadDict(id: string): Promise<Dict | null> {
-  try {
-    const res = await fetch(`${import.meta.env.BASE_URL}dict/${id}.json`)
-    if (!res.ok) return null
-    return (await res.json()) as Dict
-  } catch {
-    return null
-  }
-}
-
-let kanjiLoad: Promise<Record<string, Kanji>> | null = null
-export function loadKanji(id: string): Promise<Record<string, Kanji>> {
-  kanjiLoad ??= fetch(`${import.meta.env.BASE_URL}dict/${id}.kanji.json`)
-    .then((res) => (res.ok ? res.json() : { kanji: {} }))
-    .then((d: { kanji: Record<string, Kanji> }) => d.kanji)
-    .catch(() => {
-      kanjiLoad = null
-      return {}
-    })
-  return kanjiLoad
-}
+// Loaded with dictQuery and kanjiQuery (src/query/queries.ts).

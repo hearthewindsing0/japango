@@ -6,7 +6,9 @@
 // crossings' guidance calls while the green man is lit, "piyo" across the
 // north-south streets and "kakkō" across the east-west ones, called from
 // one end of the zebra and answered from the other (Signals.tsx).
-import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { soundCreditsQuery } from '../query/queries'
 import { crowdLevel } from './Crowd'
 import { streetLevel, type FlowTime } from './people-flow'
 import { cellAt, type GameMap } from './map'
@@ -29,18 +31,13 @@ export interface SoundCredit {
 
 /** Credits for the recordings that exist, or {} before they're fetched. */
 export function useSoundCredits() {
-  const [credits, setCredits] = useState<Partial<Record<Kind, SoundCredit>>>({})
-  useEffect(() => {
-    fetch(`${import.meta.env.BASE_URL}sounds/credits.json`)
-      .then((r) => (r.ok ? r.json() : { sounds: {} }))
-      .then(
-        // Only the recordings still played (credits.json may list older ones).
-        (j) => setCredits(Object.fromEntries(Object.entries(j.sounds ?? {}).filter(([k]) => (KINDS as readonly string[]).includes(k)))),
-        () => {},
-      )
-  }, [])
-  return credits
+  return useQuery({ ...soundCreditsQuery(), select: playedCredits }).data ?? NO_CREDITS
 }
+const NO_CREDITS: Partial<Record<Kind, SoundCredit>> = {}
+// Only the recordings still played (credits.json may list older ones).
+// Outside the hook, so the result is only worked out again when the file changes.
+const playedCredits = (j: { sounds?: Record<string, unknown> }) =>
+  Object.fromEntries(Object.entries(j.sounds ?? {}).filter(([k]) => (KINDS as readonly string[]).includes(k))) as Partial<Record<Kind, SoundCredit>>
 
 interface Inputs {
   map: GameMap | null

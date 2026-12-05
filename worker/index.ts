@@ -9,32 +9,31 @@
 //   /api/trains/live      live train delays and line status from ODPT
 //                         (worker/trains-live.ts; key stays here)
 //   /api/health           a quick check that the API is up
-//   /api/gate             invite-code passes for the paid endpoints
 //   /api/card/*           the KAERU card: its balance, paying with it,
 //                         and charging it through Stripe (worker/card.ts)
-//   /api/ai/*             anything that spends money per call (AI models,
-//                         hosted speech...); only with a pass, and capped
-//                         per day (worker/gate.ts)
+//   /api/auth/*           signing in and out (Better Auth, worker/auth.ts)
+//   /api/account/*        the signed-in account, and saving a guest into
+//                         it (worker/account.ts)
 // Everything else is the game itself, from the static assets.
+//
+// Nothing here spends money per call on anyone's behalf: live AI chat
+// uses the player's own AI account, straight from the browser
+// (src/game/ai.ts), and voices are made ahead of time. The only paid
+// services are Stripe (the player pays) and the sign-in emails (Resend's
+// free plan, capped per day in worker/auth.ts).
 
-import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
-import { card, type CardEnv } from './card'
-import { MAX_CHARS, elevenSpeak } from './elevenlabs'
+import { account, playerAccess } from './account'
+import { authRoutes } from './auth'
 import { bonds } from './bonds'
-import { gate, guardPaid, type GateEnv } from './gate'
-import { npcReply } from './npc-reply'
+import { card, type CardEnv } from './card'
 import { trainsLive } from './trains-live'
 
-interface Env extends GateEnv, CardEnv {
+interface Env extends CardEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
   /** ODPT developer key (Worker secret), for Tokyo Metro's live data. */
   ODPT_TOKEN?: string
-  /** ElevenLabs key (Worker secret), for voicing live AI replies. */
-  ELEVENLABS_API_KEY?: string
-  /** Anthropic key (Worker secret), for invited players' NPC replies. */
-  ANTHROPIC_API_KEY?: string
 }
 
 const PLAYER = /^[0-9a-f-]{36}$/
@@ -105,6 +104,7 @@ async function progress(req: Request, env: Env, url: URL) {
   if (req.method === 'GET') {
     const player = url.searchParams.get('player') ?? ''
     if (!PLAYER.test(player)) return json({ error: 'bad player id' }, 400)
+    if (!(await playerAccess(req, env, player))) return json({ error: 'sign in' }, 403)
     return json(await getProgress(env, player))
   }
   if (req.method === 'PUT') {
@@ -116,6 +116,7 @@ async function progress(req: Request, env: Env, url: URL) {
     }
     const player = typeof body.player === 'string' ? body.player : ''
     if (!PLAYER.test(player)) return json({ error: 'bad player id' }, 400)
+    if (!(await playerAccess(req, env, player))) return json({ error: 'sign in' }, 403)
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && ITEM.test(x)) : [])
     const found = list(body.found)
     const stamps = list(body.stamps)
@@ -145,61 +146,17 @@ async function progress(req: Request, env: Env, url: URL) {
   return json({ error: 'method not allowed' }, 405)
 }
 
-/** Endpoints that spend money on every call, by the path after /api/ai/.
- *  They only run for players with a pass, within the daily caps; never put
- *  a paid call anywhere else. */
-const AI: Record<string, (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>> = {
-  voice: voiceLine,
-  reply: (req, env) => npcReply(req, env.ANTHROPIC_API_KEY),
-}
-
-/**
- * POST /api/ai/voice { voice, text }: a line in the ElevenLabs voice cast
- * for one of our voices (worker/elevenlabs.ts), as an MP3. Kept in R2 at
- * the line's clip path, so the game finds it there next time without
- * coming here (and the scripted lines are all there already).
- */
-async function voiceLine(req: Request, env: Env, ctx: ExecutionContext) {
-  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
-  if (!env.ELEVENLABS_API_KEY) return json({ error: 'no voice service' }, 503)
-  const body = (await req.json().catch(() => null)) as { voice?: unknown; text?: unknown } | null
-  const voice = typeof body?.voice === 'string' ? body.voice : ''
-  const text = typeof body?.text === 'string' ? body.text.trim() : ''
-  if (!VOICES[voice] || !text || text.length > MAX_CHARS) return json({ error: 'bad request' }, 400)
-  const key = elevenClipPath(voice, text)
-  const audio = (b: ArrayBuffer | ReadableStream) =>
-    new Response(b, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=31536000, immutable' } })
-  const have = await env.DATA.get(key)
-  if (have) return audio(have.body)
-  const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, { id: string }>>()) ?? {}
-  if (!cast[voice]) return json({ error: 'no voice cast yet' }, 503)
-  try {
-    const mp3 = await elevenSpeak(env.ELEVENLABS_API_KEY, cast[voice].id, text)
-    ctx.waitUntil(env.DATA.put(key, mp3, { httpMetadata: { contentType: 'audio/mpeg' } }))
-    return audio(mp3)
-  } catch (e) {
-    console.error(e)
-    return json({ error: 'voice service failed' }, 502)
-  }
-}
-
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
     if (DATA.test(url.pathname)) return data(req, env, url)
     if (url.pathname === '/api/progress') return progress(req, env, url)
-    if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES)
+    if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES, (p) => playerAccess(req, env, p))
     if (url.pathname === '/api/trains/live') return trainsLive(url, env.ODPT_TOKEN, ctx)
     if (url.pathname === '/api/health') return json({ ok: true })
-    if (url.pathname === '/api/gate') return gate(req, env)
+    if (url.pathname.startsWith('/api/auth/')) return authRoutes(req, env)
+    if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
-    if (url.pathname.startsWith('/api/ai/')) {
-      const route = AI[url.pathname.slice('/api/ai/'.length)]
-      if (!route) return json({ error: 'not found' }, 404)
-      const stop = await guardPaid(req, env)
-      if (stop) return stop
-      return route(req, env, ctx)
-    }
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)
     return env.ASSETS.fetch(req)
   },

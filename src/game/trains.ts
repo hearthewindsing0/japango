@@ -13,7 +13,9 @@
 // says how late the trains coming into each platform are. Trains due in the
 // next while move by that delay, and the boards show 遅れ and the line's
 // status. Only while the game clock is the real one (no ?time=).
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { liveTrainsQuery, timetableQuery } from '../query/queries'
 import type { Station } from './station'
 
 /** One timetable row: service id, arrival, departure (seconds after the
@@ -79,26 +81,11 @@ export interface Live {
   lines: Record<string, LiveLine>
 }
 
-/** Live train delays and line status for an area, every minute. Off
- *  (null) when `on` is false, e.g. when ?time= moves the game clock. */
-export function useLiveTrains(area: string | undefined, on: boolean) {
-  const [live, setLive] = useState<Live | null>(null)
-  useEffect(() => {
-    if (!area || !on) return setLive(null)
-    let alive = true
-    const get = () =>
-      fetch(`/api/trains/live?area=${encodeURIComponent(area)}`)
-        .then((r) => (r.ok ? (r.json() as Promise<Live>) : null))
-        .then((l) => alive && l && typeof l.at === 'number' && setLive(l))
-        .catch(() => {})
-    get()
-    const id = setInterval(get, 60_000)
-    return () => {
-      alive = false
-      clearInterval(id)
-    }
-  }, [area, on])
-  return live
+/** Live train delays and line status for an area, every minute (while
+ *  the tab is visible). Off (null) when `on` is false, e.g. when ?time=
+ *  moves the game clock. */
+export function useLiveTrains(area: string | undefined, on: boolean): Live | null {
+  return useQuery({ ...liveTrainsQuery(area ?? ''), enabled: !!area && on }).data ?? null
 }
 
 /** Trains due from this long before the live reading to this long after it
@@ -106,27 +93,13 @@ export function useLiveTrains(area: string | undefined, on: boolean) {
 const LIVE_BEFORE = 15 * 60
 const LIVE_AFTER = 45 * 60
 
-const cache = new Map<string, Promise<Timetable | null>>()
-export function loadTimetable(area: string) {
-  let p = cache.get(area)
-  if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}trains/${area}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<Timetable>) : null))
-      .catch(() => null)
-    cache.set(area, p)
-  }
-  return p
-}
-
-export function useTimetable(area: string | undefined) {
-  const [tt, setTt] = useState<Timetable | null>(null)
-  useEffect(() => {
-    if (!area) return
-    let live = true
-    loadTimetable(area).then((t) => live && setTt(t))
-    return () => void (live = false)
-  }, [area])
-  return tt
+/** The area's timetable, with the live delays merged in when there are
+ *  some (`live`, from useLiveTrains). */
+export function useTimetable(area: string | undefined, live: Live | null = null): Timetable | null {
+  const withLive = useCallback((tt: Timetable): Timetable => (live ? { ...tt, live } : tt), [live])
+  const { data } = useQuery({ ...timetableQuery(area ?? ''), enabled: !!area, select: withLive })
+  // No timetable file, but live data: the boards can still show the status.
+  return data ?? (live && area ? { area, built: 'none', sources: [], stations: {}, live } : null)
 }
 
 const DAY = 86400

@@ -3,9 +3,12 @@ import { createRoot } from 'react-dom/client'
 import './ui/theme.css'
 import './index.css'
 import App from './App.tsx'
+import { DataProvider } from './query/DataProvider.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <DataProvider>
+      <App />
+    </DataProvider>
   </StrictMode>,
 )
