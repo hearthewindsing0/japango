@@ -365,7 +365,7 @@ export function LoadingScreen({ progress, label = 'Loading map', tip }: { progre
 }
 
 /** Title screen with a big logo and a menu slot. */
-export function TitleScreen({ title = 'JAPANGO', subtitle = '六本木 · Roppongi', blink = 'PRESS START', children }: { title?: string; subtitle?: string; blink?: string; children?: ReactNode }) {
+export function TitleScreen({ title = 'NAKA NAKA', subtitle = '六本木 · Roppongi', blink = 'PRESS START', children }: { title?: string; subtitle?: string; blink?: string; children?: ReactNode }) {
   return (
     <div className="relative grid size-full place-items-center overflow-hidden bg-ink p-6">
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(transparent,rgb(232_67_46/0.25)),repeating-linear-gradient(90deg,rgb(95_211_230/0.25)_0_2px,transparent_2px_48px)] [transform:perspective(300px)_rotateX(60deg)] origin-bottom" />

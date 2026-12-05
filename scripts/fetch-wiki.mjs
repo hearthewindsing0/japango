@@ -8,7 +8,7 @@ import { writeFile } from 'node:fs/promises'
 import { AREA } from './area.mjs'
 
 const { south, west, north, east } = AREA.bbox
-const UA = { 'User-Agent': 'japango-map-builder/0.1 (game map data script)', Accept: 'application/json' }
+const UA = { 'User-Agent': 'nakanaka-map-builder/0.1 (game map data script)', Accept: 'application/json' }
 
 async function get(url, tries = 4) {
   for (let i = 0; i < tries; i++) {

@@ -45,7 +45,7 @@ if (missing.length) {
     }
     if (!pick) throw new Error(`No Japanese ${gender} voice left in the library for ${name}`)
     taken.add(pick.voice_id)
-    const id = await addVoice(KEY, pick, `japango ${name}`)
+    const id = await addVoice(KEY, pick, `nakanaka ${name}`)
     cast[name] = { id, library: pick.voice_id, name: pick.name, gender, age: pick.age ?? '' }
     console.log(`${name} → ${pick.name} (${pick.age ?? '?'} ${gender})`)
   }

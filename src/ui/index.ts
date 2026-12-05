@@ -1,4 +1,4 @@
-// JapanGo game UI kit. Import the theme once (import './ui/theme.css'),
+// Naka Naka game UI kit. Import the theme once (import './ui/theme.css'),
 // wrap UI in <UiRoot>, then use the components below.
 export * from './components/UiRoot'
 export * from './components/Button'

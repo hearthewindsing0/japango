@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "japango",
+      "name": "nakanaka",
       "dependencies": {
         "@fontsource-variable/m-plus-1": "^5.3.1",
         "@fontsource/dotgothic16": "^5.3.1",

@@ -125,7 +125,7 @@ export async function trainsLive(url: URL, token: string | undefined, ctx?: { wa
   if (!lines) return new Response(JSON.stringify({ error: 'unknown area' }), { status: 404, headers })
   // One shared copy for every player, for 30 s.
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default
-  const key = new Request(`https://cache.japango/api/trains/live?area=${area}`)
+  const key = new Request(`https://cache.nakanaka/api/trains/live?area=${area}`)
   const hit = await cache?.match(key)
   if (hit) return hit
 

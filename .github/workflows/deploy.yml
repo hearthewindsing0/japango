@@ -74,6 +74,11 @@ jobs:
         # wrangler.toml's [build] command builds the site first.
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: bunx wrangler deploy
+      - name: Send the old japango address to the game
+        # The game was renamed Naka Naka; its first Worker now only
+        # redirects to the new address (wrangler.redirect.toml).
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: bunx wrangler deploy -c wrangler.redirect.toml
       - name: Give the Worker the ODPT key
         # Tokyo Metro's live train data needs the ODPT developer key; it is
         # kept as a Worker secret so it never reaches players. Skipped until

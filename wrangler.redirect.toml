@@ -1,0 +1,10 @@
+# The game's first address, japango.hearthewindsing0.workers.dev, from
+# before it was renamed Naka Naka. This tiny Worker keeps old links and
+# bookmarks working by sending them to the same page on the new address.
+# Deployed by .github/workflows/deploy.yml after the game itself.
+name = "japango"
+main = "worker/redirect.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+TARGET = "https://nakanaka.app"

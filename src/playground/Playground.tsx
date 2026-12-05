@@ -135,7 +135,7 @@ export function Playground() {
             ☰
           </button>
           <a href={BASE} className="font-arcade text-sm text-paper [text-shadow:2px_2px_0_var(--color-shu)]">
-            JAPANGO
+            NAKA NAKA
           </a>
           <span className="text-sm text-paper-dim">UI kit · 遊び場</span>
           <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
