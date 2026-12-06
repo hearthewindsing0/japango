@@ -3,6 +3,9 @@ import { Button } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { openRouterModelsQuery } from '../query/queries'
 import { DEFAULT_MODEL, KEY_LIMIT_USD, aiFromKey, loadAi, openRouterKeyPage, saveAi, signInOpenRouter, type AiSettings } from './ai'
+import { FREE_ACCOUNT } from './free-ai'
+import { paysByCard, setPaysByCard, useAllowance } from './game-ai'
+import { yen } from './shop'
 import { canListen } from './speech'
 
 /** Models worth suggesting for quick in-character replies. */
@@ -15,6 +18,8 @@ export function AiSettingsPanel() {
   const [ai, setAi] = useState<AiSettings | null>(loadAi)
   const [key, setKey] = useState('')
   const [bad, setBad] = useState(false)
+  const allowance = useAllowance()
+  const [pay, setPay] = useState(paysByCard)
   const models = useQuery({ ...openRouterModelsQuery(), select: goodModels, enabled: ai?.provider === 'openrouter' }).data ?? []
   const update = (s: AiSettings | null) => {
     saveAi(s)
@@ -23,8 +28,35 @@ export function AiSettingsPanel() {
 
   return (
     <div className="flex flex-col gap-4 text-[0.95em] leading-relaxed">
+      {allowance?.on && !ai && (
+        <div className="corner-sm flex flex-col gap-2 bg-matcha/15 px-3 py-2 shadow-[inset_0_0_0_1.5px_var(--color-matcha)]">
+          <p>
+            🎁 <b>Free AI replies today: {allowance.left} of {allowance.of}.</b> Everyone on the street answers whatever you say, in character.{' '}
+            {allowance.paused ? 'They’re resting until tomorrow for now. ' : ''}A new day starts at midnight Tokyo time.
+          </p>
+          {allowance.signedIn ? (
+            <label className="flex items-center gap-2 text-[0.9em]">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--color-kin)]"
+                checked={pay}
+                onChange={(e) => {
+                  setPay(e.target.checked)
+                  setPaysByCard(e.target.checked)
+                }}
+              />
+              <span>
+                When they’re used up, pay {yen(allowance.yen)} a reply from my KAERU card
+                {allowance.balance !== null ? ` (${yen(allowance.balance)} on it)` : ''}. Asks again next visit.
+              </span>
+            </label>
+          ) : (
+            <p className="text-[0.85em] text-paper-dim">Sign in for {FREE_ACCOUNT} a day, and to pay {yen(allowance.yen)} a reply from your card after that.</p>
+          )}
+        </div>
+      )}
       <p>
-        Anyone on the street answers the stock questions for free. <b>Connect your own AI</b> and they’ll answer whatever you say, in character, with a note on your
+        {allowance?.on ? 'Want as many as you like?' : 'Anyone on the street answers the stock questions for free.'} <b>Connect your own AI</b> and they’ll answer whatever you say, in character, with a note on your
         Japanese when something could be more natural. It uses your account, so you pay your provider for what you use (a chat costs about a cent or less).
       </p>
       <p className="corner-sm bg-ink-3 px-3 py-2 text-[0.9em]">

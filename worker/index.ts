@@ -14,21 +14,27 @@
 //   /api/auth/*           signing in and out (Better Auth, worker/auth.ts)
 //   /api/account/*        the signed-in account, and saving a guest into
 //                         it (worker/account.ts)
+//   /api/ai/reply         live AI replies on the game's key: a few free a
+//                         day, then paid from the KAERU card
+//                         (worker/npc-reply.ts)
 // Everything else is the game itself, from the static assets.
 //
-// Nothing here spends money per call on anyone's behalf: live AI chat
-// uses the player's own AI account, straight from the browser
-// (src/game/ai.ts), and voices are made ahead of time. The only paid
-// services are Stripe (the player pays) and the sign-in emails (Resend's
-// free plan, capped per day in worker/auth.ts).
+// The one thing here that spends the game's money per call is
+// /api/ai/reply, and it is capped per player, per network and per day
+// (see worker/npc-reply.ts). Players who bring their own AI call it
+// straight from the browser (src/game/ai.ts); voices are made ahead of
+// time or spoken by the browser. The other paid services are Stripe (the
+// player pays) and the sign-in emails (Resend's free plan, capped per day
+// in worker/auth.ts).
 
 import { account, playerAccess } from './account'
 import { authRoutes } from './auth'
 import { bonds } from './bonds'
-import { card, type CardEnv } from './card'
+import { card } from './card'
+import { npcReply, type AiEnv } from './npc-reply'
 import { trainsLive } from './trains-live'
 
-interface Env extends CardEnv {
+interface Env extends AiEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
@@ -159,6 +165,7 @@ export default {
     if (url.pathname.startsWith('/api/auth/')) return authRoutes(req, env)
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
+    if (url.pathname === '/api/ai/reply') return npcReply(req, env, url)
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)
     return env.ASSETS.fetch(req)
   },

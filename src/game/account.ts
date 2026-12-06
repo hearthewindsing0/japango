@@ -143,6 +143,8 @@ const claim = mutationOptions({
     queryClient.setQueryData(accountQuery().queryKey, (me: Me | null | undefined) => (me ? { ...me, player: r.player, avatar: r.avatar } : me))
     // The guest's card joins the account on its next look.
     void queryClient.invalidateQueries({ queryKey: ['card'] })
+    // Accounts get more free AI replies.
+    void queryClient.invalidateQueries({ queryKey: ['ai', 'allowance'] })
   },
 })
 

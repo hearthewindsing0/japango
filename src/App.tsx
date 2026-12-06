@@ -862,6 +862,11 @@ export default function App() {
                 onWord={setWord}
                 onChat={setChatting}
                 onAiSettings={() => setAiOpen(true)}
+                onSignIn={() => {
+                  setSaveReason('ai')
+                  setAccountOpen(true)
+                }}
+                onCharge={() => setCardOpen(true)}
               />
             )}
             {caption && !book && !(barOpen && inside) && (
@@ -1037,7 +1042,7 @@ export default function App() {
               }
             />
           </Window>
-          <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="AIと話す" subtitle="Talk with your own AI">
+          <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="AIと話す" subtitle="Live conversations">
             <AiSettingsPanel />
           </Window>
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">

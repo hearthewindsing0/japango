@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Button } from '../ui'
+import { FREE_ACCOUNT, FREE_GUEST } from './free-ai'
 import { addPasskey, emailLink, neverAsk, setNeverAsk, signInPasskey, signInWith, signOut, useAccount } from './account'
 
 /** Why the window opened by itself: just arrived, or about to charge the card. */
-export type SaveReason = 'arrived' | 'talked' | 'topup' | 'returning' | null
+export type SaveReason = 'arrived' | 'talked' | 'topup' | 'ai' | 'returning' | null
 
 const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   arrived: {
@@ -17,6 +18,10 @@ const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   returning: {
     ja: 'おかえりなさい！',
     en: 'Welcome back! Sign in the way you did before, and your character, card and stamps come along.',
+  },
+  ai: {
+    ja: 'アカウントでもっと話そう',
+    en: `With an account you get ${FREE_ACCOUNT} free AI replies a day instead of ${FREE_GUEST}, and can pay for more from your card.`,
   },
   topup: {
     ja: 'チャージにはアカウントが必要です',
@@ -152,7 +157,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
       {err && <p className="text-[0.85em] text-shu">{err}</p>}
       {onGuest && (
         <Button variant="outline" onClick={onGuest}>
-          {reason === 'topup' ? 'Not now' : 'Continue as a guest'}
+          {reason === 'topup' || reason === 'ai' ? 'Not now' : 'Continue as a guest'}
         </Button>
       )}
       {(reason === 'arrived' || reason === 'talked') && (

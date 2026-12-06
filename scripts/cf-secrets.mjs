@@ -37,6 +37,10 @@ const FROM = {
   APPLE_CLIENT_ID: 'APPLE_CLIENT_ID',
   APPLE_CLIENT_SECRET: 'APPLE_CLIENT_SECRET',
   RESEND_API_KEY: 'RESEND_API_KEY',
+  // Live AI replies on the game's key (worker/npc-reply.ts). Not the
+  // ANTHROPIC_API_KEY repository secret: that would switch the
+  // Conversations workflow off workload identity.
+  ANTHROPIC_API_KEY: 'ANTHROPIC_WORKER_KEY',
   // Charging the KAERU card (worker/card.ts).
   STRIPE_SECRET_KEY: staging ? 'STAGING_STRIPE_SECRET_KEY' : 'STRIPE_SECRET_KEY',
   STRIPE_WEBHOOK_SECRET: staging ? 'STAGING_STRIPE_WEBHOOK_SECRET' : 'STRIPE_WEBHOOK_SECRET',

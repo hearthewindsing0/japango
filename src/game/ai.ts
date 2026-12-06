@@ -21,7 +21,7 @@ import { listenerFrom, styleOf } from './speech-style'
 export type { Reply, Turn } from './npc-prompt'
 
 /** What the prompt needs to play this person (npc-prompt.ts). */
-function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
+export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
   const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
   return {
     person: {
