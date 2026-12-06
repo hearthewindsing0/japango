@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
+import { Button, ChoiceList, DialogueBox, Subtitle, Furigana, Kbd, cn } from '../ui'
 import { npcReplyMutation, type Turn } from './ai'
 import { useTalkSettings } from '../state/talk'
 import { setChat, useChat } from '../state/chat'
@@ -396,20 +396,38 @@ export function Approach({
           {!mic.listening && h?.tip && <p className="mt-0.5 border-l-4 border-kin pl-2 text-[0.85em] text-ink/80">💡 {h.tip}</p>}
         </div>
       )}
-      <DialogueBox
-        className="w-full"
-        mode="talk"
-        speaker={`${p.family}${p.name}`}
-        speakerIndex={1}
-        text={chat.thinking ? '……' : jaSegments(chat.line.ja, dict)}
-        english={chat.thinking ? undefined : chat.line.en}
-        showEnglish={english}
-        furigana={furigana}
-        typeSpeed={chat.thinking ? 6 : 28}
-        more={bye}
-        onNext={bye ? end : undefined}
-        onWord={pickWord(onWord)}
-      />
+      {compact ? (
+        <Subtitle
+          speaker={`${p.family}${p.name}`}
+          speakerIndex={1}
+          text={chat.thinking ? '……' : jaSegments(chat.line.ja, dict)}
+          english={chat.thinking ? undefined : chat.line.en}
+          showEnglish={english}
+          furigana={furigana}
+          onWord={pickWord(onWord)}
+        >
+          {bye && (
+            <button type="button" onClick={end} className="mt-2 rounded-full bg-black/45 px-4 py-1 text-[0.9em] text-white backdrop-blur-sm hover:bg-black/65">
+              またね · Walk on ▸
+            </button>
+          )}
+        </Subtitle>
+      ) : (
+        <DialogueBox
+          className="w-full"
+          mode="talk"
+          speaker={`${p.family}${p.name}`}
+          speakerIndex={1}
+          text={chat.thinking ? '……' : jaSegments(chat.line.ja, dict)}
+          english={chat.thinking ? undefined : chat.line.en}
+          showEnglish={english}
+          furigana={furigana}
+          typeSpeed={chat.thinking ? 6 : 28}
+          more={bye}
+          onNext={bye ? end : undefined}
+          onWord={pickWord(onWord)}
+        />
+      )}
       {chat.suggest && !bye && !chat.thinking && (
         <button
           type="button"
@@ -445,7 +463,7 @@ export function Approach({
       )}
       {mic.error && !mic.listening && <div className="corner-sm bg-ink-3 px-3 py-1.5 text-sm text-paper">🎤 {mic.error}</div>}
       {!bye && (
-        <div className="corner flex flex-col gap-2 bg-ink/95 p-2 frame">
+        <div className={cn('corner flex flex-col gap-2 p-2', compact ? 'mx-auto w-[min(30rem,100%)] bg-black/40 backdrop-blur-sm' : 'bg-ink/95 frame')}>
           <div className="flex items-center gap-2">
             {mic.supported && (
               <Button

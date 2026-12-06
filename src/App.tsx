@@ -10,7 +10,7 @@ import { LabelLayerSync, Labels } from './game/Labels'
 import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
 import { useAmbience, useSoundCredits } from './game/ambience'
-import { ControlsHelp, DPad, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, StampBook, Toaster, UiRoot, Window, cn, toast } from './ui'
+import { ControlsHelp, DPad, FadeTip, MenuButton, PlaceTitle, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, StampBook, Toaster, UiRoot, Window, cn, toast } from './ui'
 import { JaText, WordPopup, jaSegments, pickWord, type WordPick } from './game/JaText'
 import { Minimap } from './game/Minimap'
 import { isHoliday } from './game/people-flow'
@@ -52,8 +52,8 @@ import { finishSignIn } from './game/ai'
 import { useTalkSettings } from './state/talk'
 import { TalkCaption } from './game/TalkCaption'
 import { useCleanUi, useStill } from './game/clean'
-import { PlaceBanner } from './game/PlaceBanner'
-import { PhoneButton, PhoneMenu } from './game/PhoneMenu'
+import { Compass } from './game/Compass'
+import { PhoneMenu } from './game/PhoneMenu'
 import { Thumbstick } from './game/Thumbstick'
 import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, useAvatar, type Avatar } from './game/avatar'
@@ -528,6 +528,13 @@ export default function App() {
             : null
   readRef.current = { key: readable?.key ?? null, near: !!approachable }
   const shows = (key: string) => !clean || reading === key
+  const tipDone = (k: string) => {
+    try {
+      return localStorage.getItem(k) === 'done'
+    } catch {
+      return false
+    }
+  }
   // Clean screen: the banner says where you are as you get somewhere new.
   const banner = !clean
     ? null
@@ -782,7 +789,9 @@ export default function App() {
               // Talking to someone on a wide screen: off to the side, so
               // their face has the middle (the camera is over your
               // shoulder, and your back takes the other side).
-              chatDock
+              clean
+                ? 'left-1/2 w-[min(46rem,calc(100%-24px))] -translate-x-1/2 items-center'
+                : chatDock
                 ? cn('w-[min(30rem,40%)] items-stretch', chatDock === 'right' ? 'right-3' : 'left-3')
                 : // On a short screen, beside the map instead of under it.
                   hud.height < 430
@@ -790,12 +799,12 @@ export default function App() {
                   : 'left-1/2 w-[min(34rem,calc(100%-24px))] -translate-x-1/2 items-center',
             )}
           >
-            {wordHint && dict && !book && (clean ? chatting : caption || approachable || chatting) && (
+            {!clean && wordHint && dict && !book && (caption || approachable || chatting) && (
               <div className="corner-sm w-full animate-pulse bg-kin px-3 py-1.5 text-sm text-sumi drop-hard-sm motion-reduce:animate-none">
                 👆 Tap an <u>underlined</u> Japanese word for its word card: meaning, kanji and an example.
               </div>
             )}
-            {talkHint && !onboarding && !book && !under && !chatting && !caption && !here && !sign && !door && (!clean || !!approachable) && (
+            {!clean && talkHint && !onboarding && !book && !under && !chatting && !caption && !here && !sign && !door && (
               <div className="corner-sm pointer-events-auto w-full bg-kin px-3 py-1.5 text-sm text-sumi drop-hard-sm">
                 💬 Anyone on the street will talk to you. Walk right up to someone, then press <b>Space</b> or tap the bubble over their head.
               </div>
@@ -821,7 +830,7 @@ export default function App() {
               />
             )}
             {caption && !book && !(barOpen && inside) && (
-              <TalkCaption caption={caption} dict={dict} furigana={furigana} english={english} onWord={showWord} onEnglish={() => setEnglish((v) => !v)} />
+              <TalkCaption subtitles={clean} caption={caption} dict={dict} furigana={furigana} english={english} onWord={showWord} onEnglish={() => setEnglish((v) => !v)} />
             )}
             {readable && reading !== readable.key && !book && !chatting && (
               <button
@@ -1017,7 +1026,40 @@ export default function App() {
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">
             <ControlsHelp controls={HELP} />
           </Window>
-          {clean && banner && !chatting && <PlaceBanner id={banner.id} title={ja(banner.title)} subtitle={banner.subtitle} />}
+          {clean && !chatting && (
+            <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-2 px-16">
+              <Compass focus={focus} marks={rally.filter((d) => !stamps.has(d.id))} visible={!still && !under && !bigMap} />
+              {banner && <PlaceTitle className="mt-[4vh]" id={banner.id} title={ja(banner.title)} subtitle={banner.subtitle} />}
+              <FadeTip
+                id={
+                  talkHint && approachable
+                    ? 'talk'
+                    : wordHint && dict && caption
+                      ? 'word'
+                      : readable && !reading && !tipDone('nakanaka.readHint')
+                        ? 'read'
+                        : null
+                }
+                onDone={(id) => {
+                  try {
+                    localStorage.setItem(id === 'talk' ? 'japango.talkHint' : id === 'word' ? 'japango.wordHint' : 'nakanaka.readHint', 'done')
+                  } catch {
+                    // Shown again next visit; fine.
+                  }
+                }}
+              >
+                {talkHint && approachable
+                  ? coarse
+                    ? 'Tap the 💬 bubble to talk to them.'
+                    : 'Press Space (or click the 💬 bubble) to talk to them.'
+                  : wordHint && caption
+                    ? 'Tap an underlined word for its meaning.'
+                    : coarse
+                      ? 'Tap the card at the bottom to read it.'
+                      : 'Press Space to read it.'}
+              </FadeTip>
+            </div>
+          )}
           {clean && !wide && credits && (
             <div className="absolute top-3 right-3 left-3" onClick={(e) => e.stopPropagation()}>
               {creditsBox}
@@ -1025,7 +1067,7 @@ export default function App() {
           )}
           {clean && !chatting && (
             <div className="absolute top-3 right-3" onClick={(e) => e.stopPropagation()}>
-              <PhoneButton onClick={() => setPhoneOpen(true)} className={cn(bigMap && 'hidden')} />
+              <MenuButton label="Menu (P)" onClick={() => setPhoneOpen(true)} className={cn(bigMap && 'hidden')} />
             </div>
           )}
           {clean && (

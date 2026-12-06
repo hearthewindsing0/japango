@@ -13,29 +13,6 @@ export interface MenuItem {
   onClick: () => void
 }
 
-/**
- * The clean screen's one button: your phone (スマホ). Everything the
- * hotbar held is in here, with the clock, weather and where you are on its
- * lock screen. P opens it.
- */
-export function PhoneButton({ onClick, badge, className }: { onClick: () => void; badge?: ReactNode; className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Phone menu (P)"
-      title="Phone menu (P)"
-      className={cn(
-        'pointer-events-auto relative grid size-12 place-items-center rounded-2xl bg-ink/55 text-[1.5em] text-white shadow-[0_2px_0_rgb(0_0_0/0.35)] backdrop-blur-sm transition-colors hover:bg-ink/80',
-        className,
-      )}
-    >
-      <span aria-hidden>📱</span>
-      {badge && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-shu px-1.5 font-arcade text-[0.32em] leading-[1.9] text-white">{badge}</span>}
-    </button>
-  )
-}
-
 export function PhoneMenu({
   open,
   onOpenChange,
@@ -74,7 +51,7 @@ export function PhoneMenu({
     </button>
   )
   return (
-    <Window open={open} onOpenChange={onOpenChange} width={460} title="スマホ" subtitle="Phone · P closes">
+    <Window open={open} onOpenChange={onOpenChange} width={460} title="メニュー" subtitle="Menu · P closes">
       <div className="flex flex-col gap-4">
         <div className="corner bg-linear-to-br from-ink-3 to-ink-2 px-4 py-3">{lock}</div>
         <div className="grid grid-cols-3 gap-2">{apps.map((it) => tile(it, 'app'))}</div>

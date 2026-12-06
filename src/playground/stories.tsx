@@ -3,6 +3,11 @@ import {
   Badge,
   Button,
   ChoiceList,
+  CompassStrip,
+  FadeTip,
+  MenuButton,
+  PlaceTitle,
+  Subtitle,
   ControlsHelp,
   DEFAULT_CONTROLS,
   DialogueBox,
@@ -787,7 +792,151 @@ export const STORIES: Story[] = [
       </div>
     ),
   }),
+  /* ---------------------------------------------------------------- */
+  story({
+    id: 'subtitle',
+    group: 'Immersive',
+    name: 'Subtitle',
+    component: 'Subtitle',
+    description: 'Dialogue as drama subtitles: no box, white outlined text low on the screen, the speaker in their color, English in a pale line under it. Used for overheard talk and chats on the clean screen.',
+    layout: 'fill',
+    controls: {
+      furigana: { type: 'boolean', default: false },
+      english: { type: 'boolean', default: true },
+      clarity: { type: 'number', default: 1, min: 0, max: 1, step: 0.05 },
+      line: { type: 'number', default: 0, min: 0, max: 2 },
+    },
+    render: (p, log) => {
+      const l = CONVO[p.line % CONVO.length]
+      return (
+        <Street>
+          <div className="absolute inset-x-0 bottom-8 flex justify-center px-6">
+            <Subtitle speaker={l.name} speakerIndex={l.s} text={l.ja} english={l.en} showEnglish={p.english} furigana={p.furigana} clarity={p.clarity} onWord={(k) => log('onWord', k)} />
+          </div>
+        </Street>
+      )
+    },
+  }),
+  story({
+    id: 'place-title',
+    group: 'Immersive',
+    name: 'PlaceTitle',
+    component: 'PlaceTitle',
+    description: 'Where you are, said once: fades in when the id changes (a new street, station or room) and out after `hold` ms. Change the title to replay it.',
+    layout: 'fill',
+    controls: {
+      title: { type: 'text', default: '外苑東通り' },
+      subtitle: { type: 'text', default: 'Gaien-Higashi-dori' },
+      hold: { type: 'number', default: 3500, min: 1000, max: 10000, step: 500 },
+    },
+    render: (p) => (
+      <Street>
+        <div className="absolute inset-x-0 top-[12%] flex justify-center">
+          <PlaceTitle id={p.title} title={p.title} subtitle={p.subtitle} hold={p.hold} />
+        </div>
+      </Street>
+    ),
+  }),
+  story({
+    id: 'fade-tip',
+    group: 'Immersive',
+    name: 'FadeTip',
+    component: 'FadeTip',
+    description: 'A tip that fades in, stays a few seconds and goes by itself. Each id shows once per visit: change the id to see it again.',
+    layout: 'fill',
+    controls: {
+      id: { type: 'text', default: 'talk' },
+      text: { type: 'text', default: 'Press Space (or click the 💬 bubble) to talk to them.' },
+      hold: { type: 'number', default: 6000, min: 1000, max: 15000, step: 500 },
+    },
+    render: (p, log) => (
+      <Street>
+        <div className="absolute inset-x-0 top-[24%] flex justify-center">
+          <FadeTip id={p.id} hold={p.hold} onDone={(id) => log('onDone', id)}>
+            {p.text}
+          </FadeTip>
+        </div>
+      </Street>
+    ),
+  }),
+  story({
+    id: 'compass',
+    group: 'Immersive',
+    name: 'CompassStrip',
+    component: 'CompassStrip',
+    description: 'The map, blended in: a thin strip along the top that shows while you walk. North and the stamps you are after slide across it as you turn.',
+    layout: 'fill',
+    controls: {
+      heading: { type: 'number', default: 20, min: -180, max: 180 },
+      visible: { type: 'boolean', default: true },
+    },
+    render: (p) => (
+      <Street>
+        <div className="absolute inset-x-0 top-3 flex justify-center">
+          <CompassStrip
+            heading={(p.heading * Math.PI) / 180}
+            visible={p.visible}
+            marks={[
+              { id: 'nact', bearing: 0.5, icon: '🎴' },
+              { id: 'hills', bearing: -0.9, icon: '🎴' },
+            ]}
+          />
+        </div>
+      </Street>
+    ),
+  }),
+  story({
+    id: 'menu-button',
+    group: 'Immersive',
+    name: 'MenuButton',
+    component: 'MenuButton',
+    description: 'The one button left on the clean screen: ☰ opens the menu (clock, weather, map, stamps, card, settings).',
+    controls: {},
+    render: (_p, log) => (
+      <div className="rounded-xl bg-linear-to-b from-[#8fb3c9] to-[#c9b89a] p-8">
+        <MenuButton onClick={() => log('onClick')} />
+      </div>
+    ),
+  }),
+  story({
+    id: 'clean-hud',
+    group: 'Screens',
+    name: 'Clean screen',
+    component: 'UiRoot',
+    description: 'The clean screen (?ui=clean): nothing but the world, the ☰ button, the compass while you walk, a place title as you arrive, and subtitles when someone talks.',
+    layout: 'fill',
+    controls: {
+      walking: { type: 'boolean', default: true },
+      talk: { type: 'boolean', default: true },
+      english: { type: 'boolean', default: true },
+    },
+    render: (p, log) => (
+      <Street>
+        <div className="absolute inset-x-0 top-3 flex flex-col items-center gap-2">
+          <CompassStrip heading={0.3} visible={p.walking} marks={[{ id: 'nact', bearing: 0.6, icon: '🎴' }]} />
+          <PlaceTitle className="mt-[4vh]" id="gaien" title="外苑東通り" subtitle="Gaien-Higashi-dori" hold={600000} />
+        </div>
+        <div className="absolute top-3 right-3">
+          <MenuButton onClick={() => log('menu')} />
+        </div>
+        {p.talk && (
+          <div className="absolute inset-x-0 bottom-8 flex justify-center px-6">
+            <Subtitle speaker={CONVO[1].name} speakerIndex={1} text={CONVO[1].ja} english={CONVO[1].en} showEnglish={p.english} />
+          </div>
+        )}
+      </Street>
+    ),
+  }),
 ]
+
+/** The city behind the immersive pieces (the playground's day backdrop). */
+function Street({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative size-full overflow-hidden" style={{ background: `#111 url(${import.meta.env.BASE_URL}playground/day.webp) center / cover` }}>
+      {children}
+    </div>
+  )
+}
 
 function SoundDemo({ log }: { log: (n: string, ...a: unknown[]) => void }) {
   const [muted, setMuted] = useState(false)
