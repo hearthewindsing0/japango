@@ -29,11 +29,17 @@ export const MAX_BALANCE = 50000
  *  Toei (paper tickets are ¥180). Charged when you tap in. */
 export const FARE_YEN = 178
 
+/** One live AI reply on the game's key, once the day's free ones are used
+ *  up (worker/npc-reply.ts). A reply costs the game about $0.0005. */
+export const AI_REPLY_YEN = 10
+
 /** One thing to pay for, by id:
  *    fare:H04           a subway ride from that station number
+ *    ai:reply           one live AI reply (AI_REPLY_YEN)
  *    antnbee:<size>     a beer at Ant 'n Bee, by glass size
  *  Null for anything else. */
 export function priceOf(item: string): { yen: number; ja: string; en: string } | null {
+  if (item === 'ai:reply') return { yen: AI_REPLY_YEN, ja: '会話', en: 'Conversation reply' }
   const fare = /^fare:([A-Z]{1,2}\d{2})$/.exec(item)
   if (fare) return { yen: FARE_YEN, ja: `乗車 ${fare[1]}`, en: `Subway ride from ${fare[1]}` }
   const beer = /^antnbee:([a-z])$/.exec(item)

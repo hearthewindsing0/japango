@@ -3,7 +3,7 @@ import { Button } from '../ui'
 import { addPasskey, emailLink, neverAsk, setNeverAsk, signInPasskey, signInWith, signOut, useAccount } from './account'
 
 /** Why the window opened by itself: just arrived, or about to charge the card. */
-export type SaveReason = 'arrived' | 'talked' | 'topup' | 'returning' | null
+export type SaveReason = 'arrived' | 'talked' | 'topup' | 'ai' | 'returning' | null
 
 const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   arrived: {
@@ -17,6 +17,10 @@ const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   returning: {
     ja: 'おかえりなさい！',
     en: 'Welcome back! Sign in the way you did before, and your character, card and stamps come along.',
+  },
+  ai: {
+    ja: 'アカウントでもっと話そう',
+    en: 'Create an account to top up your KAERU card and continue conversations.',
   },
   topup: {
     ja: 'チャージにはアカウントが必要です',
@@ -56,7 +60,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         <p className="corner-sm bg-matcha px-3 py-2 text-sumi">
           ✅ Saved to your account: <b>{st.email}</b>. Sign in with it on any device to pick up where you left off.
         </p>
-        <p className="text-[0.8em] text-paper-dim">🔒 Your AI key (if you connected one) isn’t part of your account: it stays on this device only.</p>
+        <p className="text-[0.8em] text-paper-dim">🔒 Your own key (if you connected one) isn’t part of your account: it stays on this device only.</p>
         {st.methods.includes('passkey') && (
           <div className="flex flex-col gap-1">
             <Button
@@ -152,7 +156,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
       {err && <p className="text-[0.85em] text-shu">{err}</p>}
       {onGuest && (
         <Button variant="outline" onClick={onGuest}>
-          {reason === 'topup' ? 'Not now' : 'Continue as a guest'}
+          {reason === 'topup' || reason === 'ai' ? 'Not now' : 'Continue as a guest'}
         </Button>
       )}
       {(reason === 'arrived' || reason === 'talked') && (
