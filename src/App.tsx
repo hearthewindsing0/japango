@@ -496,7 +496,7 @@ export default function App() {
   // Something is showing in the bottom-middle stack (talk, a sign, a
   // discovery). On a short screen the "nearby" card steps aside for it, so
   // the left column and the bottom stack never grow into each other.
-  const bottomBusy = !book && !!(caption || here || sign || door || (!under && (approachable || chatting)))
+  const bottomBusy = !book && !!(caption || here || sign || door || (approachable || chatting))
   const tight = hud.height < 640 || hud.width < 520
   // The chat boxes go to the side away from your back (see Player.tsx).
   const chatDock = chatting && !book && hud.width >= 900 && hud.width / hud.height >= 1.25 ? (chatSide === 1 ? 'right' : 'left') : null
@@ -573,7 +573,7 @@ export default function App() {
         </Toy>
         {talk && !under && <Talkers talk={talk} voices={voices} rain={sky.rain > 0.2} />}
         {life && map && !under && <LifePeople life={life} map={map} focus={focus} rain={sky.rain > 0.2} />}
-        {!under && !onboarding && !chatting && !book && (
+        {!onboarding && !chatting && !book && (
           <ApproachMarker near={approachable} map={map} onTap={() => startChat(approachable)} />
         )}
         {onboarding && <TitleCamera map={map} at={map.spawn} distance={TITLE_DIST * LENS} />}
@@ -750,14 +750,14 @@ export default function App() {
                 💬 Anyone on the street will talk to you. Walk right up to someone, then press <b>Space</b> or tap the bubble over their head.
               </div>
             )}
-            {!book && !under && (approachable || chatting) && (
+            {!book && !(barOpen && inside) && (approachable || chatting) && (
               <Approach
                 near={approachable}
                 dict={dict}
                 furigana={furigana}
                 english={english}
                 muted={muted}
-                place={{ where: 'Roppongi', time: `${japaneseTime(now)} (${WEATHER_WORDS[weather.kind].en})` }}
+                place={{ where: inside ? `${inside.nameEn} (${inside.kindEn}, ${inside.floorEn}) in Roppongi` : 'Roppongi', time: `${japaneseTime(now)} (${WEATHER_WORDS[weather.kind].en})` }}
                 onWord={showWord}
                 onTalked={askAfterTalking}
                 onAiSettings={() => setAiOpen(true)}

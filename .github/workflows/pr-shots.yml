@@ -1,0 +1,63 @@
+# One-off: screenshots for the PR (pr-shots/shoot.mjs), committed back to
+# this branch. Removed before review.
+name: PR shots
+
+on:
+  push:
+    branches: [claude/project-thread-eyo2jf]
+    paths: [pr-shots/shoot.mjs, .github/workflows/pr-shots.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Playwright
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null
+          npx playwright install --with-deps chromium
+          cp $GITHUB_WORKSPACE/pr-shots/shoot.mjs /tmp/pw/shoot.mjs
+      - name: Dev server
+        run: |
+          nohup bun run dev --port 5173 --strictPort > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:5173/ >/dev/null && break; sleep 2; done
+          curl -sf http://localhost:5173/tiles/roppongi/manifest.json | head -c 200
+      - name: Shoot
+        run: node /tmp/pw/shoot.mjs ${{ matrix.set }}
+      - run: tail -50 /tmp/vite.log
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.set }}
+          path: pr-shots/out/${{ matrix.set }}
+
+  commit:
+    needs: shoot
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: pr-shots/out
+          pattern: shots-*
+      - name: Commit shots
+        run: |
+          cd pr-shots/out && for d in shots-*; do rm -rf "${d#shots-}"; mv "$d" "${d#shots-}"; done; cd -
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add pr-shots/out
+          git commit -m "PR screenshots (run ${{ github.run_id }})" || exit 0
+          git pull --rebase origin ${{ github.ref_name }} || true
+          git push origin HEAD:${{ github.ref_name }}

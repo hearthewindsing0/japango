@@ -99,7 +99,9 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     while (lat < 1.6 && Math.atan(lat / CHAT_BACK) - Math.atan(lat / (CHAT_BACK + reach)) < apart) lat += 0.1
     // Over the shoulder you picked if there's room, else the other one;
     // closer in if a wall is right behind you.
-    const free = (x: number, y: number) => !circleBlocked(map, x, y, 0.25)
+    // Below the street (in a bar), anywhere over the room's floor will do.
+    const under = focus.current.under && ug ? ug : null
+    const free = (x: number, y: number) => (under ? under.hasSurface(x, y, ground) : !circleBlocked(map, x, y, 0.25))
     let cx = px - fx * 1.2
     let cy = py - fy * 1.2
     let used = chatView.side
@@ -154,7 +156,7 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     const ndcX = x0 + x1 - 1
     const lookYaw = center + (lo + hi) / 2 + Math.atan(ndcX * Math.tan(realHalfW))
     // Up and down: their face a little above the middle of the free room.
-    const faceY = groundAt(map, ax, ay) + CHAT_FACE
+    const faceY = (under ? ground : groundAt(map, ax, ay)) + CHAT_FACE
     const el = Math.atan2(faceY - camY, Math.hypot(ax - cx, ay - cy))
     const frac = Math.min(0.42, Math.max(0.2, y1 * 0.45))
     const lift = Math.atan((1 - 2 * frac) * Math.tan((fov * Math.PI) / 360))
@@ -244,7 +246,7 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
 
     // Talking to someone: turn to face them (the middle of their group).
     const people = chatView.people
-    const chatOn = chatView.on && people.length > 0 && !f.under
+    const chatOn = chatView.on && people.length > 0
     chatView.amount = placed.current ? damp(chatView.amount, chatOn ? 1 : 0, 3.2, dt) : chatOn ? 1 : 0
     if (chatView.amount < 0.002 && !chatOn) chatView.amount = 0
     let gx = 0

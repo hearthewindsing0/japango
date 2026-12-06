@@ -251,6 +251,70 @@ export const ELDER: Bank = {
   ],
 }
 
+/** The bartender at Ant 'n Bee: friendly shop keigo, all about the beer. */
+export const BAR_STAFF: Bank = {
+  greet: [
+    L('いらっしゃいませ！何になさいますか？', 'Welcome! What can I get you?'),
+    L('こんばんは！今日はお一人ですか？', 'Good evening! Just you today?'),
+    L('いらっしゃいませ。ゆっくりしていってくださいね。', 'Welcome. Take your time and relax.'),
+  ],
+  recommend: [
+    L('今日はIPAがおすすめです。香りがすごくいいですよ。', 'I’d recommend the IPA today. It smells amazing.'),
+    L('初めてなら、飲みやすいペールエールはいかがですか？', 'If it’s your first time, how about the easy-drinking pale ale?'),
+    L('黒板のビールは全部日本のクラフトビールなんですよ。', 'All the beers on the blackboard are Japanese craft beers.'),
+    L('迷ったら、ハーフサイズで何種類か飲み比べもできますよ。', 'If you can’t decide, you can try a few in half sizes.'),
+  ],
+  directions: [
+    L('お手洗いは奥の右側です。', 'The restroom is at the back on the right.'),
+    L('駅なら、階段を上がって左にまっすぐです。交差点まですぐですよ。', 'For the station, go up the stairs and straight on to the left. The crossing is close.'),
+    L('テーブル席は奥にございます。お好きな席へどうぞ。', 'The tables are at the back. Sit wherever you like.'),
+  ],
+  topic: [
+    L('おかげさまで、今日はけっこう忙しいです。', 'Thanks for asking, it’s pretty busy today.'),
+    L('元気です！週末はもっと混むんですよ。', 'I’m good! It gets even busier on weekends.'),
+    L('最近、新しいタップが入ったんです。楽しみにしててください。', 'We just got a new beer on tap. Look forward to it.'),
+  ],
+  bye: [
+    L('ありがとうございました！またお越しください。', 'Thank you! Please come again.'),
+    L('階段、急なので気をつけてくださいね。', 'The stairs are steep, so watch your step.'),
+    L('ありがとうございます。いってらっしゃい！', 'Thank you. Have a good one!'),
+  ],
+}
+
+/** Regulars at Ant 'n Bee keep their own manner, but recommend the beer. */
+const BAR_GUEST_RECOMMEND = {
+  polite: [
+    L('ここのIPA、おいしいですよ。ぜひ飲んでみてください。', 'The IPA here is great. You should try it.'),
+    L('黒板のビール、毎週ちょっとずつ変わるんですよ。', 'The beers on the blackboard change a little every week.'),
+    L('ハーフサイズで飲み比べするのが好きなんです。', 'I like trying a few in half sizes.'),
+  ],
+  casual: [
+    L('ここのIPA、マジでうまいよ。飲んでみて！', 'The IPA here is really good. Try it!'),
+    L('迷ったら、バーテンさんにおすすめ聞くといいよ。', 'If you can’t decide, ask the bartender for a pick.'),
+    L('黒ビールもいいよ。けっこう飲みやすい。', 'The dark beer’s good too. Pretty easy to drink.'),
+  ],
+}
+
+/** Someone in Ant 'n Bee: the bartender, or one of the regulars. */
+export function barPerson(id: string, seed: number, look: Look, staff: boolean, female?: boolean): LifePerson {
+  const p = passerby(id, seed, look, female)
+  const a = p.approach!
+  if (staff)
+    return {
+      ...p,
+      age: 24 + (seed % 14),
+      occupation: "bartender at Ant 'n Bee (a basement craft beer bar)",
+      style: { ...p.style!, register: 'keigo' },
+      approach: { ...a, openness: 'chatty', register: 'keigo', topics: ['Japanese craft beer', 'what’s on tap today'], knows: ['the beer list', 'where the restroom is', 'the way to the station'], lines: BAR_STAFF },
+    }
+  const casual = a.register === 'casual'
+  return {
+    ...p,
+    occupation: `${p.occupation}, a regular at Ant 'n Bee`,
+    approach: { ...a, openness: a.openness === 'busy' ? 'polite-brief' : a.openness, topics: ['Japanese craft beer'], lines: { ...a.lines, recommend: casual ? BAR_GUEST_RECOMMEND.casual : BAR_GUEST_RECOMMEND.polite } },
+  }
+}
+
 /** The stock banks, and which voices can say each (by voiceFor's rules:
  *  women's and men's voices, the older ones for older people), so the
  *  voicing scripts don't voice lines nobody can say in that voice. */
@@ -264,6 +328,9 @@ export const BANKS: { bank: Bank; voices: (v: Voice, name: string) => boolean }[
   { bank: ROUGH, voices: (v) => !v.female },
   { bank: SUSU, voices: (v, n) => !v.female && !v.older && n !== '青山龍星' },
   { bank: ELDER, voices: (v) => !!v.female && !!v.older },
+  { bank: BAR_STAFF, voices: (v) => !v.older },
+  { bank: { recommend: BAR_GUEST_RECOMMEND.polite } as Bank, voices: () => true },
+  { bank: { recommend: BAR_GUEST_RECOMMEND.casual } as Bank, voices: (v, n) => !v.older && n !== '青山龍星' },
 ]
 
 /** The stock lines that fit a speech style. */
