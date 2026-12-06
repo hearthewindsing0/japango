@@ -34,6 +34,7 @@ import { nactDoor } from './game/landmarks/Nact'
 import { starbucksDoor } from './game/landmarks/Midtown'
 import { Interiors, type Glass } from './game/Interiors'
 import { BarMenu } from './game/BarMenu'
+import { HumanCheck } from './game/HumanCheck'
 import { CardPanel, TapReader } from './game/CardWindow'
 import { chargeReturn, finishCharge, loadCard, tapGate, useCard } from './game/card'
 import { STARTER_YEN, yen } from './game/shop'
@@ -1183,6 +1184,7 @@ export default function App() {
               }
             />
           )}
+          <HumanCheck />
           <Toaster />
         </UiRoot>
       )}

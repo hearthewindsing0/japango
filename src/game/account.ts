@@ -19,6 +19,7 @@ import { loadAvatar, saveAvatar, type Avatar } from './avatar'
 import { flush as flushBonds } from './bonds'
 import { playerId, setPlayerId } from './progress'
 import { clearStore } from './store'
+import { humanToken } from './turnstile'
 
 export type Method = 'google' | 'apple' | 'email' | 'passkey'
 
@@ -37,6 +38,8 @@ const auth = createAuthClient({
 
 interface Me {
   methods: Method[]
+  /** Turnstile's site key when email links need the human check. */
+  turnstile?: string | null
   user: { email: string; name: string } | null
   player?: string | null
   avatar?: Avatar | null
@@ -208,10 +211,21 @@ export async function signInWith(provider: 'google' | 'apple'): Promise<string |
 /** Emails a sign-in link. null when sent, else what went wrong. */
 export async function emailLink(email: string): Promise<string | null> {
   signingInWith('email')
+  // The human check first, when the server wants one (worker/auth.ts).
+  const key = queryClient.getQueryData<Me | null>(accountQuery().queryKey)?.turnstile
+  let token: string | undefined
+  if (key) {
+    try {
+      token = await humanToken(key, 'sign-in')
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Couldn’t check you’re a person.'
+    }
+  }
   const r = await auth.signIn.magicLink({
     email,
     callbackURL: backTo(),
     errorCallbackURL: backTo(),
+    ...(token && { fetchOptions: { headers: { 'x-captcha-response': token } } }),
   })
   return errorOf(r)
 }
