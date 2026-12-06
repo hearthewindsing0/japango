@@ -18,6 +18,8 @@
 //                         day, then paid from the KAERU card
 //                         (worker/npc-reply.ts)
 // Everything else is the game itself, from the static assets.
+// Off the live site (staging, PR previews) every request first has to
+// carry Cloudflare Access's sign-in (worker/access.ts).
 //
 // The one thing here that spends the game's money per call is
 // /api/ai/reply, and it is capped per player, per network and per day
@@ -27,6 +29,7 @@
 // player pays) and the sign-in emails (Resend's free plan, capped per day
 // in worker/auth.ts).
 
+import { requireAccess, type AccessEnv } from './access'
 import { account, playerAccess } from './account'
 import { authRoutes } from './auth'
 import { bonds } from './bonds'
@@ -34,7 +37,7 @@ import { card } from './card'
 import { npcReply, type AiEnv } from './npc-reply'
 import { trainsLive } from './trains-live'
 
-interface Env extends AiEnv {
+interface Env extends AiEnv, AccessEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
@@ -157,6 +160,11 @@ async function progress(req: Request, env: Env, url: URL) {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
+    // Staging and PR previews are private (worker/access.ts).
+    if (env.STAGE) {
+      const shut = await requireAccess(req, env)
+      if (shut) return shut
+    }
     if (DATA.test(url.pathname)) return data(req, env, url)
     if (url.pathname === '/api/progress') return progress(req, env, url)
     if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES, (p) => playerAccess(req, env, p))
