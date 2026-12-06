@@ -17,11 +17,12 @@ import { englishOf } from './english'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
 import { listenerFrom, styleOf } from './speech-style'
+import { useTalkSettings } from '../state/talk'
 
 export type { Reply, Turn } from './npc-prompt'
 
 /** What the prompt needs to play this person (npc-prompt.ts). */
-function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
+export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
   const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
   return {
     person: {
@@ -59,29 +60,9 @@ export interface AiSettings {
   via: 'signin' | 'key'
 }
 
-const KEY = 'japango.ai'
 const VERIFIER = 'japango.ai.verifier'
 /** Defaults: small, quick and cheap is right for one-line replies. */
 export const DEFAULT_MODEL = { openrouter: 'anthropic/claude-haiku-5.5', anthropic: 'claude-haiku-5-5' }
-
-export function loadAi(): AiSettings | null {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as AiSettings | null
-    return s?.key ? s : null
-  } catch {
-    return null
-  }
-}
-
-export function saveAi(s: AiSettings | null) {
-  try {
-    if (s) localStorage.setItem(KEY, JSON.stringify(s))
-    else localStorage.removeItem(KEY)
-  } catch {
-    // Private window: works until the page closes.
-  }
-  window.dispatchEvent(new Event('japango:ai'))
-}
 
 /** A pasted key: which provider it's for, from its prefix. */
 export function aiFromKey(key: string): AiSettings | null {
@@ -141,7 +122,7 @@ export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   try {
     const { key } = await runMutation(exchangeCode, { code, verifier })
     if (!key) return 'failed'
-    saveAi({ provider: 'openrouter', key, model: DEFAULT_MODEL.openrouter, via: 'signin' })
+    useTalkSettings.getState().setOwnKey({ provider: 'openrouter', key, model: DEFAULT_MODEL.openrouter, via: 'signin' })
     return 'connected'
   } catch {
     return 'failed'
@@ -191,7 +172,7 @@ export async function npcReply(
   }
   if (!res.ok) {
     const msg = typeof body.error === 'string' ? body.error : body.error?.message
-    throw new Error(res.status === 401 ? 'Your AI key was refused. Reconnect it in AI settings.' : (msg ?? `AI request failed (${res.status})`))
+    throw new Error(res.status === 401 ? 'Your key was refused. Reconnect it under 🔑 Own key.' : (msg ?? `They didn’t answer (${res.status}). Try again.`))
   }
   const text = ai.provider === 'anthropic' ? (body.content?.find((c) => c.type === 'text')?.text ?? '') : (body.choices?.[0]?.message?.content ?? '')
   return parseReply(text)

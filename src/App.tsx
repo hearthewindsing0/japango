@@ -47,7 +47,8 @@ import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { AccountPanel, type SaveReason } from './game/AccountWindow'
 import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, shouldAsk, shouldAskAfterTalk, useAccount } from './game/account'
-import { finishSignIn, loadAi } from './game/ai'
+import { finishSignIn } from './game/ai'
+import { useTalkSettings } from './state/talk'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, saveAvatar, type Avatar } from './game/avatar'
@@ -473,15 +474,12 @@ export default function App() {
       })
       .catch(() => {})
   }, [])
-  const [aiOn, setAiOn] = useState(() => !!loadAi())
+  const aiOn = useTalkSettings((s) => !!s.ownKey)
   useEffect(() => {
-    const on = () => setAiOn(!!loadAi())
-    window.addEventListener('japango:ai', on)
     finishSignIn().then((r) => {
-      if (r === 'connected') toast({ title: 'AI connected', body: 'Walk up to anyone and talk: they’ll answer whatever you say.' })
-      else if (r === 'failed') toast({ title: 'OpenRouter sign-in failed', body: 'Try again from AI settings, or paste a key.' })
+      if (r === 'connected') toast({ title: 'Key connected', body: 'Walk up to anyone and talk: they’ll answer whatever you say.' })
+      else if (r === 'failed') toast({ title: 'OpenRouter sign-in failed', body: 'Try again from 🔑 Own key, or paste a key.' })
     })
-    return () => window.removeEventListener('japango:ai', on)
   }, [])
   const spotCaption = useTalk({ map, talk, focus, hour, rain: sky.rain, muted: muted || chatting })
   // A group meeting nearby, when no talking spot is.
@@ -862,6 +860,11 @@ export default function App() {
                 onWord={setWord}
                 onChat={setChatting}
                 onAiSettings={() => setAiOpen(true)}
+                onSignIn={() => {
+                  setSaveReason('ai')
+                  setAccountOpen(true)
+                }}
+                onCharge={() => setCardOpen(true)}
               />
             )}
             {caption && !book && !(barOpen && inside) && (
@@ -982,7 +985,7 @@ export default function App() {
                       },
                     ]
                   : []),
-                { id: 'ai', icon: '🤖', label: aiOn ? 'AI on' : 'AI', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
+                { id: 'ai', icon: '🔑', label: aiOn ? 'Key on' : 'Own key', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
                 { id: 'sound', icon: muted ? '🔇' : '🔊', label: muted ? 'Muted' : 'Sound', shortcut: 'N', active: !muted, onClick: () => setMuted((m) => !m) },
                 ...(coarse
                   ? []
@@ -1037,7 +1040,7 @@ export default function App() {
               }
             />
           </Window>
-          <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="AIと話す" subtitle="Talk with your own AI">
+          <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="会話の設定" subtitle="Conversations">
             <AiSettingsPanel />
           </Window>
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">

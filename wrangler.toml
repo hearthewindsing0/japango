@@ -13,6 +13,11 @@ compatibility_date = "2026-11-01"
 
 # Build the site before every deploy, so Cloudflare's own Git builds work
 # too (they only run `wrangler deploy` / `wrangler versions upload`).
+[vars]
+# Free live AI replies a day for all players together (worker/npc-reply.ts):
+# about $5 at ~$0.0005 a reply. Card-paid replies stop at 4x this.
+AI_DAILY_REPLIES = "10000"
+
 [build]
 command = "bun run build"
 
@@ -52,6 +57,7 @@ workers_dev = true
 
 [env.staging.vars]
 STAGE = "staging"
+AI_DAILY_REPLIES = "1000"
 
 [[env.staging.r2_buckets]]
 binding = "DATA"
@@ -69,6 +75,7 @@ migrations_dir = "migrations"
 # using staging's database and the shared data.
 [env.staging.previews.vars]
 STAGE = "preview"
+AI_DAILY_REPLIES = "1000"
 
 [[env.staging.previews.r2_buckets]]
 binding = "DATA"
