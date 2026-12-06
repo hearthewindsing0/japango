@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HUD_SIZES, setHudSize, usePrefs } from '../state/prefs'
 
 // How big the HUD (map, info boxes, buttons, labels) is drawn.
 //
@@ -7,9 +8,6 @@ import { useEffect, useState } from 'react'
 // and the browser remembers it for the site; we can't undo that from the
 // page, but we can draw the HUD bigger by the same factor so it stays
 // readable.
-
-const KEY = 'japango.hudSize'
-export const HUD_SIZES = [1, 1.25, 1.5, 2, 3, 4]
 
 /** Current overall HUD scale, for code that converts screen coordinates. */
 export let hudScale = 1
@@ -22,13 +20,8 @@ function pageZoom() {
   return Number.isFinite(z) && z > 0.2 && z < 0.92 ? z : 1
 }
 
-function loadSize() {
-  try {
-    const v = Number(localStorage.getItem(KEY))
-    if (HUD_SIZES.includes(v)) return v
-  } catch {
-    // ignore
-  }
+/** The size before the player picks one. */
+function fitSize() {
   // By default, the biggest size that still leaves the HUD room to lay out
   // like a laptop screen (at least 600×560), so boxes don't pile up.
   const fits = HUD_SIZES.filter((s) => window.innerWidth / s >= 600 && window.innerHeight / s >= 560)
@@ -36,7 +29,9 @@ function loadSize() {
 }
 
 export function useHudScale() {
-  const [size, setSize] = useState(loadSize)
+  const picked = usePrefs((s) => s.hudSize)
+  const [fit] = useState(fitSize)
+  const size = picked ?? fit
   const [zoom, setZoom] = useState(pageZoom)
   const [win, setWin] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
   useEffect(() => {
@@ -47,18 +42,11 @@ export function useHudScale() {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEY, String(size))
-    } catch {
-      // ignore
-    }
-  }, [size])
   // Never so big that the HUD's own layout gets smaller than a phone
   // (narrower than 380, or shorter than 460, where boxes start to overlap).
   const scale = Math.max(0.5, Math.min(size / zoom, win.w / 380, win.h / 460))
   hudScale = scale
   const step = (dir: 1 | -1) =>
-    setSize((s) => HUD_SIZES[Math.max(0, Math.min(HUD_SIZES.length - 1, HUD_SIZES.indexOf(s) + dir))] ?? s)
+    setHudSize(HUD_SIZES[Math.max(0, Math.min(HUD_SIZES.length - 1, HUD_SIZES.indexOf(size) + dir))] ?? size)
   return { scale, size, step, width: win.w / scale, height: win.h / scale, labelScale: (1 + (size - 1) * 0.5) / zoom }
 }

@@ -9,7 +9,7 @@ import { HttpError, getJson, sendJson } from '../query/http'
 import { replyRequest, type Reply, type Turn } from './ai'
 import type { AiAllowance } from './free-ai'
 import type { LifePerson } from './life'
-import { playerId } from './progress'
+import { playerId } from '../state/player'
 import { humanToken } from './turnstile'
 
 export const allowanceQuery = () =>
