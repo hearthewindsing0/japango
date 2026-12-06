@@ -80,8 +80,7 @@ others, and `?at=x,y` to start somewhere else.
 
 Places with a Wikipedia article (found through Wikidata, `bun run map:wiki`)
 are marked in the world; walk up to one to read the opening lines of its
-Japanese and English articles. Ten landmarks form a stamp rally (スタンプラリー):
-press B for the stamp book. Shop signs go where Mapillary's detectors saw
+Japanese and English articles. Shop signs go where Mapillary's detectors saw
 store signs, named after the nearest shop in OSM. Q/E or a right-drag turns
 the camera.
 
@@ -264,7 +263,7 @@ The game runs as one Cloudflare Worker (`wrangler.toml`, `worker/index.ts`):
   and `/index/` serve the generated data from the R2 bucket `japango-tiles`
   (see below). Tiles are fetched with the build time in `?v=`, so the CDN
   can cache each version for good.
-- `/api/progress` keeps each player's found places and stamps in the D1
+- `/api/progress` keeps each player's found places in the D1
   database `japango` (`migrations/`). Players are anonymous, identified by a
   random id their browser keeps. The browser keeps its own copy too, so the
   game works the same without the API.
@@ -302,6 +301,30 @@ Staging and previews share the live game's sign-in and ODPT keys but
 never its Stripe keys (see the KAERU card below). Everything here fits the
 Workers Free plan: staging and previews count toward the same daily
 request limit as the live game, and D1 allows 10 databases.
+
+#### Staging is private
+
+Staging and every PR preview sit behind **Cloudflare Access** (Zero Trust,
+free up to 50 people): opening staging.nakanaka.app, its workers.dev
+address or a `pr-N-...` preview asks you to sign in first, and nobody
+else gets past that page. It's set on the `nakanaka-staging` Worker itself
+(dashboard: Workers & Pages → nakanaka-staging → Access tab → protect
+**All traffic** → "Cloudflare account members", so only people on this
+Cloudflare account get in), so it covers every address the Worker has, including new ones.
+
+As a second lock, the staging Worker checks Access's signed token on every
+request (`worker/access.ts`; every file goes through the Worker on
+staging, `run_worker_first = true`), using `ACCESS_TEAM_DOMAIN` and
+`ACCESS_AUD` from `[env.staging.vars]` / `[env.staging.previews.vars]` in
+`wrangler.toml` (both shown on the Worker's Access tab). If Access is ever
+switched off, staging answers 403 instead of opening up.
+
+Nothing automatic reads staging over the web (Deploy production asks
+Cloudflare's API which commit staging runs, and `bun run dev` pulls data
+from the live site), so the Actions don't need an Access key. Stripe's
+test webhook can't reach staging through Access either; staging doesn't
+need it, since players coming back from Checkout are credited straight
+away.
 
 The Actions need the `CLOUDFLARE_API_TOKEN` (Workers, R2, D1 and the
 `nakanaka.app` zone's DNS edit rights) and `CLOUDFLARE_ACCOUNT_ID`
@@ -346,7 +369,7 @@ straight to that address), the other accounts, **Switch account** and **New
 character**. A browser still holding an account's game without its session
 clears that game first (`/api/account?player=` answers `owned`), so a shared
 computer never shows one player's game to the next. Signing in moves the guest into the
-account: found places, stamps and bonds add up (newer bond wins), the card
+account: found places and bonds add up (newer bond wins), the card
 joins the account (if the account already had one, the yen move over), and
 the account's character comes along. After that, that player's data only
 opens with the account's session.
@@ -403,7 +426,8 @@ Setting up Stripe (test mode first):
 
 Staging never uses those two. It has its own pair, **`STAGING_STRIPE_SECRET_KEY`**
 (test keys only; a live key is refused) and **`STAGING_STRIPE_WEBHOOK_SECRET`**,
-from a test-mode webhook at `https://staging.nakanaka.app/api/card/stripe`.
+from a test-mode webhook at `https://staging.nakanaka.app/api/card/stripe`
+(optional: Access keeps Stripe out of staging, see Staging is private).
 
 Players coming back from Checkout get their yen at once (the game confirms
 the session); the webhook covers anyone who closes the tab first. Each
@@ -495,7 +519,7 @@ vermilion / gold accents.
   `A−`/`A+` drive. Popups, windows and toasts follow the same scale.
 - Dark (default) and light themes: `<UiRoot theme="dark" | "light" | "system">`.
   The light theme swaps the ink and paper tokens and darkens the accents;
-  paper cards (word card, stamp book) stay dark text on white in both.
+  paper cards (word card, station signs) stay dark text on white in both.
 - The theme skips Tailwind's preflight reset, so it can sit next to the
   game's own CSS (`src/index.css`) without changing it.
 - Furigana in hand-written text: `六本木[ろっぽんぎ]`; `<Furigana>` turns

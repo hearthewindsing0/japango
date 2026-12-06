@@ -1,0 +1,1262 @@
+"""Builds the base character for Naka Naka: one rigged body with swappable
+hair, clothes and extras, a face with blendable expressions (shape keys),
+and a set of animations. Writes public/characters/base.glb.
+
+Run with Blender 4.2+ (or the `bpy` pip wheel):
+
+    blender -b -P scripts/characters/build_base.py
+    # or: python scripts/characters/build_base.py   (with `pip install bpy`)
+
+Add `-- --blend out.blend` to also save a .blend you can open and refine by
+hand. Everything is made from code so it can be rebuilt and tweaked, but
+the .blend is a normal Blender file: sculpt it, repaint it, swap in Mixamo
+animations (the bones use Mixamo's names), then export glTF from there.
+
+Conventions (Blender): Z up, the character faces -Y, feet at the origin,
+about 1.70 m tall. In glTF/three.js that becomes Y up, facing +Z.
+"""
+
+import math
+import os
+import sys
+
+import bpy  # noqa: I001  (bpy first: it makes bmesh/mathutils importable)
+import bmesh
+from mathutils import Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+OUT = os.path.join(ROOT, 'public', 'characters', 'base.glb')
+argv = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+BLEND = argv[argv.index('--blend') + 1] if '--blend' in argv else None
+
+FPS = 30
+
+# ---------------------------------------------------------------- helpers
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    s = bpy.context.scene
+    s.render.fps = FPS
+
+
+def smoothstep(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+MATS = {}
+
+
+def mat(name, color, rough=0.8):
+    """One material per paint slot. The game repaints by material name."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    c = Vector(int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    srgb = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    bsdf.inputs['Base Color'].default_value = (srgb(c.x), srgb(c.y), srgb(c.z), 1)
+    bsdf.inputs['Roughness'].default_value = rough
+    MATS[name] = m
+    return m
+
+
+def mesh_object(name, verts, faces, material=None, smooth=True):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    me.validate()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    if material:
+        me.materials.append(material)
+    if smooth:
+        for p in me.polygons:
+            p.use_smooth = True
+    return ob
+
+
+def bake(ob, name=None):
+    """Applies an object's modifiers by evaluating it; returns a new object."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = bpy.data.meshes.new_from_object(ev)
+    out = bpy.data.objects.new(name or ob.name, me)
+    bpy.context.scene.collection.objects.link(out)
+    out.matrix_world = ob.matrix_world.copy()
+    bpy.data.objects.remove(ob)
+    if name:
+        out.name = name
+        out.data.name = name
+    for p in out.data.polygons:
+        p.use_smooth = True
+    return out
+
+
+def join(objs, name):
+    """Joins meshes (keeps each one's materials)."""
+    bm = bmesh.new()
+    mats = []
+    for ob in objs:
+        me = ob.data
+        tmp = bmesh.new()
+        tmp.from_mesh(me)
+        tmp.transform(ob.matrix_world)
+        remap = []
+        for m in me.materials:
+            if m not in mats:
+                mats.append(m)
+            remap.append(mats.index(m))
+        for f in tmp.faces:
+            f.material_index = remap[f.material_index] if remap else 0
+        me2 = bpy.data.meshes.new('tmp')
+        tmp.to_mesh(me2)
+        bm.from_mesh(me2)
+        bpy.data.meshes.remove(me2)
+        tmp.free()
+        bpy.data.objects.remove(ob)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for m in mats:
+        me.materials.append(m)
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    for p in me.polygons:
+        p.use_smooth = True
+    return ob
+
+
+def ellipsoid(name, center, radii, material, seg=24, rings=16, shape=None):
+    """A UV sphere scaled to radii; `shape(n) -> scale` can bend it."""
+    verts, faces = [], []
+    for r in range(rings + 1):
+        th = math.pi * r / rings
+        for s in range(seg):
+            ph = 2 * math.pi * s / seg
+            n = Vector((math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)))
+            k = shape(n) if shape else 1.0
+            verts.append(Vector(center) + Vector((n.x * radii[0], n.y * radii[1], n.z * radii[2])) * k)
+    for r in range(rings):
+        for s in range(seg):
+            a = r * seg + s
+            b = r * seg + (s + 1) % seg
+            faces.append((a, b, b + seg, a + seg))
+    ob = mesh_object(name, verts, faces, material)
+    # Weld the poles.
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+def rounded_box(name, center, size, material, bevel=0.3, level=1):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2])) + Vector(center)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(material)
+    bev = ob.modifiers.new('bevel', 'BEVEL')
+    bev.width = min(size) * bevel
+    bev.segments = 3
+    sub = ob.modifiers.new('sub', 'SUBSURF')
+    sub.levels = level - 1
+    sub.render_levels = level - 1
+    return bake(ob, name)
+
+
+# ---------------------------------------------------------------- skeleton
+
+# Mixamo bone names, so Mixamo (or any humanoid) animations retarget by name.
+HEAD_C = Vector((0, 0, 1.50))
+HEAD_R = Vector((0.141, 0.145, 0.172))
+
+A = math.radians(48)  # arms in an A pose
+
+
+def arm_points(side):
+    sh = Vector((0.165 * side, 0.005, 1.262))
+    up = Vector((math.sin(A) * side, 0, -math.cos(A)))
+    el = sh + up * 0.255
+    wr = el + up * 0.225
+    tip = wr + up * 0.14
+    return sh, el, wr, tip
+
+
+def leg_points(side):
+    hip = Vector((0.088 * side, 0.0, 0.875))
+    knee = Vector((0.094 * side, -0.008, 0.485))
+    ankle = Vector((0.1 * side, 0.012, 0.085))
+    ball = Vector((0.1 * side, -0.085, 0.025))
+    toe = Vector((0.1 * side, -0.14, 0.025))
+    return hip, knee, ankle, ball, toe
+
+
+BONES = {}  # name -> (head, tail, parent)
+
+
+def define_bones():
+    B = BONES
+    B['Hips'] = (Vector((0, 0, 0.93)), Vector((0, 0, 1.0)), None)
+    B['Spine'] = (Vector((0, 0, 1.0)), Vector((0, 0, 1.09)), 'Hips')
+    B['Spine1'] = (Vector((0, 0, 1.09)), Vector((0, 0, 1.18)), 'Spine')
+    B['Spine2'] = (Vector((0, 0, 1.18)), Vector((0, 0, 1.30)), 'Spine1')
+    B['Neck'] = (Vector((0, 0, 1.30)), Vector((0, 0.0, 1.375)), 'Spine2')
+    B['Head'] = (Vector((0, 0.0, 1.375)), Vector((0, 0, 1.62)), 'Neck')
+    for side, S in ((1, 'Left'), (-1, 'Right')):
+        sh, el, wr, tip = arm_points(side)
+        B[S + 'Shoulder'] = (Vector((0.03 * side, 0.005, 1.255)), sh, 'Spine2')
+        B[S + 'Arm'] = (sh, el, S + 'Shoulder')
+        B[S + 'ForeArm'] = (el, wr, S + 'Arm')
+        B[S + 'Hand'] = (wr, tip, S + 'ForeArm')
+        hip, knee, ankle, ball, toe = leg_points(side)
+        B[S + 'UpLeg'] = (hip, knee, 'Hips')
+        B[S + 'Leg'] = (knee, ankle, S + 'UpLeg')
+        B[S + 'Foot'] = (ankle, ball, S + 'Leg')
+        B[S + 'ToeBase'] = (ball, toe, S + 'Foot')
+
+
+def make_armature():
+    arm = bpy.data.armatures.new('Rig')
+    ob = bpy.data.objects.new('Rig', arm)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name, (h, t, parent) in BONES.items():
+        eb = arm.edit_bones.new(name)
+        eb.head = h
+        eb.tail = t
+        # Roll so each bone's X axis points along world +X: then a rotation
+        # about X bends forward/back everywhere (see pose() below).
+        eb.align_roll(Vector((0, -1, 0)) if abs((t - h).normalized().y) < 0.9 else Vector((0, 0, 1)))
+    for name, (h, t, parent) in BONES.items():
+        if parent:
+            arm.edit_bones[name].parent = arm.edit_bones[parent]
+            arm.edit_bones[name].use_connect = False
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return ob
+
+
+# Weighting: each vertex goes to the nearest bone segments, blended only
+# near joints. `allow` limits which bones a mesh may use.
+WEIGHT_SEGS = {}
+
+
+def weight_segments():
+    for name, (h, t, _) in BONES.items():
+        WEIGHT_SEGS[name] = [(h, t)]
+    # The pelvis spreads sideways to the hip joints.
+    WEIGHT_SEGS['Hips'] = [(Vector((-0.07, 0, 0.94)), Vector((0.07, 0, 0.94))), (Vector((0, 0, 0.88)), Vector((0, 0, 1.0)))]
+    WEIGHT_SEGS['Head'] = [(Vector((0, 0, 1.40)), Vector((0, 0, 1.62)))]
+    for S in ('Left', 'Right'):
+        h, t, _ = BONES[S + 'UpLeg']
+        WEIGHT_SEGS[S + 'UpLeg'] = [(h + (t - h) * 0.12, t)]
+        h, t, _ = BONES[S + 'Shoulder']
+        WEIGHT_SEGS[S + 'Shoulder'] = [(h + (t - h) * 0.5, t)]
+
+
+def seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+    return (p - (a + ab * t)).length
+
+
+def skin_to(ob, rig, allow=None, fixed=None, sigma=0.018):
+    """Parents ob to the rig with vertex weights. fixed = {bone: 1} for rigid."""
+    names = allow or list(BONES)
+    groups = {n: ob.vertex_groups.new(name=n) for n in names}
+    for v in ob.data.vertices:
+        if fixed:
+            ws = fixed(v.co) if callable(fixed) else fixed
+        else:
+            ds = sorted((min(seg_dist(v.co, a, b) for a, b in WEIGHT_SEGS[n]), n) for n in names)
+            d0 = ds[0][0]
+            ws = {}
+            for d, n in ds[:3]:
+                w = math.exp(-(d - d0) / sigma)
+                if w > 0.02:
+                    ws[n] = w
+        tot = sum(ws.values())
+        for n, w in ws.items():
+            groups[n].add([v.index], w / tot, 'REPLACE')
+    ob.parent = rig
+    mod = ob.modifiers.new('rig', 'ARMATURE')
+    mod.object = rig
+
+
+# ---------------------------------------------------------------- body
+
+BODY_BONES = [n for n in ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [s + p for s in ('Left', 'Right') for p in ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase')]]
+
+
+def catmull(p0, p1, p2, p3, t):
+    t2, t3 = t * t, t * t * t
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+
+
+def tube(ctrl, seg=20, sub=5, cap0=0.6, cap1=0.6):
+    """A smooth closed tube through ctrl = [(pos, rx, ry)], rx sideways and
+    ry front-back. Rounded caps (cap = how far the cap bulges, x radius;
+    0 = flat). Returns (verts, faces)."""
+    P = [Vector(c[0]) for c in ctrl]
+    R = [Vector((c[1], c[2], 0)) for c in ctrl]
+    n = len(P)
+    rings = []
+    for i in range(n - 1):
+        for k in range(sub):
+            t = k / sub
+            idx = lambda j: max(0, min(n - 1, j))
+            pos = catmull(P[idx(i - 1)], P[i], P[i + 1], P[idx(i + 2)], t)
+            rad = catmull(R[idx(i - 1)], R[i], R[i + 1], R[idx(i + 2)], t)
+            rings.append((pos, rad.x, rad.y))
+    rings.append((P[-1], R[-1].x, R[-1].y))
+
+    def frame(i):
+        a = rings[max(0, i - 1)][0]
+        b = rings[min(len(rings) - 1, i + 1)][0]
+        t = (b - a).normalized()
+        front = Vector((0, -1, 0))
+        front = (front - t * front.dot(t)).normalized()
+        side = t.cross(front)
+        return t, side, front
+
+    full = []
+    # Caps: extra rings shrinking on a quarter circle, then a pole.
+    def cap_rings(i, sign, bulge):
+        t, side, front = frame(i)
+        pos, rx, ry = rings[i]
+        out = []
+        steps = 4
+        for k in range(1, steps + 1):
+            ang = k / (steps + 1) * math.pi / 2
+            out.append((pos + t * sign * math.sin(ang) * bulge * rx, rx * math.cos(ang), ry * math.cos(ang), i))
+        out.append((pos + t * sign * bulge * rx, 0.0, 0.0, i))
+        return out
+
+    seq = []
+    if cap0 is not None:
+        seq += list(reversed(cap_rings(0, -1, cap0)))
+    seq += [(r[0], r[1], r[2], i) for i, r in enumerate(rings)]
+    if cap1 is not None:
+        seq += cap_rings(len(rings) - 1, 1, cap1)
+    verts, faces = [], []
+    for pos, rx, ry, fi in seq:
+        t, side, front = frame(fi)
+        for s_ in range(seg):
+            a = 2 * math.pi * s_ / seg
+            verts.append(pos + side * math.cos(a) * rx + front * math.sin(a) * ry)
+    for r in range(len(seq) - 1):
+        for s_ in range(seg):
+            a = r * seg + s_
+            b = r * seg + (s_ + 1) % seg
+            faces.append((a, a + seg, b + seg, b))
+    return verts, faces
+
+
+def body_parts(fem=0.0, sturdy=0.0, slim=0.0, parts=('torso', 'arms', 'legs', 'neck', 'hands'), pad=0.0, arm_to='wrist', leg_to='ankle', hem=0.84, top_to='neck', inner=False):
+    """Tubes for the body or a garment (padded out). Same topology for any
+    fem/sturdy/slim, so those become shape keys."""
+    w = 1 + 0.15 * sturdy - 0.11 * slim
+    core = 0.9 if inner else 1.0
+    tubes = []
+
+    def r(x, y, k=1.0):
+        return x * w * k + pad, y * w * k + pad
+
+    if 'torso' in parts:
+        prof = [
+            (hem, 0.158 + 0.02 * fem, 0.104 + 0.008 * fem, 0.0),
+            (0.92, 0.152 + 0.022 * fem, 0.106 + 0.01 * fem, 0.0),
+            (1.03, 0.13 - 0.016 * fem, 0.092 - 0.004 * fem, 0.0),
+            (1.13, 0.146 - 0.01 * fem, 0.1 + 0.016 * fem, -0.006 - 0.008 * fem),
+            (1.21, 0.156 - 0.018 * fem, 0.098 + 0.004 * fem, 0.0),
+            (1.27, 0.14 - 0.016 * fem, 0.086, 0.006),
+        ]
+        ctrl = []
+        for z, rx, ry, dy in prof:
+            if z < hem - 0.001:
+                continue
+            x_, y_ = r(rx, ry, core)
+            ctrl.append(((0, dy, z), x_, y_))
+        if hem > 0.84:
+            ctrl[0] = ((0, 0, hem), *r(0.155 + 0.02 * fem, 0.104, core))
+        # Shoulder line to the neck: a soft dome.
+        top = [((0, 0.008, 1.305), *r(0.085, 0.07, core))]
+        if top_to == 'collar':
+            top = [((0, 0.008, 1.3), *r(0.09, 0.074))]
+        tubes.append(tube(ctrl + top, seg=24, sub=5, cap0=0.06 if pad else 0.5, cap1=0.25))
+    if 'pelvis' in parts:
+        tubes.append(tube([((0, 0, 0.84), *r(0.15 + 0.02 * fem, 0.102 + 0.008 * fem)), ((0, 0, 0.92), *r(0.148 + 0.022 * fem, 0.104 + 0.01 * fem)), ((0, 0, 1.0), *r(0.134 - 0.006 * fem, 0.095))], seg=24, sub=4, cap0=0.45, cap1=0.15))
+    if 'neck' in parts:
+        tubes.append(tube([((0, 0.008, 1.27), 0.052, 0.052), ((0, 0.01, 1.35), 0.048 - 0.004 * fem, 0.048 - 0.004 * fem), ((0, 0.012, 1.43), 0.045 - 0.004 * fem, 0.045 - 0.004 * fem)], seg=14, sub=3, cap0=0.3, cap1=0.3))
+    if 'arms' in parts:
+        for side in (1, -1):
+            sh, el, wr, tip = arm_points(side)
+            s0 = Vector((0.125 * side, 0.004, 1.252))
+            ctrl = [(s0, *r(0.066, 0.066, core)), (sh, *r(0.066 - 0.008 * fem, 0.064 - 0.008 * fem, 0.5 + 0.5 * core)), ((sh + el) / 2, *r(0.056 - 0.007 * fem, 0.055 - 0.006 * fem))]
+            if arm_to == 'sleeve':
+                tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.12))
+                continue
+            ctrl += [(el, *r(0.047 - 0.005 * fem, 0.046 - 0.005 * fem)), (el + (wr - el) * 0.45, *r(0.044 - 0.005 * fem, 0.041 - 0.005 * fem))]
+            if arm_to == 'cuff':
+                ctrl.append((wr - (wr - el).normalized() * 0.02, *r(0.036 - 0.004 * fem, 0.034 - 0.004 * fem)))
+                tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.15))
+                continue
+            ctrl.append((wr, *r(0.033 - 0.004 * fem, 0.03 - 0.004 * fem)))
+            tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.5))
+    if 'hands' in parts:
+        for side in (1, -1):
+            sh, el, wr, tip = arm_points(side)
+            d = (tip - wr).normalized()
+            k = 1 - 0.08 * fem
+            tubes.append(tube([(wr - d * 0.01, 0.03 * k, 0.026 * k), (wr + d * 0.05, 0.046 * k, 0.022 * k), (wr + d * 0.1, 0.042 * k, 0.02 * k), (wr + d * 0.125, 0.03 * k, 0.016 * k)], seg=14, sub=3, cap0=0.3, cap1=0.9))
+            tb = wr + d * 0.03 + Vector((0, -0.026, 0))
+            tubes.append(tube([(tb, 0.013 * k, 0.013 * k), (tb + d * 0.03 + Vector((0.008 * side, -0.016, 0)), 0.012 * k, 0.012 * k), (tb + d * 0.055 + Vector((0.01 * side, -0.02, 0)), 0.011 * k, 0.011 * k)], seg=10, sub=3, cap0=0.5, cap1=0.9))
+    if 'legs' in parts:
+        for side in (1, -1):
+            hip, knee, ankle, ball, toe = leg_points(side)
+            top = hip + Vector((-0.022 * side, 0, 0.0))
+            ctrl = [(top, *r(0.08 + 0.01 * fem, 0.088 + 0.008 * fem)), (hip + Vector((-0.012 * side, 0, -0.04)), *r(0.088 + 0.01 * fem, 0.094 + 0.008 * fem)), ((hip + knee) / 2 + Vector((0, -0.006, 0)), *r(0.08 + 0.006 * fem, 0.083)), (knee, *r(0.06, 0.062))]
+            if leg_to == 'knee':
+                ctrl[-1] = (hip * 0.3 + knee * 0.7, *r(0.068, 0.07))
+                tubes.append(tube(ctrl, seg=18, sub=4, cap0=0.3, cap1=0.12))
+                continue
+            ctrl += [(knee + (ankle - knee) * 0.33 + Vector((0, 0.01, 0)), *r(0.06 - 0.004 * fem, 0.064 - 0.004 * fem)), (ankle + Vector((0, 0, 0.03)), *r(0.04 - 0.003 * fem, 0.042 - 0.003 * fem))]
+            tubes.append(tube(ctrl, seg=18, sub=4, cap0=0.3, cap1=0.3 if pad else 0.6))
+    verts, faces = [], []
+    for vs, fs in tubes:
+        o = len(verts)
+        verts += vs
+        faces += [tuple(i + o for i in f) for f in fs]
+    return verts, faces
+
+
+BUILD_KEYS = {'feminine': {'fem': 1.0}, 'sturdy': {'sturdy': 1.0}, 'slim': {'slim': 1.0}}
+
+
+def body_variant(name, material, keys=None, **kw):
+    vs, fs = body_parts(**kw)
+    ob = mesh_object(name, vs, fs, material)
+    ob.shape_key_add(name='Basis', from_mix=False)
+    for key, args in BUILD_KEYS.items():
+        kv, _ = body_parts(**{**kw, **args})
+        sk = ob.shape_key_add(name=key, from_mix=False)
+        sk.value = 0.0
+        for i, v in enumerate(kv):
+            sk.data[i].co = v
+    return ob
+
+
+# ---------------------------------------------------------------- head & face
+
+
+def head_shape(n):
+    # Narrower jaw, a fuller back of the skull, a soft chin.
+    k = 1.0
+    if n.z < 0:
+        k *= 1 - 0.16 * (-n.z) ** 1.4 * (1 - abs(n.y) * 0.3)
+    if n.y > 0:
+        k *= 1 + 0.04 * n.y * max(0, n.z + 0.3)
+    return k
+
+
+def make_head(skin):
+    head = ellipsoid('HeadMesh', HEAD_C, HEAD_R, skin, seg=40, rings=28, shape=head_shape)
+    nose = ellipsoid('nose', HEAD_C + Vector((0, -0.137, -0.055)), (0.0115, 0.012, 0.012), skin, 12, 8)
+    ears = [ellipsoid('ear', HEAD_C + Vector((0.137 * s, 0.006, -0.014)), (0.02, 0.024, 0.035), skin, 12, 8) for s in (1, -1)]
+    # Not 'Head': that's the bone, and three.js binds skeletons by name.
+    return join([head, nose] + ears, 'HeadMesh')
+
+
+class Face:
+    """Facial features drawn onto the head as thin strips, with shape keys."""
+
+    def __init__(self, head):
+        self.bvh = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get())
+        self.parts = []  # (material, n_verts, faces) in order
+        self.basis = []
+        self.keys = {}
+
+    def on(self, x, z, lift):
+        hit = self.bvh.ray_cast(Vector((x, -0.5, z)), Vector((0, 1, 0)))
+        p, n = hit[0], hit[1]
+        if p is None:
+            return Vector((x, -0.12, z))
+        return p + n * lift
+
+    def strip(self, material, cols, fn, cx, cz, hw, lift, keys, rows=5):
+        """A strip of `cols` columns. fn(shape) -> list of (x, top, bottom)
+        in units of hw around (cx, cz). Each column has `rows` points from
+        top to bottom, so big shapes still hug the curved face."""
+        start = len(self.basis)
+
+        def place(shape):
+            out = []
+            for x, t, b in fn(shape):
+                for r in range(rows):
+                    out.append(self.on(cx + x * hw, cz + lerp(t, b, r / (rows - 1)) * hw, lift))
+            return out
+
+        self.basis += place('basis')
+        faces = []
+        for i in range(cols - 1):
+            for r in range(rows - 1):
+                a = start + i * rows + r
+                faces.append((a, a + rows, a + rows + 1, a + 1))
+        self.parts.append((material, faces))
+        for k in keys:
+            self.keys.setdefault(k, {})
+            self.keys[k][start] = place(k)
+
+    def build(self):
+        verts = self.basis
+        faces, mats, mat_idx = [], [], []
+        for m, fs in self.parts:
+            if m not in mats:
+                mats.append(m)
+            faces += fs
+            mat_idx += [mats.index(m)] * len(fs)
+        ob = mesh_object('Face', verts, faces)
+        for m in mats:
+            ob.data.materials.append(m)
+        for p, i in zip(ob.data.polygons, mat_idx):
+            p.material_index = i
+        # Flip faces toward the camera (strips are flat to the head).
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        for f in bm.faces:
+            f.normal_update()
+            if f.normal.y > 0:
+                f.normal_flip()
+        bm.to_mesh(ob.data)
+        bm.free()
+        ob.shape_key_add(name='Basis', from_mix=False)
+        for k, parts in self.keys.items():
+            sk = ob.shape_key_add(name=k, from_mix=False)
+            sk.value = 0.0
+            for start, pts in parts.items():
+                for j, p in enumerate(pts):
+                    sk.data[start + j].co = p
+        return ob
+
+
+COLS = 13
+
+
+def xs(cols=COLS):
+    return [-1 + 2 * i / (cols - 1) for i in range(cols)]
+
+
+def oval(rx=1.0, ry=1.25, dx=0.0, dy=0.0):
+    return [(dx + x * rx, dy + ry * math.sqrt(max(0, 1 - x * x)), dy - ry * math.sqrt(max(0, 1 - x * x))) for x in xs()]
+
+
+def band(mid, thick, wx=1.0, dx=0.0):
+    out = []
+    for x in xs():
+        m = mid(x)
+        t = thick * (0.35 + 0.65 * math.sqrt(max(0, 1 - x * x)))
+        out.append((dx + x * wx, m + t, m - t))
+    return out
+
+
+def point(dx=0.0, dy=0.0):
+    return [(dx, dy, dy) for _ in xs()]
+
+
+def eye_fn(side):
+    look = {'lookLeft': (0.32 * 1, 0), 'lookRight': (-0.32, 0), 'lookUp': (0, 0.3), 'lookDown': (0, -0.3)}
+
+    def fn(shape):
+        if shape in look:
+            dx, dy = look[shape]
+            return oval(dx=dx, dy=dy)
+        if shape == 'blink':
+            return band(lambda x: -0.55 - 0.28 * (1 - x * x), 0.12, 1.08)
+        if shape == 'happy':  # ^ ^
+            return band(lambda x: -0.25 + 0.6 * (1 - x * x), 0.17, 1.05)
+        if shape == 'wide':
+            return oval(1.12, 1.4)
+        if shape == 'halfLid':  # flat tired/annoyed top
+            o = oval()
+            return [(x, min(t, 0.15), b) for x, t, b in o]
+        if shape == 'sadLid':  # droops toward the outside
+            o = oval()
+            return [(x, min(t, 0.55 - 0.6 * x * side), b) for x, t, b in o]
+        return oval()
+
+    return fn
+
+
+def highlight_fn(side):
+    look = {'lookLeft': (0.32, 0), 'lookRight': (-0.32, 0), 'lookUp': (0, 0.3), 'lookDown': (0, -0.3)}
+
+    def fn(shape):
+        dx, dy = look.get(shape, (0, 0))
+        hx, hy = -0.32 * side + dx, 0.5 + dy
+        if shape in ('blink', 'happy', 'halfLid'):
+            return point(hx, -0.1)
+        if shape == 'wide':
+            return oval(0.26, 0.26, hx * 1.1, hy * 1.1)
+        return oval(0.3, 0.3, hx, hy)
+
+    return fn
+
+
+def brow_fn(side):
+    # x runs left->right in the character's view; inner = toward the nose.
+    def inner(x):
+        return -x * side  # +1 at the inner end
+
+    def fn(shape):
+        if shape == 'browUp':
+            return band(lambda x: 0.55 + 0.25 * (1 - x * x), 0.17)
+        if shape == 'browAngry':
+            return band(lambda x: -0.1 - 0.45 * inner(x), 0.19)
+        if shape == 'browWorried':
+            return band(lambda x: 0.05 + 0.45 * inner(x) + 0.1 * (1 - x * x), 0.17)
+        if shape == 'browDown':
+            return band(lambda x: -0.3, 0.2)
+        return band(lambda x: 0.12 * (1 - x * x), 0.17)
+
+    return fn
+
+
+def mouth_fn(shape):
+    if shape == 'smile':
+        return band(lambda x: -0.35 * (1 - x * x), 0.13, 1.25)
+    if shape == 'laugh':  # open D
+        return [(x * 1.3, 0.12 - 0.15 * (1 - x * x), 0.12 - 0.15 * (1 - x * x) - 1.25 * math.sqrt(max(0, 1 - x * x))) for x in xs()]
+    if shape == 'frown':
+        return band(lambda x: 0.28 * (1 - x * x) - 0.1, 0.12, 0.95)
+    if shape == 'pout':
+        return band(lambda x: 0.06, 0.16, 0.6)
+    if shape == 'wavy':
+        return band(lambda x: 0.13 * math.sin(x * math.pi * 2.0), 0.1, 1.05)
+    if shape == 'mouthO':
+        return oval(0.5, 0.62, 0, -0.15)
+    if shape == 'aa':
+        return oval(0.8, 0.7, 0, -0.25)
+    if shape == 'ih':
+        return oval(0.95, 0.28, 0, -0.08)
+    if shape == 'ee':
+        return [(x * 1.15, 0.05 - 0.05 * (1 - x * x), 0.05 - 0.35 * math.sqrt(max(0, 1 - x * x)) - 0.08) for x in xs()]
+    if shape == 'oh':
+        return oval(0.6, 0.6, 0, -0.18)
+    if shape == 'ou':
+        return oval(0.38, 0.38, 0, -0.08)
+    return band(lambda x: -0.14 * (1 - x * x), 0.14)
+
+
+def tongue_fn(shape):
+    if shape == 'laugh':
+        return [(x * 0.75, -0.9 + 0.18 * (1 - x * x), -0.9 - 0.25 * math.sqrt(max(0, 1 - x * x))) for x in xs()]
+    if shape == 'aa':
+        return [(x * 0.45, -0.68 + 0.08 * (1 - x * x), -0.75 - 0.13 * math.sqrt(max(0, 1 - x * x))) for x in xs()]
+    return point(0, -0.2)
+
+
+def blush_fn(shape):
+    if shape == 'blush':
+        return oval(1.0, 0.55)
+    return point()
+
+
+def sweat_fn(shape):
+    if shape == 'sweat':  # a drop: round bottom, pointed top
+        out = []
+        for x in xs():
+            r = math.sqrt(max(0, 1 - x * x))
+            out.append((x * 0.55, -0.1 + (1 - abs(x)) ** 1.6 * 1.1 + 0.0, -0.1 - r * 0.55))
+        return out
+    return point(0, 0.3)
+
+
+FACE_KEYS_EYE = ['blink', 'happy', 'wide', 'halfLid', 'sadLid', 'lookLeft', 'lookRight', 'lookUp', 'lookDown']
+FACE_KEYS_BROW = ['browUp', 'browAngry', 'browWorried', 'browDown']
+FACE_KEYS_MOUTH = ['smile', 'laugh', 'frown', 'pout', 'wavy', 'mouthO', 'aa', 'ih', 'ee', 'oh', 'ou']
+
+
+def make_face(head):
+    ink = mat('eye', '#2b211d', 0.35)
+    shine = mat('eyeShine', '#ffffff', 0.2)
+    brow = mat('brow', '#3a2a22')
+    mouth = mat('mouth', '#6e3434')
+    tongue = mat('tongue', '#e27b7b')
+    blush = mat('blush', '#ff8f9a')
+    sweat = mat('sweat', '#9fd8ff', 0.1)
+    f = Face(head)
+    ez, ex = HEAD_C.z - 0.014, 0.055
+    for side in (1, -1):
+        f.strip(ink, COLS, eye_fn(side), ex * side, ez, 0.023, 0.0015, FACE_KEYS_EYE)
+        f.strip(shine, COLS, highlight_fn(side), ex * side, ez, 0.023, 0.0030, FACE_KEYS_EYE)
+        f.strip(brow, COLS, brow_fn(side), ex * side * 1.08, ez + 0.046, 0.028, 0.0025, FACE_KEYS_BROW)
+        f.strip(blush, COLS, blush_fn, 0.086 * side, ez - 0.04, 0.024, 0.0012, ['blush'])
+    f.strip(mouth, COLS, mouth_fn, 0, HEAD_C.z - 0.094, 0.024, 0.0015, FACE_KEYS_MOUTH)
+    f.strip(tongue, COLS, tongue_fn, 0, HEAD_C.z - 0.094, 0.024, 0.0028, ['laugh', 'aa'])
+    f.strip(sweat, COLS, sweat_fn, 0.11, HEAD_C.z + 0.06, 0.017, 0.006, ['sweat'])
+    return f.build()
+
+
+# ---------------------------------------------------------------- hair
+
+HEAD_BVH = None
+
+
+def head_radius(n):
+    hit = HEAD_BVH.ray_cast(HEAD_C + n * 0.5, -n)
+    return (hit[0] - HEAD_C).length if hit[0] else HEAD_R.z
+
+
+def hair_shell(name, material, hairline, thick, seg=64, rings=44, extra=None):
+    """A shell over the skull: where hairline(n) says there's hair it sits
+    `thick` out from the head, elsewhere it tucks just inside the head."""
+
+    def shape(n):
+        f, u = -n.y, n.z
+        h = hairline(n)
+        m = smoothstep(h - 0.05, h + 0.05, u)
+        r = head_radius(n)
+        t = thick(n) if callable(thick) else thick
+        k = (r + lerp(-0.02, t, m)) / 1.0
+        if extra:
+            k += extra(n) * m
+        return k
+
+    verts, faces = [], []
+    for r in range(rings + 1):
+        th = math.pi * r / rings
+        for s in range(seg):
+            ph = 2 * math.pi * s / seg
+            n = Vector((math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)))
+            verts.append(HEAD_C + n * shape(n))
+    for r in range(rings):
+        for s in range(seg):
+            a = r * seg + s
+            b = r * seg + (s + 1) % seg
+            faces.append((a, b, b + seg, a + seg))
+    ob = mesh_object(name, verts, faces, material)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+def fringe_line(n, base, scallop=0.05, count=5.0, part=0.0):
+    """Hairline height (n.z) on the forehead with soft scallops."""
+    ang = math.atan2(n.x, -n.y)
+    return base + scallop * abs(math.sin(ang * count)) + part * n.x
+
+
+def hairline_mix(n, front, back, a=0.25, b=0.7):
+    return lerp(back, front, smoothstep(a, b, -n.y))
+
+
+def make_hair(styles=None):
+    hair = mat('hair', '#2a211c', 0.6)
+    out = {}
+
+    def short(n):
+        return hairline_mix(n, fringe_line(n, 0.37, 0.07, 6), lerp(-0.45, -0.05, smoothstep(-0.2, 0.25, -n.y)))
+
+    out['short'] = hair_shell('Hair_short', hair, short, lambda n: 0.016 + 0.012 * max(0, n.z))
+    out['buzz'] = hair_shell('Hair_buzz', hair, lambda n: hairline_mix(n, 0.5, lerp(-0.4, 0.1, smoothstep(-0.2, 0.3, -n.y))), 0.005)
+
+    def spiky_t(n):
+        ang = math.atan2(n.x, -n.y)
+        el = math.asin(max(-1, min(1, n.z)))
+        sp = abs(math.sin(ang * 4.5) * math.sin(el * 7 + 0.6))
+        return 0.018 + 0.05 * sp**3 * max(0, n.z + 0.2)
+
+    out['spiky'] = hair_shell('Hair_spiky', hair, short, spiky_t)
+
+    def side(n):
+        return hairline_mix(n, 0.38 + 0.24 * n.x / 0.8 + 0.04 * abs(math.sin(math.atan2(n.x, -n.y) * 3)), lerp(-0.45, -0.05, smoothstep(-0.2, 0.25, -n.y)))
+
+    out['side'] = hair_shell('Hair_side', hair, side, lambda n: 0.018 + 0.018 * max(0, n.z) + 0.012 * max(0, -n.x) * max(0, n.z))
+
+    def bob(n):
+        return hairline_mix(n, fringe_line(n, 0.31, 0.05, 7), -0.78, 0.5, 0.62)
+
+    def bob_t(n):
+        return 0.018 + 0.03 * smoothstep(0.1, -0.7, n.z)
+
+    out['bob'] = hair_shell('Hair_bob', hair, bob, bob_t)
+
+    # Long hair: the bob plus a curtain down the back.
+    long_top = hair_shell('Hair_long', hair, lambda n: hairline_mix(n, fringe_line(n, 0.33, 0.05, 6, -0.12), -0.8, 0.5, 0.62), 0.018)
+    curtain = ellipsoid('curtain', (0, 0.1, 1.3), (0.165, 0.06, 0.23), hair, 28, 18, shape=lambda n: 1 + 0.25 * max(0, n.z))
+    locks = [ellipsoid('lock', (0.122 * s, -0.035, 1.38), (0.034, 0.044, 0.125), hair, 16, 12) for s in (1, -1)]
+    out['long'] = join([long_top, curtain] + locks, 'Hair_long')
+
+    swept = lambda n: hairline_mix(n, 0.42 + 0.03 * abs(math.sin(math.atan2(n.x, -n.y) * 9)), lerp(-0.5, -0.1, smoothstep(-0.2, 0.3, -n.y)))
+    pt = hair_shell('Hair_ponytail', hair, swept, 0.014)
+    tie = ellipsoid('tie', (0, 0.156, 1.57), (0.026, 0.02, 0.026), hair, 12, 8)
+    tail = ellipsoid('tail', (0, 0.185, 1.43), (0.045, 0.045, 0.13), hair, 20, 14, shape=lambda n: 1 - 0.35 * max(0, -n.z))
+    out['ponytail'] = join([pt, tie, tail], 'Hair_ponytail')
+
+    bn = hair_shell('Hair_bun', hair, swept, 0.014)
+    ball = ellipsoid('bun', (0, 0.075, 1.695), (0.062, 0.058, 0.056), hair, 20, 14)
+    out['bun'] = join([bn, ball], 'Hair_bun')
+    return out
+
+
+# ---------------------------------------------------------------- clothes & extras
+
+
+def make_clothes(rig):
+    """Garments are the body graph cut and padded out, so they follow the
+    same bones and shape keys."""
+    top = mat('top', '#e5484d', 0.85)
+    bottom = mat('bottom', '#2b3445', 0.85)
+    accent = mat('accent', '#f0b429', 0.7)
+    trim = mat('trim', '#f4f1e8', 0.8)
+    shoes = mat('shoes', '#ece8df', 0.6)
+    out = {}
+    kw_top = dict(parts=('torso', 'arms'), hem=0.86, top_to='collar')
+    out['Top_tee'] = body_variant('Top_tee', top, pad=0.008, arm_to='sleeve', **kw_top)
+    out['Top_long'] = body_variant('Top_long', top, pad=0.008, arm_to='cuff', **kw_top)
+    out['Top_jacket'] = body_variant('Top_jacket', top, pad=0.016, arm_to='cuff', parts=('torso', 'arms'), hem=0.8, top_to='collar')
+    out['Pants'] = body_variant('Pants', bottom, pad=0.006, parts=('legs', 'pelvis'))
+    out['Shorts'] = body_variant('Shorts', bottom, pad=0.006, parts=('legs', 'pelvis'), leg_to='knee')
+
+    # Skirt and dress: a flared cone from the waist, weighted to hips + thighs.
+    def skirt(name, material, z0, z1, r0, r1):
+        verts, faces = [], []
+        seg, rings = 40, 8
+        for r in range(rings + 1):
+            t = r / rings
+            z = lerp(z0, z1, t)
+            rad = lerp(r0, r1, t**0.8)
+            for s in range(seg):
+                a = 2 * math.pi * s / seg
+                verts.append((math.cos(a) * rad, math.sin(a) * rad * 0.78, z))
+        for r in range(rings):
+            for s in range(seg):
+                a, b = r * seg + s, r * seg + (s + 1) % seg
+                faces.append((a, b, b + seg, a + seg))
+        ob = mesh_object(name, verts, faces, material)
+        sol = ob.modifiers.new('sol', 'SOLIDIFY')
+        sol.thickness = 0.008
+        return bake(ob, name)
+
+    out['Skirt'] = skirt('Skirt', bottom, 0.97, 0.6, 0.165, 0.23)
+    out['Dress_skirt'] = skirt('Dress_skirt', top, 0.93, 0.52, 0.17, 0.245)
+
+    # Hood (on the upper back), collar, shirt placket, hoodie strings.
+    out['Hood'] = ellipsoid('Hood', (0, 0.1, 1.29), (0.13, 0.065, 0.065), top, 24, 14, shape=lambda n: 1 + 0.2 * max(0, n.z))
+    out['Collar'] = join(
+        [rounded_box('c', (0.048 * s, -0.062, 1.305), (0.075, 0.02, 0.035), trim, 0.35) for s in (1, -1)],
+        'Collar',
+    )
+    for ob, s in zip([], []):
+        pass
+    out['Lapels'] = join([rounded_box('l', (0.065 * s, -0.118, 1.18), (0.035, 0.012, 0.13), accent, 0.3) for s in (1, -1)], 'Lapels')
+    out['Strings'] = join([rounded_box('s', (0.03 * s, -0.12, 1.22), (0.006, 0.006, 0.07), trim, 0.45) for s in (1, -1)], 'Strings')
+
+    # Shoes.
+    sh = []
+    for side in (1, -1):
+        hip, knee, ankle, ball, toe = leg_points(side)
+        sh.append(rounded_box('shoe', (ankle.x, -0.04, 0.048), (0.1, 0.25, 0.096), shoes, 0.4))
+    out['Shoes'] = join(sh, 'Shoes')
+    return out
+
+
+def make_extras():
+    accent = mat('accent', '#f0b429', 0.7)
+    frame = mat('frame', '#2a2320', 0.4)
+    out = {}
+    # Glasses: round or square rims floating just off the face.
+    for kind in ('round', 'square'):
+        parts = []
+        for side in (1, -1):
+            c = Vector((0.055 * side, -0.152, HEAD_C.z - 0.012))
+            bm = bmesh.new()
+            seg = 24
+            ring = []
+            for i in range(seg):
+                a = 2 * math.pi * i / seg
+                if kind == 'round':
+                    x, z = math.cos(a) * 0.033, math.sin(a) * 0.03
+                else:
+                    x = max(-1, min(1, math.cos(a) * 1.5)) * 0.036
+                    z = max(-1, min(1, math.sin(a) * 1.5)) * 0.027
+                ring.append(c + Vector((x, 0.0 - 0.012 * (x * side * 20) ** 2 * 0.0, z)))
+            me = bpy.data.meshes.new('rim')
+            me.from_pydata([tuple(p) for p in ring], [(i, (i + 1) % seg) for i in range(seg)], [])
+            ob = bpy.data.objects.new('rim', me)
+            bpy.context.scene.collection.objects.link(ob)
+            me.materials.append(frame)
+            ob.modifiers.new('skin', 'SKIN')
+            for d in me.skin_vertices[0].data:
+                d.radius = (0.0035, 0.0035)
+            sub = ob.modifiers.new('sub', 'SUBSURF')
+            sub.levels = 0
+            parts.append(bake(ob, 'rim'))
+            # Temple arm back to the ear.
+            parts.append(rounded_box('temple', (0.097 * side, -0.075, HEAD_C.z - 0.002), (0.006, 0.15, 0.006), frame, 0.4, 1))
+        parts.append(rounded_box('bridge', (0, -0.155, HEAD_C.z - 0.002), (0.03, 0.006, 0.006), frame, 0.4, 1))
+        out['Glasses_' + kind] = join(parts, 'Glasses_' + kind)
+
+    # Cap: dome + brim. Beanie: dome + folded band.
+    cap = ellipsoid('cap', HEAD_C + Vector((0, 0.005, 0.03)), (0.172, 0.178, 0.17), accent, 32, 20, shape=lambda n: 1 if n.z > -0.05 else 0.0001)
+    brim = ellipsoid('brim', HEAD_C + Vector((0, -0.19, 0.045)), (0.11, 0.09, 0.009), accent, 24, 8)
+    out['Hat_cap'] = join([cap, brim], 'Hat_cap')
+    bean = ellipsoid('bean', HEAD_C + Vector((0, 0.008, 0.04)), (0.172, 0.178, 0.18), accent, 32, 20, shape=lambda n: 1 if n.z > -0.15 else 0.0001)
+    band = ellipsoid('band', HEAD_C + Vector((0, 0.008, 0.005)), (0.18, 0.186, 0.045), accent, 32, 8)
+    pom = ellipsoid('pom', HEAD_C + Vector((0, 0.01, 0.225)), (0.032, 0.032, 0.03), accent, 12, 8)
+    out['Hat_beanie'] = join([bean, band, pom], 'Hat_beanie')
+
+    bag = mat('bag', '#f0b429', 0.75)
+    out['Backpack'] = join(
+        [
+            rounded_box('pack', (0, 0.18, 1.12), (0.24, 0.12, 0.3), bag, 0.3),
+            rounded_box('pocket', (0, 0.245, 1.06), (0.16, 0.04, 0.12), bag, 0.35),
+        ]
+        + [rounded_box('strap', (0.075 * s, -0.112, 1.16), (0.032, 0.014, 0.2), bag, 0.3) for s in (1, -1)]
+        + [rounded_box('strapTop', (0.075 * s, -0.0, 1.282), (0.034, 0.22, 0.014), bag, 0.3) for s in (1, -1)],
+        'Backpack',
+    )
+    return out
+
+
+# ---------------------------------------------------------------- animation
+
+
+def rest_rot(rig, bone):
+    return rig.data.bones[bone].matrix_local.to_quaternion()
+
+
+def world_q(axis, deg):
+    return Quaternion(Vector(axis), math.radians(deg))
+
+
+def set_pose(rig, pose, frame):
+    """pose: {bone: [(axis, degrees), ...]} with axes in the rest frame.
+    Positive X bends forward (spine, head, knees backward for legs: use
+    negative to swing a leg forward). Arms hang by +Y (left) / -Y (right)."""
+    for pb in rig.pose.bones:
+        q = Quaternion()
+        local = Quaternion()
+        for axis, deg in pose.get(pb.name, []):
+            if axis == HINGE:
+                # About the bone's own X: a hinge (elbows, wrists), + forward.
+                local = Quaternion((1, 0, 0), math.radians(deg)) @ local
+            else:
+                q = world_q(axis, deg) @ q
+        R = rest_rot(rig, pb.name)
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = R.inverted() @ q @ R @ local
+        pb.keyframe_insert('rotation_quaternion', frame=frame)
+    hips = rig.pose.bones['Hips']
+    hips.location = pose.get('_hips', (0, 0, 0))
+    hips.keyframe_insert('location', frame=frame)
+
+
+X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+HINGE = 'hinge'
+ARM_DOWN = 34  # from the A pose to arms by the sides
+
+
+def base_pose(t=0.0, breathe=1.0):
+    b = math.sin(t * 2 * math.pi) * breathe
+    return {
+        'Spine1': [(X, -1.2 * b)],
+        'Spine2': [(X, -1.0 * b)],
+        'LeftShoulder': [(Y, 0.8 * b)],
+        'RightShoulder': [(Y, -0.8 * b)],
+        'LeftArm': [(Y, ARM_DOWN + 1.5 * b), (X, -4)],
+        'RightArm': [(Y, -ARM_DOWN - 1.5 * b), (X, -4)],
+        'LeftForeArm': [(HINGE, 12)],
+        'RightForeArm': [(HINGE, 12)],
+        'LeftHand': [(Z, 0)],
+        'Head': [(X, 0.8 * b)],
+    }
+
+
+def add(pose, bone, *rots):
+    pose.setdefault(bone, [])
+    pose[bone] = pose[bone] + list(rots)
+    return pose
+
+
+def clip(rig, name, seconds, fn, loop=True):
+    action = bpy.data.actions.new(name)
+    rig.animation_data_create()
+    rig.animation_data.action = action
+    n = int(round(seconds * FPS))
+    step = 2
+    frames = list(range(0, n + 1, step))
+    if frames[-1] != n:
+        frames.append(n)
+    for f in frames:
+        t = f / n
+        set_pose(rig, fn(t if not (loop and f == n) else 0.0 if False else t), f + 1)
+    action.use_fake_user = True
+    # Keep it on an NLA track so the exporter writes every clip.
+    track = rig.animation_data.nla_tracks.new()
+    track.name = name
+    track.strips.new(name, 1, action)
+    rig.animation_data.action = None
+    return action
+
+
+def ease(t):
+    return t * t * (3 - 2 * t)
+
+
+def bump(t, a, b, c, d):
+    """0 before a, ramps to 1 by b, holds to c, back to 0 by d."""
+    if t <= a or t >= d:
+        return 0.0
+    if t < b:
+        return ease((t - a) / (b - a))
+    if t <= c:
+        return 1.0
+    return 1 - ease((t - c) / (d - c))
+
+
+def make_clips(rig):
+    s = lambda t, k=1, ph=0.0: math.sin((t * k + ph) * 2 * math.pi)
+
+    def idle(t):
+        p = base_pose(t * 1)
+        sway = s(t, 1, 0.25)
+        add(p, 'Hips', (Y, 1.2 * sway))
+        add(p, 'Spine', (Y, -0.8 * sway))
+        add(p, 'LeftUpLeg', (Y, -1.2 * sway))
+        add(p, 'RightUpLeg', (Y, -1.2 * sway))
+        add(p, 'Head', (Z, 2 * s(t, 1, 0.1)))
+        return p
+
+    clip(rig, 'Idle', 4.0, idle)
+
+    def walk(t):
+        p = base_pose(t * 2, 0.4)
+        ph = s(t)  # +1: left leg forward
+        for S, sg in (('Left', 1), ('Right', -1)):
+            swing = ph * sg
+            add(p, S + 'UpLeg', (X, -24 * swing - 4))
+            # Knee bends most while the leg swings through.
+            k = max(0, math.sin((t + (0.0 if sg > 0 else 0.5)) * 2 * math.pi + math.pi * 0.85))
+            add(p, S + 'Leg', (X, 8 + 42 * k))
+            add(p, S + 'Foot', (X, -8 * swing))
+            # Arms swing against the legs.
+            arm = p[S + 'Arm']
+            p[S + 'Arm'] = [(Y, (ARM_DOWN - 6) * sg), (X, 22 * swing - 2)]
+            p[S + 'ForeArm'] = [(HINGE, 18 + 10 * max(0, -swing))]
+        add(p, 'Hips', (Z, -6 * ph))
+        add(p, 'Spine1', (Z, 5 * ph), (X, 3))
+        add(p, 'Head', (Z, 1.5 * ph))
+        p['_hips'] = (0, 0, 0.018 * abs(math.cos(t * 2 * math.pi * 2)) - 0.01)
+        return p
+
+    clip(rig, 'Walk', 1.0, walk)
+
+    def talk(t):
+        p = idle(t)
+        g1 = bump(t, 0.05, 0.2, 0.42, 0.6)
+        g2 = bump(t, 0.55, 0.68, 0.85, 0.98)
+        add(p, 'RightArm', (X, -18 * g1 - 10 * g2), (Y, 14 * g1))
+        add(p, 'RightForeArm', (HINGE, 55 * g1 + 30 * g2), (Z, 10 * g1))
+        add(p, 'RightHand', (Z, -30 * g1))
+        add(p, 'LeftArm', (X, -16 * g2), (Y, -10 * g2))
+        add(p, 'LeftForeArm', (HINGE, 45 * g2), (Z, -10 * g2))
+        add(p, 'Head', (Z, 5 * s(t, 1)), (X, 3 * s(t, 3)))
+        return p
+
+    clip(rig, 'Talk', 3.0, talk)
+
+    def nod(t):
+        p = idle(0)
+        k = bump(t, 0.0, 0.18, 0.22, 0.42) + bump(t, 0.45, 0.6, 0.64, 0.85)
+        add(p, 'Head', (X, 16 * k))
+        add(p, 'Neck', (X, 6 * k))
+        return p
+
+    clip(rig, 'Nod', 1.2, nod, loop=False)
+
+    def bow(t):  # お辞儀: a polite 30° bow, hands at the sides
+        p = idle(0)
+        k = bump(t, 0.08, 0.38, 0.62, 0.92)
+        add(p, 'Hips', (X, 22 * k))
+        add(p, 'Spine', (X, 6 * k))
+        add(p, 'Spine1', (X, 4 * k))
+        add(p, 'Head', (X, 6 * k))
+        add(p, 'LeftUpLeg', (X, -22 * k))
+        add(p, 'RightUpLeg', (X, -22 * k))
+        p['LeftForeArm'] = [(HINGE, 6)]
+        p['RightForeArm'] = [(HINGE, 6)]
+        p['_hips'] = (0, 0.04 * k, 0)
+        return p
+
+    clip(rig, 'Bow', 2.4, bow, loop=False)
+
+    def wave(t):
+        p = idle(t * 0.5)
+        k = bump(t, 0.0, 0.18, 0.82, 1.0)
+        w = s(t, 4) * k
+        # Upper arm up and out, forearm up, waving from the elbow.
+        p['RightArm'] = [(Y, lerp(-ARM_DOWN, 72, k)), (X, -12 * k)]
+        p['RightForeArm'] = [(Y, (52 + 20 * w) * k)]
+        p['RightHand'] = [(Y, 10 * w)]
+        add(p, 'Head', (Z, 6 * k))
+        return p
+
+    clip(rig, 'Wave', 2.0, wave, loop=False)
+
+    def laugh(t):
+        p = idle(0)
+        k = bump(t, 0.0, 0.15, 0.85, 1.0)
+        shake = s(t, 9) * k
+        add(p, 'Spine1', (X, -7 * k + 2.0 * shake))
+        add(p, 'Spine2', (X, -4 * k + 1.5 * shake))
+        add(p, 'Head', (X, -10 * k), (Z, 4 * k))
+        add(p, 'LeftShoulder', (Y, 3 * shake))
+        add(p, 'RightShoulder', (Y, -3 * shake))
+        # One hand to the belly.
+        add(p, 'LeftArm', (X, -12 * k), (Z, -45 * k))
+        add(p, 'LeftForeArm', (HINGE, 85 * k))
+        p['_hips'] = (0, 0, -0.006 * abs(shake))
+        return p
+
+    clip(rig, 'Laugh', 2.0, laugh)
+
+    def think(t):
+        p = idle(t)
+        k = bump(t, 0.0, 0.2, 0.85, 1.0)
+        # Right hand to the chin, left arm folded under it.
+        # (Turning an upper arm about Z swings its forearm across the body.)
+        add(p, 'RightArm', (X, -35 * k), (Z, 28 * k))
+        add(p, 'RightForeArm', (HINGE, 125 * k))
+        add(p, 'RightHand', (HINGE, 20 * k))
+        add(p, 'LeftArm', (X, -12 * k), (Z, -45 * k))
+        add(p, 'LeftForeArm', (HINGE, 85 * k))
+        add(p, 'Head', (Z, 8 * k), (Y, 6 * k), (X, -4 * k))
+        return p
+
+    clip(rig, 'Think', 3.0, think, loop=False)
+
+    def scratch(t):  # 頭をかく: embarrassed hand to the back of the head
+        p = idle(t)
+        k = bump(t, 0.0, 0.2, 0.8, 1.0)
+        r = s(t, 6) * k
+        p['RightArm'] = [(Y, lerp(-ARM_DOWN, 55, k)), (X, 30 * k)]
+        p['RightForeArm'] = [(HINGE, 125 * k + 8 * r), (Z, -10 * k)]
+        add(p, 'Head', (X, 8 * k), (Z, -6 * k))
+        add(p, 'Spine2', (X, 3 * k))
+        return p
+
+    clip(rig, 'Scratch', 2.4, scratch, loop=False)
+
+    def shrug(t):
+        p = idle(0)
+        k = bump(t, 0.05, 0.3, 0.6, 0.95)
+        add(p, 'LeftShoulder', (Y, -10 * k))
+        add(p, 'RightShoulder', (Y, 10 * k))
+        add(p, 'LeftArm', (Y, -12 * k), (X, -10 * k))
+        add(p, 'RightArm', (Y, 12 * k), (X, -10 * k))
+        add(p, 'LeftForeArm', (HINGE, 50 * k), (Y, 40 * k))
+        add(p, 'RightForeArm', (HINGE, 50 * k), (Y, -40 * k))
+        add(p, 'Head', (Z, 10 * k))
+        return p
+
+    clip(rig, 'Shrug', 1.8, shrug, loop=False)
+
+
+# ---------------------------------------------------------------- build
+
+
+def main():
+    global HEAD_BVH
+    clear_scene()
+    define_bones()
+    weight_segments()
+    rig = make_armature()
+
+    skin = mat('skin', '#f2c9a0', 0.75)
+    body = body_variant('Body', skin, parts=('torso', 'arms', 'legs', 'neck', 'hands', 'pelvis'), inner=True)
+    skin_to(body, rig)
+
+    head = make_head(skin)
+    HEAD_BVH = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get())
+    face = make_face(head)
+    hairs = make_hair()
+    on_head = lambda co: {'Head': 1.0}
+    skin_to(head, rig, fixed=on_head)
+    skin_to(face, rig, fixed=on_head)
+    for ob in hairs.values():
+        # Long hair below the head follows the upper back.
+        def w(co):
+            if co.z > 1.4:
+                return {'Head': 1.0}
+            k = smoothstep(1.4, 1.22, co.z)
+            return {'Head': 1 - k, 'Spine2': k}
+
+        skin_to(ob, rig, fixed=w)
+
+    clothes = make_clothes(rig)
+    for name, ob in clothes.items():
+        if name in ('Skirt', 'Dress_skirt'):
+
+            def w(co):
+                side = 'Left' if co.x > 0 else 'Right'
+                k = smoothstep(0.95, 0.62, co.z) * min(1, abs(co.x) / 0.08)
+                return {'Hips': 1 - k * 0.6, side + 'UpLeg': k * 0.6}
+
+            skin_to(ob, rig, fixed=w)
+        elif name == 'Shoes':
+            skin_to(ob, rig, fixed=lambda co: {('Left' if co.x > 0 else 'Right') + ('ToeBase' if co.y < -0.1 else 'Foot'): 1.0})
+        elif name in ('Hood', 'Collar', 'Lapels', 'Strings'):
+            skin_to(ob, rig, fixed={'Spine2': 1.0})
+        else:
+            skin_to(ob, rig, allow=[b for b in BODY_BONES if b not in ('Head',)], sigma=0.03 if name.startswith('Top') else 0.018)
+    extras = make_extras()
+    for name, ob in extras.items():
+        skin_to(ob, rig, fixed={'Spine2': 1.0} if name == 'Backpack' else {'Head': 1.0})
+
+    make_clips(rig)
+
+    for ob in bpy.context.scene.objects:
+        if ob.type == 'MESH':
+            n = len(ob.data.vertices)
+            print(f'  {ob.name:16s} {n:6d} verts  keys={[k.name for k in ob.data.shape_keys.key_blocks][1:] if ob.data.shape_keys else []}')
+
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    if BLEND:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(BLEND))
+    bpy.ops.export_scene.gltf(
+        filepath=OUT,
+        export_format='GLB',
+        export_animation_mode='NLA_TRACKS',
+        export_morph=True,
+        export_morph_normal=False,
+        export_skins=True,
+        export_yup=True,
+        export_apply=False,
+        export_extras=False,
+        export_force_sampling=True,
+        export_def_bones=False,
+    )
+    print('wrote', OUT, os.path.getsize(OUT) // 1024, 'KB')
+
+
+main()

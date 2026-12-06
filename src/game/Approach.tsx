@@ -16,6 +16,8 @@ import { chatView, inputLock } from './input'
 import { NOT_CAUGHT, matchIntent } from './intent'
 import { jaSegments, pickWord, type WordPick } from './JaText'
 import { holdUp, lifeLive, type Approachable, type ApproachLine, type LifePerson } from './life'
+import { expressionFor } from './people3d/expressions'
+import { chatFace } from './people3d/mode'
 import { hush, speak, useListen } from './speech'
 
 // Walking up to someone: a "Join the conversation" prompt (Space, or tap
@@ -112,7 +114,7 @@ export function startChat(near: Approachable | null) {
   setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
 }
 
-/** Leaves the conversation (Escape, goodbye, opening the stamp book).
+/** Leaves the conversation (Escape, goodbye).
  *  True when it counted as a meeting: the player said something. */
 export function endChat() {
   const c = useChat.getState().chat
@@ -323,6 +325,16 @@ export function Approach({
   }, [chat?.person.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (chat) lifeLive.speaking = { outing: 'player', person: chat.person.id }
+  }, [chat])
+  // Their face follows what they say (modeled people, people3d/); a
+  // puzzled look while they think about what you said.
+  useEffect(() => {
+    if (!chat) {
+      chatFace.id = ''
+      return
+    }
+    chatFace.id = chat.person.id
+    chatFace.expression = chat.thinking ? 'thinking' : expressionFor(chat.line.ja, chat.line.en)
   }, [chat])
 
   // They say each line out loud.

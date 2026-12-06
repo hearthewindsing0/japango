@@ -129,61 +129,6 @@ export function MinimapPlaceholder() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Stamp book                                                          */
-/* ------------------------------------------------------------------ */
-
-export interface StampSpot {
-  id: string
-  ja: string
-  en?: string
-  got?: boolean
-}
-
-/** One hanko-style stamp: red seal when collected, ？ when not. */
-export function Stamp({ spot, size = 88 }: { spot: StampSpot; size?: number }) {
-  return (
-    <div className="flex flex-col items-center gap-1 text-center" style={{ width: size + 8 }}>
-      <div
-        className={cn(
-          'grid place-items-center font-pixel text-[2em] leading-none',
-          spot.got
-            ? 'animate-stamp rotate-[-8deg] text-shu [box-shadow:inset_0_0_0_4px_var(--color-shu),inset_0_0_0_7px_transparent,inset_0_0_0_9px_var(--color-shu)] [clip-path:circle(50%)]'
-            : 'text-ink/30 [box-shadow:inset_0_0_0_3px_color-mix(in_oklab,var(--color-ink)_25%,transparent)] [clip-path:circle(50%)] ',
-        )}
-        style={{ width: size, height: size }}
-      >
-        {spot.got ? '済' : '？'}
-      </div>
-      <div className="text-sm leading-tight text-ink">{spot.ja}</div>
-      {spot.en && <div className="text-[0.7em] leading-tight text-ink/60">{spot.en}</div>}
-    </div>
-  )
-}
-
-/** The stamp rally page: a grid of stamps and a counter. Put it in a Window tone="paper". */
-export function StampBook({ spots, found, total, stampSize = 88 }: { spots: StampSpot[]; found?: number; total?: number; stampSize?: number }) {
-  const got = spots.filter((s) => s.got).length
-  return (
-    <div className="text-ink">
-      <p className="mb-3 text-sm text-ink/70">Find each place and walk up to its red marker.</p>
-      <div className="corner-sm grid justify-items-center gap-3 bg-ink/5 p-3" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${stampSize + 8}px, 1fr))` }}>
-        {spots.map((s) => (
-          <Stamp key={s.id} spot={s} size={stampSize} />
-        ))}
-      </div>
-      <div className="mt-3 flex items-center gap-3 text-sm [&_span]:text-ink">
-        <Meter value={got} max={spots.length || 1} segments={Math.max(1, spots.length)} color="var(--color-shu)" label={<span>{got}/{spots.length}</span>} className="flex-1" />
-        {total !== undefined && (
-          <span>
-            Places discovered: {found ?? 0} of {total}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
 /* Controls help                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -211,7 +156,6 @@ export const DEFAULT_CONTROLS: [string, string][] = [
   ['+ / −', 'Zoom'],
   ['Q / E', 'Turn'],
   ['M', 'Big map'],
-  ['B', 'Stamp book'],
   ['F', 'Furigana'],
   ['N', 'Sound on/off'],
   ['T', 'English for overheard talk'],
@@ -311,7 +255,7 @@ export interface HotbarSlot {
   onClick?: () => void
 }
 
-/** The row of actions along the bottom: map, stamps, phrasebook, settings... */
+/** The row of actions along the bottom: map, phrasebook, settings... */
 export function Hotbar({ slots, compact = false, className }: { slots: HotbarSlot[]; /** Smaller slots, for over the game. */ compact?: boolean; className?: string }) {
   return (
     <nav className={cn('inline-block drop-hard', className)}>

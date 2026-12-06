@@ -1,4 +1,4 @@
-// Saves found places and stamps to the game's API (Cloudflare D1), so they
+// Saves found places to the game's API (Cloudflare D1), so they
 // survive a cleared browser. The browser keeps its own copy too and stays
 // the source of truth while offline; the two are merged (progress only
 // grows). Players start as guests: a random id kept in this browser. Once
@@ -17,8 +17,6 @@ import { playerId } from '../state/player'
 interface Progress {
   /** Places found. */
   found: Set<string>
-  /** Stamps collected. */
-  stamps: Set<string>
 }
 
 const ids = (key: string): Field<Set<string>> => ({
@@ -34,32 +32,27 @@ const ids = (key: string): Field<Set<string>> => ({
   write: (v) => JSON.stringify([...v]),
 })
 
-/** Places found and stamps collected, kept in this browser. */
-export const useProgress = create<Progress>()(
-  persist(() => ({ found: new Set<string>(), stamps: new Set<string>() }), keptIn<Progress>({ found: ids('japango.found'), stamps: ids('japango.stamps') })),
-)
+/** Places found, kept in this browser. (Old saves may still hold a
+ *  japango.stamps list from the stamp rally; it's left alone, unused.) */
+export const useProgress = create<Progress>()(persist(() => ({ found: new Set<string>() }), keptIn<Progress>({ found: ids('japango.found') })))
 
-/** Walked up to a discovery. True when it's a new stamp. */
-export function discover(id: string, stamp: boolean) {
-  const { found, stamps } = useProgress.getState()
-  const newStamp = stamp && !stamps.has(id)
-  if (!found.has(id) || newStamp)
-  {
-    useProgress.setState({ found: found.has(id) ? found : new Set(found).add(id), stamps: newStamp ? new Set(stamps).add(id) : stamps })
-    saveSoon()
-  }
-  return newStamp
+/** Walked up to a discovery. True when it's newly found. */
+export function discover(id: string) {
+  const { found } = useProgress.getState()
+  if (found.has(id)) return false
+  useProgress.setState({ found: new Set(found).add(id) })
+  saveSoon()
+  return true
 }
 
 /** Progress only grows: the server's copy adds to this one. */
 function mergeSaved(saved: Saved) {
-  const { found, stamps } = useProgress.getState()
-  useProgress.setState({ found: new Set([...found, ...(saved.found ?? [])]), stamps: new Set([...stamps, ...(saved.stamps ?? [])]) })
+  const { found } = useProgress.getState()
+  useProgress.setState({ found: new Set([...found, ...(saved.found ?? [])]) })
 }
 
 export interface Saved {
   found: string[]
-  stamps: string[]
 }
 
 /** What the server has for this player. */
@@ -89,8 +82,8 @@ function saveSoon() {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     const player = playerId()
-    const { found, stamps } = useProgress.getState()
-    if (player && found.size + stamps.size) void runMutation(saveProgress(player), { found: [...found], stamps: [...stamps] }).catch(() => {})
+    const { found } = useProgress.getState()
+    if (player && found.size) void runMutation(saveProgress(player), { found: [...found] }).catch(() => {})
   }, 1500)
 }
 

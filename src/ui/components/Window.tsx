@@ -4,7 +4,7 @@ import { cn } from '../lib/cn'
 import { useUiScale } from './UiRoot'
 
 /**
- * Modal window with a title bar, for the stamp book, settings, pause menu.
+ * Modal window with a title bar, for the IC card, settings, pause menu.
  * Esc or the ✕ closes it. `trigger` is optional; control it with
  * `open` / `onOpenChange` instead if you like.
  */

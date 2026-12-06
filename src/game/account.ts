@@ -1,7 +1,7 @@
 // The player's account (worker/account.ts, worker/auth.ts). Everyone plays
 // as a guest first: an anonymous id in this browser, a card in a cookie.
 // Signing in (Google, Apple, an email link or a passkey) saves the guest
-// into an account, so the character, stamps, card and the people who
+// into an account, so the character, found places, card and the people who
 // remember you come along on any device.
 //
 // After any sign-in (some leave the page and come back), refresh() sees

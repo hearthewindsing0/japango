@@ -18,6 +18,11 @@ on:
         description: Pick the ElevenLabs voices again (and voice every line again with them)
         type: boolean
         default: false
+      model:
+        description: ElevenLabs model (v4 is more expressive, can cost more credits per character; with "redo" to re-voice old lines)
+        type: choice
+        options: [eleven_flash_v2_5, eleven_v4]
+        default: eleven_flash_v2_5
   push:
     branches: [main]
     paths:
@@ -75,7 +80,7 @@ jobs:
         run: bun scripts/data.mjs push voice
       - name: Voice new lines with ElevenLabs
         if: ${{ env.ELEVENLABS_API_KEY != '' }}
-        run: bun scripts/voice-lines-elevenlabs.mjs ${{ inputs.redo && '--redo' || '' }} ${{ inputs.recast && '--recast' || '' }}
+        run: bun scripts/voice-lines-elevenlabs.mjs ${{ inputs.redo && '--redo' || '' }} ${{ inputs.recast && '--recast' || '' }} --model=${{ inputs.model || 'eleven_flash_v2_5' }}
       - name: Upload the ElevenLabs clips
         if: ${{ env.ELEVENLABS_API_KEY != '' }}
         run: bun scripts/data.mjs push voice

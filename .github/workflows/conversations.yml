@@ -1,4 +1,5 @@
-# Writes the conversations people have at the talking spots (Claude),
+# Writes the conversations people have at the talking spots (Claude Opus,
+# with a native-ear critic pass; see scripts/fetch-conversations.mjs),
 # voices them with VOICEVOX (run here as a service container, nothing to
 # sign up for), then rebuilds the dictionary so their words get furigana and
 # word cards, and uploads the result to the server (R2, see scripts/data.mjs;
@@ -29,6 +30,10 @@ on:
         description: Write every conversation again (otherwise only new scenes)
         type: boolean
         default: false
+      preview:
+        description: 'Preview only: scene ids to write (comma-separated, or "all"). Makes a before/after page to download; the game is not changed'
+        type: string
+        default: ''
   push:
     branches: [main]
     paths:
@@ -98,13 +103,60 @@ jobs:
             echo "ANTHROPIC_API_KEY=$KEY" >> "$GITHUB_ENV"
             echo "Using the ANTHROPIC_API_KEY secret."
           fi
+      - name: Keeping the sign-in fresh
+        # A long run outlives GitHub's identity token (about 5 minutes), and
+        # each script signs in again from the token file, so every step that
+        # calls Claude starts this first: a new token now and every 3 minutes.
+        run: |
+          cat > "$RUNNER_TEMP/fresh-token.sh" <<'EOF'
+          if [ -n "$ANTHROPIC_IDENTITY_TOKEN_FILE" ]; then
+            get() { curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" \
+              && mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" "$ANTHROPIC_IDENTITY_TOKEN_FILE"; }
+            get
+            ( while sleep 180; do get; done ) &
+          fi
+          EOF
       - name: The conversations and map so far, from the server
         run: bun scripts/data.mjs pull sources talk
       - name: Write the conversations
-        run: bun scripts/fetch-conversations.mjs ${{ inputs.redo && '--redo' || '' }}
+        if: ${{ !inputs.preview }}
+        run: |
+          . "$RUNNER_TEMP/fresh-token.sh"
+          bun scripts/fetch-conversations.mjs ${{ inputs.redo && '--redo' || '' }}
       - name: Voice them with VOICEVOX
-        run: bun scripts/voice-conversations.mjs
+        if: ${{ !inputs.preview }}
+        run: |
+          . "$RUNNER_TEMP/fresh-token.sh"
+          bun scripts/voice-conversations.mjs
       - name: Dictionary for the new words
+        if: ${{ !inputs.preview }}
         run: bash scripts/build-dict.sh
       - name: Upload to the server
+        if: ${{ !inputs.preview }}
         run: bun scripts/data.mjs push talk dict
+      # Preview: the chosen scenes written and voiced on the side, next to
+      # the live ones on one page, kept as a download of this run.
+      - name: Write the preview
+        if: ${{ inputs.preview }}
+        env:
+          SCENES: ${{ inputs.preview }}
+        run: |
+          . "$RUNNER_TEMP/fresh-token.sh"
+          bun scripts/fetch-conversations.mjs --preview "--only=$SCENES"
+      - name: Voice the preview
+        if: ${{ inputs.preview }}
+        run: |
+          . "$RUNNER_TEMP/fresh-token.sh"
+          bun scripts/voice-conversations.mjs --preview
+      - name: Before and after page
+        if: ${{ inputs.preview }}
+        run: |
+          bun scripts/talk-compare.mjs --out=compare
+          cp public/talk/*.preview.json compare/
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.preview }}
+        with:
+          name: conversations-preview
+          path: compare/
+          retention-days: 30
