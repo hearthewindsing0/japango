@@ -40,7 +40,9 @@ const FROM = {
   // Live AI replies on the game's key (worker/npc-reply.ts). Not the
   // ANTHROPIC_API_KEY repository secret: that would switch the
   // Conversations workflow off workload identity.
-  ANTHROPIC_API_KEY: 'ANTHROPIC_WORKER_KEY',
+  // Staging and previews take their own key (STAGING_ANTHROPIC_WORKER_KEY,
+  // ideally from a workspace with a low spend limit), never the live one.
+  ANTHROPIC_API_KEY: staging ? 'STAGING_ANTHROPIC_WORKER_KEY' : 'ANTHROPIC_WORKER_KEY',
   // Charging the KAERU card (worker/card.ts).
   STRIPE_SECRET_KEY: staging ? 'STAGING_STRIPE_SECRET_KEY' : 'STRIPE_SECRET_KEY',
   STRIPE_WEBHOOK_SECRET: staging ? 'STAGING_STRIPE_WEBHOOK_SECRET' : 'STRIPE_WEBHOOK_SECRET',

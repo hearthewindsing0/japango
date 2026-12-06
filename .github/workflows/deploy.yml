@@ -43,7 +43,7 @@ jobs:
       APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       # Live AI replies on the game's key (worker/npc-reply.ts).
-      ANTHROPIC_WORKER_KEY: ${{ secrets.ANTHROPIC_WORKER_KEY }}
+      STAGING_ANTHROPIC_WORKER_KEY: ${{ secrets.STAGING_ANTHROPIC_WORKER_KEY }}
       # Stripe TEST keys only (scripts/cf-secrets.mjs refuses live ones).
       STAGING_STRIPE_SECRET_KEY: ${{ secrets.STAGING_STRIPE_SECRET_KEY }}
       STAGING_STRIPE_WEBHOOK_SECRET: ${{ secrets.STAGING_STRIPE_WEBHOOK_SECRET }}
