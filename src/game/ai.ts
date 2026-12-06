@@ -191,7 +191,7 @@ export async function npcReply(
   }
   if (!res.ok) {
     const msg = typeof body.error === 'string' ? body.error : body.error?.message
-    throw new Error(res.status === 401 ? 'Your AI key was refused. Reconnect it in AI settings.' : (msg ?? `AI request failed (${res.status})`))
+    throw new Error(res.status === 401 ? 'Your key was refused. Reconnect it under 🔑 Own key.' : (msg ?? `They didn’t answer (${res.status}). Try again.`))
   }
   const text = ai.provider === 'anthropic' ? (body.content?.find((c) => c.type === 'text')?.text ?? '') : (body.choices?.[0]?.message?.content ?? '')
   return parseReply(text)

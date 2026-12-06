@@ -81,7 +81,7 @@ export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[
     if (body.allowance) queryClient.setQueryData(allowanceQuery().queryKey, body.allowance)
     if (e.status === 402) throw new GameAiError('', body.error === 'low' ? 'low' : 'free-used')
     if (e.status === 401 && body.signIn) throw new GameAiError('', 'sign-in')
-    throw new GameAiError(body.error ?? `The AI didn’t answer (${e.status}). Try again.`, null)
+    throw new GameAiError(body.error ?? `They didn’t answer (${e.status}). Try again.`, null)
   }
 }
 

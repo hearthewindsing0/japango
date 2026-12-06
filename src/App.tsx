@@ -478,8 +478,8 @@ export default function App() {
     const on = () => setAiOn(!!loadAi())
     window.addEventListener('japango:ai', on)
     finishSignIn().then((r) => {
-      if (r === 'connected') toast({ title: 'AI connected', body: 'Walk up to anyone and talk: they’ll answer whatever you say.' })
-      else if (r === 'failed') toast({ title: 'OpenRouter sign-in failed', body: 'Try again from AI settings, or paste a key.' })
+      if (r === 'connected') toast({ title: 'Key connected', body: 'Walk up to anyone and talk: they’ll answer whatever you say.' })
+      else if (r === 'failed') toast({ title: 'OpenRouter sign-in failed', body: 'Try again from 🔑 Own key, or paste a key.' })
     })
     return () => window.removeEventListener('japango:ai', on)
   }, [])
@@ -987,7 +987,7 @@ export default function App() {
                       },
                     ]
                   : []),
-                { id: 'ai', icon: '🤖', label: aiOn ? 'AI on' : 'AI', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
+                { id: 'ai', icon: '🔑', label: aiOn ? 'Key on' : 'Own key', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
                 { id: 'sound', icon: muted ? '🔇' : '🔊', label: muted ? 'Muted' : 'Sound', shortcut: 'N', active: !muted, onClick: () => setMuted((m) => !m) },
                 ...(coarse
                   ? []
@@ -1042,7 +1042,7 @@ export default function App() {
               }
             />
           </Window>
-          <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="AIと話す" subtitle="Live conversations">
+          <Window open={aiOpen} onOpenChange={setAiOpen} width={480} title="会話の設定" subtitle="Conversations">
             <AiSettingsPanel />
           </Window>
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">
