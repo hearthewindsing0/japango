@@ -17,7 +17,7 @@ const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   },
   returning: {
     ja: 'おかえりなさい！',
-    en: 'Welcome back! Sign in the way you did before, and your character, card and stamps come along.',
+    en: 'Welcome back! Sign in the way you did before, and your character, card and the people you’ve met come along.',
   },
   ai: {
     ja: 'アカウントでもっと話そう',
@@ -96,7 +96,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         </div>
       ) : (
         <p>
-          You’re playing as a <b>guest</b>: everything is kept in this browser only. <b>Save to an account</b> and your character, stamps, KAERU card and the people who remember
+          You’re playing as a <b>guest</b>: everything is kept in this browser only. <b>Save to an account</b> and your character, KAERU card and the people who remember
           you are safe, on any device. Nothing you’ve done so far is lost.
         </p>
       )}

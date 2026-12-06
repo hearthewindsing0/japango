@@ -205,13 +205,12 @@ export function SignCard({
 }
 
 /* ------------------------------------------------------------------ */
-/* Discovery card (Wikipedia places, stamp spots)                       */
+/* Discovery card (Wikipedia places)                                    */
 /* ------------------------------------------------------------------ */
 
 export function DiscoveryCard({
   name,
   nameEn,
-  stamp = false,
   textJa,
   textEn,
   links,
@@ -221,7 +220,6 @@ export function DiscoveryCard({
 }: {
   name: string | JaSegment[]
   nameEn?: string
-  stamp?: boolean
   textJa?: string | JaSegment[]
   textEn?: string
   links?: { label: string; href: string }[]
@@ -231,7 +229,7 @@ export function DiscoveryCard({
 }) {
   return (
     <Panel tone="gold" className={cn('w-[26rem] max-w-full', className)}>
-      <PanelTitle aside={stamp && <Badge variant="shu">🎴 STAMP</Badge>}>Discovery ★</PanelTitle>
+      <PanelTitle>Discovery ★</PanelTitle>
       <div className="font-pixel text-2xl leading-tight">
         <Furigana text={name} furigana={furigana} onWord={onWord} /> {nameEn && <span className="text-base text-paper-dim">{nameEn}</span>}
       </div>

@@ -10,7 +10,7 @@ import { LabelLayerSync, Labels } from './game/Labels'
 import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
 import { useAmbience, useSoundCredits } from './game/ambience'
-import { ControlsHelp, DPad, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, StampBook, Toaster, UiRoot, Window, cn, toast } from './ui'
+import { ControlsHelp, DPad, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, Toaster, UiRoot, Window, cn, toast } from './ui'
 import { JaText, WordPopup, jaSegments, pickWord, type WordPick } from './game/JaText'
 import { Minimap } from './game/Minimap'
 import { isHoliday } from './game/people-flow'
@@ -42,7 +42,7 @@ import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
 import { streetLive, useApproachable, useLifeTalk } from './game/life'
-import { Approach, endChat, startChat } from './game/Approach'
+import { Approach, startChat } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
@@ -109,8 +109,8 @@ export default function App() {
   const [bigMap, setBigMap] = useState(false)
   const labelLayer = useRef<HTMLDivElement>(null)
 
-  // Places found and stamps collected (progress.ts).
-  const { found, stamps } = useProgress()
+  // Places found (progress.ts).
+  const found = useProgress((s) => s.found)
   // The account (account.ts): who's signed in, and after a sign-in, this
   // guest saved into it. Then the account's player and character come in
   // (state/player.ts, avatar.ts), and what's kept per player follows.
@@ -144,11 +144,6 @@ export default function App() {
       setAccountOpen(true)
     }, 1200)
   }
-  /** The stamp book takes the screen, so it ends a conversation. */
-  const toggleBook = () => {
-    if (endChat()) askAfterTalking()
-    setBook((b) => !b)
-  }
   /** Charging the card needs an account: a guest signs in first. */
   const askSaveBeforeCharge = () => {
     if (accountState().status !== 'guest') return false
@@ -159,7 +154,6 @@ export default function App() {
   }
   // The KAERU IC card window.
   const [cardOpen, setCardOpen] = useState(false)
-  const [book, setBook] = useState(false)
   const [credits, setCredits] = useState(false)
   // Controls list, opened with the Controls button or H; remembered.
   const help = usePrefs((s) => s.help)
@@ -263,7 +257,6 @@ export default function App() {
       if (e.key === '-' || e.key === '_') zoomBy(1.25)
       if (e.ctrlKey || e.metaKey) return
       if (e.key === 'm' || e.key === 'M') setBigMap((b) => !b)
-      if (e.key === 'b' || e.key === 'B') toggleBook()
       if (e.key === 'f' || e.key === 'F') setFurigana((f) => !f)
       if (e.key === 'n' || e.key === 'N') setMuted((m) => !m)
       if (e.key === 't' || e.key === 'T') setEnglish((v) => !v)
@@ -382,7 +375,7 @@ export default function App() {
         if (r === 'cancelled') toast({ title: 'チャージをキャンセルしました', body: 'Charge cancelled. Nothing was paid.' })
         else if (r === 'pending') toast({ title: 'チャージ中…', body: 'Your payment is still going through; the yen will show up on the card soon.' })
         else if (r) {
-          toast({ kind: 'stamp', title: 'チャージしました！', body: `${yen(r.added)} is on your card now.`, duration: 6000 })
+          toast({ kind: 'celebrate', title: 'チャージしました！', body: `${yen(r.added)} is on your card now.`, duration: 6000 })
           setCardOpen(true)
         }
       })
@@ -455,7 +448,7 @@ export default function App() {
       if (AREA_ID === 'roppongi') view.target = Math.PI
       setPhase('play')
       askAfterArriving()
-      toast({ kind: 'stamp', title: 'ようこそ、六本木へ！', body: `Welcome to Roppongi, ${a.kana}さん (${a.name}-san)`, duration: 6000 })
+      toast({ kind: 'celebrate', title: 'ようこそ、六本木へ！', body: `Welcome to Roppongi, ${a.kana}さん (${a.name}-san)`, duration: 6000 })
     }
     setPos({ x: scene.start.x, y: scene.start.y })
     setUnder(true)
@@ -471,7 +464,6 @@ export default function App() {
     autopilot.path = []
     autopilot.done?.()
   }
-  const rally = (map.discoveries ?? []).filter((d) => d.stamp)
   const street = under ? null : streetNear(map, pos.x, pos.y)
   const place = under ? null : nearestPoi(map, pos.x, pos.y)
   const slope = under ? null : slopeNear(map, pos.x, pos.y)
@@ -496,14 +488,14 @@ export default function App() {
   // Something is showing in the bottom-middle stack (talk, a sign, a
   // discovery). On a short screen the "nearby" card steps aside for it, so
   // the left column and the bottom stack never grow into each other.
-  const bottomBusy = !book && !!(caption || here || sign || door || (!under && (approachable || chatting)))
+  const bottomBusy = !!(caption || here || sign || door || (!under && (approachable || chatting)))
   const tight = hud.height < 640 || hud.width < 520
   // The chat boxes go to the side away from your back (see Player.tsx).
-  const chatDock = chatting && !book && hud.width >= 900 && hud.width / hud.height >= 1.25 ? (chatSide === 1 ? 'right' : 'left') : null
+  const chatDock = chatting && hud.width >= 900 && hud.width / hud.height >= 1.25 ? (chatSide === 1 ? 'right' : 'left') : null
   // While talking, the place card and map step out of the way: the chat
   // boxes and their faces get the whole screen. (You can't walk while
   // talking, so the d-pad goes too.)
-  const chatClear = chatting && !book
+  const chatClear = chatting
   const creditsBox = credits ? (
             <Panel size="sm" className="hud-scroll pointer-events-auto max-h-[calc(var(--hud-h)*0.5)] w-[min(32rem,calc(var(--hud-w)-24px))] overflow-y-auto px-3 py-2.5 text-xs leading-relaxed [&_a]:text-sora [&_a]:underline">
               <PanelTitle
@@ -566,14 +558,14 @@ export default function App() {
         {/* Soft-edged shadows, for the diorama's gentle light. */}
         {QUALITY.softShadows && <SoftShadows size={14} samples={10} focus={0.5} />}
         <World map={map} tiles={tiles} focus={focus} sky={sky} when={when} day={week.day} minute={week.minute} surface={!under} distance={distance} />
-        {!under && <Discoveries map={map} tiles={tiles} found={found} stamps={stamps} />}
+        {!under && <Discoveries map={map} tiles={tiles} found={found} />}
         <Toy>
           {ug && <Stations ug={ug} focus={focus} under={under} clock={trainClock} riders={riders} />}
           {ug && ug.interiors.length > 0 && <Interiors interiors={ug.interiors} focus={focus} under={under} night={sky.night > 0.5} glasses={glasses} />}
         </Toy>
         {talk && !under && <Talkers talk={talk} voices={voices} rain={sky.rain > 0.2} />}
         {life && map && !under && <LifePeople life={life} map={map} focus={focus} rain={sky.rain > 0.2} />}
-        {!under && !onboarding && !chatting && !book && (
+        {!under && !onboarding && !chatting && (
           <ApproachMarker near={approachable} map={map} onTap={() => startChat(approachable)} />
         )}
         {onboarding && <TitleCamera map={map} at={map.spawn} distance={TITLE_DIST * LENS} />}
@@ -587,9 +579,9 @@ export default function App() {
             onMove={(x, y, u) => {
               setPos({ x, y })
               setUnder(u)
-              // Walking up to a discovery finds it; a stamp gets stamped.
+              // Walking up to a discovery finds it.
               const d = discoveryNear(map, x, y)
-              if (d && discover(d.id, !!d.stamp)) toast({ kind: 'stamp', title: 'スタンプゲット！', body: d.ja })
+              if (d) discover(d.id)
             }}
           />
         )}
@@ -740,17 +732,17 @@ export default function App() {
                   : 'left-1/2 w-[min(34rem,calc(100%-24px))] -translate-x-1/2 items-center',
             )}
           >
-            {wordHint && dict && !book && (caption || approachable || chatting) && (
+            {wordHint && dict && (caption || approachable || chatting) && (
               <div className="corner-sm w-full animate-pulse bg-kin px-3 py-1.5 text-sm text-sumi drop-hard-sm motion-reduce:animate-none">
                 👆 Tap an <u>underlined</u> Japanese word for its word card: meaning, kanji and an example.
               </div>
             )}
-            {talkHint && !onboarding && !book && !under && !chatting && !caption && !here && !sign && !door && (
+            {talkHint && !onboarding && !under && !chatting && !caption && !here && !sign && !door && (
               <div className="corner-sm pointer-events-auto w-full bg-kin px-3 py-1.5 text-sm text-sumi drop-hard-sm">
                 💬 Anyone on the street will talk to you. Walk right up to someone, then press <b>Space</b> or tap the bubble over their head.
               </div>
             )}
-            {!book && !under && (approachable || chatting) && (
+            {!under && (approachable || chatting) && (
               <Approach
                 near={approachable}
                 dict={dict}
@@ -768,15 +760,14 @@ export default function App() {
                 onCharge={() => setCardOpen(true)}
               />
             )}
-            {caption && !book && !(barOpen && inside) && (
+            {caption && !(barOpen && inside) && (
               <TalkCaption caption={caption} dict={dict} furigana={furigana} english={english} onWord={showWord} onEnglish={() => setEnglish((v) => !v)} />
             )}
-            {here && !book && !(barOpen && inside) && (
+            {here && !(barOpen && inside) && (
               <DiscoveryCard
                 className="pointer-events-auto w-full"
                 name={seg(here.ja)}
                 nameEn={here.en}
-                stamp={!!here.stamp}
                 textJa={here.jt ? seg(here.jt) : undefined}
                 textEn={here.et}
                 links={[
@@ -859,9 +850,6 @@ export default function App() {
               className="pointer-events-auto"
               slots={[
                 { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', active: bigMap, onClick: () => setBigMap((b) => !b) },
-                ...(rally.length > 0
-                  ? [{ id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', active: book, badge: `${rally.filter((d) => stamps.has(d.id)).length}/${rally.length}`, onClick: toggleBook }]
-                  : []),
                 { id: 'furigana', icon: 'あ', label: 'ふりがな', shortcut: 'F', active: furigana, onClick: () => setFurigana((f) => !f) },
                 { id: 'english', icon: 'EN', label: 'English', shortcut: 'T', active: english, onClick: () => setEnglish((v) => !v) },
                 {
@@ -914,16 +902,6 @@ export default function App() {
   
           {word && dict && <WordPopup key={word.key} pick={word} dict={dict} furigana={furigana} onWord={showWord} onClose={() => setWord(null)} />}
   
-          <Window
-            open={book}
-            onOpenChange={setBook}
-            tone="paper"
-            width={560}
-            title="スタンプラリー"
-            subtitle="Stamp rally · B closes"
-          >
-            <StampBook stampSize={68} spots={rally.map((d) => ({ id: d.id, ja: d.ja, en: d.en, got: stamps.has(d.id) }))} found={found.size} total={map.discoveries?.length ?? 0} />
-          </Window>
           <Window open={cardOpen} onOpenChange={setCardOpen} width={520} title="カエルカード" subtitle="KAERU IC card · C closes">
             <CardPanel askSave={askSaveBeforeCharge} where={() => [focus.current.x, focus.current.y, ...(focus.current.under ? [focus.current.z ?? 0] : [])].map((n) => n.toFixed(2)).join(',')} />
           </Window>
@@ -1128,7 +1106,6 @@ const HELP: [string, string][] = [
   ['+ / −, mouse wheel', 'Zoom'],
   ['Q / E, right-drag', 'Turn'],
   ['M', 'Big map'],
-  ['B', 'Stamp book'],
   ['C', 'KAERU IC card'],
   ['F', 'Furigana'],
   ['N', 'Sound on/off'],
