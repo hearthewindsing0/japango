@@ -496,7 +496,7 @@ export default function App() {
   // Something is showing in the bottom-middle stack (talk, a sign, a
   // discovery). On a short screen the "nearby" card steps aside for it, so
   // the left column and the bottom stack never grow into each other.
-  const bottomBusy = !book && !!(caption || here || sign || door || (approachable || chatting))
+  const bottomBusy = !book && !!(caption || here || sign || door || approachable || chatting)
   const tight = hud.height < 640 || hud.width < 520
   // The chat boxes go to the side away from your back (see Player.tsx).
   const chatDock = chatting && !book && hud.width >= 900 && hud.width / hud.height >= 1.25 ? (chatSide === 1 ? 'right' : 'left') : null
@@ -787,7 +787,7 @@ export default function App() {
                 onWord={tap}
               />
             )}
-            {sign && !(barOpen && inside) && (
+            {sign && !chatting && !(barOpen && inside) && (
               <SignCard
                 className="pointer-events-auto w-[min(26rem,100%)]"
                 kind="station"

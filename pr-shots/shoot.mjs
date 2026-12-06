@@ -1,5 +1,5 @@
 // One-off: screenshots of talking to people inside Ant 'n Bee, for the PR.
-// Second run: chat camera kept clear of tables and other people.
+// Third run: sign card hidden while chatting.
 // Run against `bun run dev` (dev build, so window.japango exists).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, devices } from 'playwright'
