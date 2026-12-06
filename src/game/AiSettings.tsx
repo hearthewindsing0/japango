@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { openRouterModelsQuery } from '../query/queries'
 import { DEFAULT_MODEL, KEY_LIMIT_USD, aiFromKey, openRouterKeyPage, signInOpenRouter } from './ai'
 import { useTalkSettings } from '../state/talk'
-import { FREE_ACCOUNT } from './free-ai'
+import { FREE_ACCOUNT, type AiAllowance } from './free-ai'
 import { useAllowance } from './game-ai'
 import { yen } from './shop'
 import { canListen } from './speech'
@@ -13,6 +13,14 @@ import { canListen } from './speech'
 const GOOD = /claude-(haiku|sonnet)|gemini-[\d.]+-flash|gpt-[\d.o]+-mini|deepseek-chat|qwen3/
 
 const goodModels = (all: string[]) => all.filter((m) => GOOD.test(m)).sort()
+
+/** Why free replies are held back (worker/abuse.ts). */
+const HELD_NOTE: Record<NonNullable<AiAllowance['held']>, string> = {
+  email: 'Free conversations need an account with your usual email address. ',
+  network: 'Accounts on this network have had their free conversations this week. ',
+  busy: 'Lots of people are talking right now; free ones are back within the hour. ',
+  blocked: 'Free conversations are off from this network until tomorrow. ',
+}
 
 /** The AI settings window: connect your own AI for live conversations. */
 export function AiSettingsPanel() {
@@ -32,6 +40,7 @@ export function AiSettingsPanel() {
           <p>
             🎁 <b>Your first conversations are free.</b> Everyone on the street answers whatever you say, in character.{' '}
             {allowance.paused ? 'Paused until midnight Tokyo time. ' : ''}
+            {!allowance.paused && allowance.held ? HELD_NOTE[allowance.held] : ''}
           </p>
           {allowance.signedIn ? (
             <label className="flex items-center gap-2 text-[0.9em]">

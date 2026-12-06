@@ -34,6 +34,7 @@ import { nactDoor } from './game/landmarks/Nact'
 import { starbucksDoor } from './game/landmarks/Midtown'
 import { Interiors, type Glass } from './game/Interiors'
 import { BarMenu } from './game/BarMenu'
+import { HumanCheck } from './game/HumanCheck'
 import { CardPanel, TapReader } from './game/CardWindow'
 import { chargeReturn, finishCharge, loadCard, tapGate, useCard } from './game/card'
 import { STARTER_YEN, yen } from './game/shop'
@@ -1046,6 +1047,7 @@ export default function App() {
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">
             <ControlsHelp controls={HELP} />
           </Window>
+          <HumanCheck />
           <Toaster />
         </UiRoot>
       )}

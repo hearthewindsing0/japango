@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '../ui'
+import { HumanCheck } from './HumanCheck'
 import { addPasskey, emailLink, neverAsk, setNeverAsk, signInPasskey, signInWith, signOut, useAccount } from './account'
 
 /** Why the window opened by itself: just arrived, or about to charge the card. */
@@ -146,6 +147,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
                 {busy === 'email' ? 'Sending…' : 'Email me'}
               </Button>
             </div>
+            <HumanCheck inline />
           </form>
         ))}
       {m.includes('passkey') && (

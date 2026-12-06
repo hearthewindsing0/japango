@@ -165,7 +165,7 @@ export default {
     if (url.pathname.startsWith('/api/auth/')) return authRoutes(req, env)
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
-    if (url.pathname === '/api/ai/reply') return npcReply(req, env, url)
+    if (url.pathname === '/api/ai/reply') return npcReply(req, env, url, ctx)
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)
     return env.ASSETS.fetch(req)
   },
