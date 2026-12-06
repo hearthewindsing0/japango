@@ -99,3 +99,21 @@ code {
     stroke-dashoffset: 0;
   }
 }
+
+/* A game, not a page: holding a finger (or dragging the mouse) on
+   conversation text, signs or buttons shouldn't select them or pop up the
+   copy / look-up menu. Typing boxes stay selectable. */
+html,
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
