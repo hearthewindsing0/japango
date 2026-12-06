@@ -1,4 +1,4 @@
-import { DialogueBox, NoteBox, Toggle } from '../ui'
+import { DialogueBox, NoteBox, Subtitle, Toggle } from '../ui'
 import { JaText, jaSegments, pickWord, type WordPick } from './JaText'
 import type { Dict } from './dict'
 import type { Caption } from './talk'
@@ -13,6 +13,7 @@ export function TalkCaption({
   english,
   onWord,
   onEnglish,
+  subtitles = false,
 }: {
   caption: Caption
   dict: Dict | null
@@ -20,6 +21,8 @@ export function TalkCaption({
   english: boolean
   onWord: (w: WordPick) => void
   onEnglish: () => void
+  /** Drama-style subtitles with no box (the clean screen). */
+  subtitles?: boolean
 }) {
   const { conv, spot, line, clear } = caption
   const l = line >= 0 ? conv.lines[line] : null
@@ -29,6 +32,24 @@ export function TalkCaption({
       EN
     </Toggle>
   )
+  if (subtitles)
+    return l ? (
+      <Subtitle
+        className="pointer-events-auto"
+        speaker={speaker && <JaText text={speaker.name} dict={dict} furigana={furigana} onWord={onWord} />}
+        speakerIndex={l.s}
+        text={jaSegments(l.ja, dict)}
+        english={l.en}
+        showEnglish={english}
+        furigana={furigana}
+        clarity={clear}
+        onWord={pickWord(onWord)}
+      />
+    ) : (
+      <Subtitle className="pointer-events-auto" english={english ? conv.summary : undefined}>
+        <p className="mt-1 max-w-[36em] text-[1em] text-[#ffe7a3]">💡 {conv.note}</p>
+      </Subtitle>
+    )
   if (!l)
     return (
       <NoteBox className="pointer-events-auto w-full" english={english ? conv.summary : undefined}>
