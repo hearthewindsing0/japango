@@ -73,6 +73,8 @@ export interface Chat {
   out: Out | null
   /** The player closed that note: don't show it again this chat. */
   quiet: boolean
+  /** They've given a live (unscripted) reply. */
+  live?: boolean
 }
 
 const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
@@ -107,6 +109,20 @@ export function startChat(near: Approachable | null) {
   setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
 }
 
+/** Leaves the conversation (Escape, goodbye, opening the stamp book).
+ *  True when it counted as a meeting: the player said something. */
+export function endChat() {
+  const c = useChat.getState().chat
+  if (!c) return false
+  hush()
+  setChat(null)
+  if (!c.log.some((t) => t.who === 'player')) return false
+  // Live replies say how you came across; a friendly scripted chat warms
+  // them a little.
+  meet(c.person.id, { warmth: c.live ? c.warmth : 1, facts: c.facts })
+  return true
+}
+
 export function Approach({
   near,
   dict,
@@ -139,8 +155,6 @@ export function Approach({
   onCharge: () => void
 }) {
   const chat = useChat((s) => s.chat)
-  // Leaving the street (the stamp book, a station) ends the chat.
-  useEffect(() => () => setChat(null), [])
   const ai = useTalkSettings((s) => s.ownKey)
   const payCard = useTalkSettings((s) => s.payByCard)
   // The game's own AI, for players without one of their own.
@@ -182,16 +196,8 @@ export function Approach({
 
   const start = () => startChat(near)
   const end = () => {
-    hush()
-    const c = useChat.getState().chat
-    // A meeting counts once you've said something. Live replies say how
-    // you came across; a friendly scripted chat warms them a little.
-    if (c && c.log.some((t) => t.who === 'player')) {
-      meet(c.person.id, { warmth: live ? c.warmth : 1, facts: c.facts })
-      // A conversation happened (App asks guests to save after each one).
-      onTalked()
-    }
-    setChat(null)
+    // A conversation happened (App asks guests to save after each one).
+    if (endChat()) onTalked()
   }
 
   /** The player says something: out loud, typed, or a stock reply. */
@@ -228,6 +234,7 @@ export function Approach({
                 facts: [...now.facts, ...r.facts],
                 suggest: r.suggest,
                 out: null,
+                live: true,
               }
             : now,
         )

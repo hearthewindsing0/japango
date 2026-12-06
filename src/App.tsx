@@ -41,7 +41,7 @@ import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
 import { streetLive, useApproachable, useLifeTalk } from './game/life'
-import { Approach, startChat } from './game/Approach'
+import { Approach, endChat, startChat } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
@@ -138,6 +138,11 @@ export default function App() {
   // And after every conversation, until they have an account (a moment
   // after it ends, once the camera has swung back).
   const [talked, setTalked] = useState(0)
+  /** The stamp book takes the screen, so it ends a conversation. */
+  const toggleBook = () => {
+    if (endChat()) setTalked((n) => n + 1)
+    setBook((b) => !b)
+  }
   useEffect(() => {
     if (!talked || !shouldAskAfterTalk()) return
     const t = setTimeout(() => {
@@ -261,7 +266,7 @@ export default function App() {
       if (e.key === '-' || e.key === '_') zoomBy(1.25)
       if (e.ctrlKey || e.metaKey) return
       if (e.key === 'm' || e.key === 'M') setBigMap((b) => !b)
-      if (e.key === 'b' || e.key === 'B') setBook((b) => !b)
+      if (e.key === 'b' || e.key === 'B') toggleBook()
       if (e.key === 'f' || e.key === 'F') setFurigana((f) => !f)
       if (e.key === 'n' || e.key === 'N') setMuted((m) => !m)
       if (e.key === 't' || e.key === 'T') setEnglish((v) => !v)
@@ -861,7 +866,7 @@ export default function App() {
               slots={[
                 { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', active: bigMap, onClick: () => setBigMap((b) => !b) },
                 ...(rally.length > 0
-                  ? [{ id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', active: book, badge: `${rally.filter((d) => stamps.has(d.id)).length}/${rally.length}`, onClick: () => setBook((b) => !b) }]
+                  ? [{ id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', active: book, badge: `${rally.filter((d) => stamps.has(d.id)).length}/${rally.length}`, onClick: toggleBook }]
                   : []),
                 { id: 'furigana', icon: 'あ', label: 'ふりがな', shortcut: 'F', active: furigana, onClick: () => setFurigana((f) => !f) },
                 { id: 'english', icon: 'EN', label: 'English', shortcut: 'T', active: english, onClick: () => setEnglish((v) => !v) },
