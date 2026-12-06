@@ -47,7 +47,8 @@ import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { AccountPanel, type SaveReason } from './game/AccountWindow'
 import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, shouldAsk, shouldAskAfterTalk, useAccount } from './game/account'
-import { finishSignIn, loadAi } from './game/ai'
+import { finishSignIn } from './game/ai'
+import { useTalkSettings } from './state/talk'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, saveAvatar, type Avatar } from './game/avatar'
@@ -473,15 +474,12 @@ export default function App() {
       })
       .catch(() => {})
   }, [])
-  const [aiOn, setAiOn] = useState(() => !!loadAi())
+  const aiOn = useTalkSettings((s) => !!s.ownKey)
   useEffect(() => {
-    const on = () => setAiOn(!!loadAi())
-    window.addEventListener('japango:ai', on)
     finishSignIn().then((r) => {
       if (r === 'connected') toast({ title: 'Key connected', body: 'Walk up to anyone and talk: they’ll answer whatever you say.' })
       else if (r === 'failed') toast({ title: 'OpenRouter sign-in failed', body: 'Try again from 🔑 Own key, or paste a key.' })
     })
-    return () => window.removeEventListener('japango:ai', on)
   }, [])
   const spotCaption = useTalk({ map, talk, focus, hour, rain: sky.rain, muted: muted || chatting })
   // A group meeting nearby, when no talking spot is.

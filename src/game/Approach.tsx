@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
-import { loadAi, npcReplyMutation, type AiSettings, type Turn } from './ai'
-import { GameAiError, gameReplyMutation, paysByCard, setPaysByCard, useAllowance, type Out } from './game-ai'
+import { npcReplyMutation, type Turn } from './ai'
+import { useTalkSettings } from '../state/talk'
+import { GameAiError, gameReplyMutation, useAllowance, type Out } from './game-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
@@ -137,16 +138,8 @@ export function Approach({
   const [chat, setChat] = useState<Chat | null>(null)
   const chatRef = useRef(chat)
   chatRef.current = chat
-  const [ai, setAi] = useState<AiSettings | null>(loadAi)
-  const [payCard, setPayCard] = useState(paysByCard)
-  useEffect(() => {
-    const on = () => {
-      setAi(loadAi())
-      setPayCard(paysByCard())
-    }
-    window.addEventListener('japango:ai', on)
-    return () => window.removeEventListener('japango:ai', on)
-  }, [])
+  const ai = useTalkSettings((s) => s.ownKey)
+  const payCard = useTalkSettings((s) => s.payByCard)
   // The game's own AI, for players without one of their own.
   const allowance = useAllowance()
   const gameOn = !ai && !!allowance?.on
@@ -426,7 +419,7 @@ export function Approach({
           price={allowance.yen}
           balance={allowance.balance}
           onPay={() => {
-            setPaysByCard(true)
+            useTalkSettings.getState().setPayByCard(true)
             setChat((now) => (now ? { ...now, out: null, quiet: true } : now))
           }}
           onSignIn={onSignIn}
@@ -475,18 +468,10 @@ export function Approach({
             <button
               type="button"
               onClick={onAiSettings}
-              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', live ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
-              title={
-                ai
-                  ? 'They answer anything you say, through your own key. Click for settings.'
-                  : gameLive && allowance!.left > 0
-                    ? `They answer anything you say: ${allowance!.left} free replies left. Click for settings.`
-                    : gameLive
-                      ? `They answer anything you say, ${yen(allowance!.yen)} a reply from your card. Click for settings.`
-                      : 'Use your own key so they can answer anything you say.'
-              }
+              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', ai ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
+              title={ai ? 'Talking through your own key. Click for settings.' : 'Use your own key, or change how you pay for conversations.'}
             >
-              {ai ? '🔑 Own key' : gameLive ? (allowance!.left > 0 ? `💬 無料 ${allowance!.left}` : `💬 ${yen(allowance!.yen)}`) : '🔑 Own key'}
+              🔑 Own key
             </button>
           </div>
           {!live && !out && chat.log.length <= 3 && (
