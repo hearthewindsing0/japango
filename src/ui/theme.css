@@ -41,7 +41,7 @@
 
   --animate-blink: blink 1s steps(1) infinite;
   --animate-pop: pop 0.16s ease-out both;
-  --animate-stamp: stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  --animate-thump: thump 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 
   @keyframes blink {
     50% {
@@ -54,7 +54,7 @@
       opacity: 0;
     }
   }
-  @keyframes stamp {
+  @keyframes thump {
     from {
       transform: scale(2.2) rotate(-24deg);
       opacity: 0;
@@ -192,7 +192,7 @@
       color-scheme: light;
     }
   }
-  /* Paper cards (word card, stamp book, station signs) stay dark-on-paper
+  /* Paper cards (word card, station signs) stay dark-on-paper
      in both themes; in light mode the paper turns a brighter white. */
   .jg-ui[data-theme='light'] .jg-paper {
     --color-ink: #1d1a24;

@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { cn } from '../lib/cn'
 import { useUiScale } from './UiRoot'
 
-export type ToastKind = 'stamp' | 'info' | 'discovery' | 'warn'
+export type ToastKind = 'celebrate' | 'info' | 'discovery' | 'warn'
 
 interface ToastItem {
   id: number
@@ -18,7 +18,7 @@ interface ToastItem {
 const useToasts = create<{ items: ToastItem[] }>(() => ({ items: [] }))
 let nextId = 1
 
-/** Show a toast from anywhere: toast({ kind: 'stamp', title: 'スタンプ GET!' }). */
+/** Show a toast from anywhere: toast({ kind: 'celebrate', title: 'ようこそ！' }). */
 export function toast(t: { kind?: ToastKind; title: ReactNode; body?: ReactNode; duration?: number }) {
   const item = { id: nextId++, kind: t.kind ?? 'info', title: t.title, body: t.body, duration: t.duration ?? 3500 }
   useToasts.setState((s) => ({ items: [...s.items.slice(-3), item] }))
@@ -29,9 +29,9 @@ function dismiss(id: number) {
   useToasts.setState((s) => ({ items: s.items.filter((t) => t.id !== id) }))
 }
 
-const ICON: Record<ToastKind, string> = { stamp: '🎴', info: '✦', discovery: '★', warn: '!' }
+const ICON: Record<ToastKind, string> = { celebrate: '🎉', info: '✦', discovery: '★', warn: '!' }
 const TONE: Record<ToastKind, string> = {
-  stamp: 'bg-shu text-white',
+  celebrate: 'bg-shu text-white',
   info: 'bg-ink text-paper frame',
   discovery: 'bg-ink text-paper frame-gold',
   warn: 'bg-kin text-sumi',
@@ -51,7 +51,7 @@ export function Toaster({ position = 'top' }: { position?: 'top' | 'bottom' }) {
           className="animate-pop drop-hard data-[state=closed]:opacity-0 data-[swipe=end]:-translate-y-[var(--radix-toast-swipe-end-y)]"
         >
           <div className={cn('corner flex items-center gap-3 px-5 py-3', TONE[t.kind])}>
-            <span className={cn('text-2xl', t.kind === 'stamp' && 'animate-stamp')}>{ICON[t.kind]}</span>
+            <span className={cn('text-2xl', t.kind === 'celebrate' && 'animate-thump')}>{ICON[t.kind]}</span>
             <div className="min-w-0">
               <RxToast.Title className="text-xl leading-tight">{t.title}</RxToast.Title>
               {t.body && <RxToast.Description className="text-sm opacity-80">{t.body}</RxToast.Description>}

@@ -27,7 +27,6 @@ import {
   SignCard,
   Slider,
   SoundToggle,
-  StampBook,
   Switch,
   SwitchRow,
   Tabs,
@@ -40,18 +39,8 @@ import {
   Tooltip,
   Window,
   WordCard,
-  type StampSpot,
 } from '../ui'
 import { story, type Story } from './types'
-
-const STAMPS: StampSpot[] = [
-  { id: 'hills', ja: '六本木ヒルズ', en: 'Roppongi Hills', got: true },
-  { id: 'midtown', ja: '東京ミッドタウン', en: 'Tokyo Midtown', got: true },
-  { id: 'hinokicho', ja: '檜町公園', en: 'Hinokicho Park' },
-  { id: 'almond', ja: 'アマンド', en: 'Almond café', got: true },
-  { id: 'gonpachi', ja: '権八', en: 'Gonpachi' },
-  { id: 'azabudai', ja: '麻布台ヒルズ', en: 'Azabudai Hills' },
-]
 
 const CONVO = [
   { s: 0, name: '健太', ja: 'ねえ、今夜[こんや]どこ行[い]く？', en: 'Hey, where are we going tonight?' },
@@ -308,12 +297,12 @@ export const STORIES: Story[] = [
     component: 'Tooltip',
     description: 'Hover / focus hint in a paper chip.',
     controls: {
-      content: { type: 'text', default: 'Stamp book (B)' },
+      content: { type: 'text', default: 'Big map (M)' },
       side: { type: 'select', default: 'top', options: ['top', 'bottom', 'left', 'right'] },
     },
     render: (p) => (
       <Tooltip content={p.content} side={p.side as 'top'}>
-        <Button>🎴 Hover me</Button>
+        <Button>🗺 Hover me</Button>
       </Tooltip>
     ),
   }),
@@ -330,7 +319,7 @@ export const STORIES: Story[] = [
         trigger={<Button>⚙ Menu</Button>}
         items={[
           { label: 'Map', shortcut: 'M', onSelect: () => log('Map') },
-          { label: 'Stamp book', shortcut: 'B', onSelect: () => log('Stamp book') },
+          { label: 'IC card', shortcut: 'C', onSelect: () => log('IC card') },
           { label: 'Phrasebook', hint: 'Coming soon', disabled: true },
           { label: 'Quit to title', danger: true, onSelect: () => log('Quit') },
         ]}
@@ -406,12 +395,12 @@ export const STORIES: Story[] = [
     component: 'toast',
     description: 'Pop-up notices. Call toast({...}) from anywhere (even the game loop); a <Toaster/> inside UiRoot shows them.',
     controls: {
-      kind: { type: 'select', default: 'stamp', options: ['stamp', 'discovery', 'info', 'warn'] },
-      title: { type: 'text', default: 'スタンプ GET!' },
-      body: { type: 'text', default: '六本木ヒルズ · 3/6' },
+      kind: { type: 'select', default: 'celebrate', options: ['celebrate', 'discovery', 'info', 'warn'] },
+      title: { type: 'text', default: 'ようこそ！' },
+      body: { type: 'text', default: 'Welcome to Roppongi' },
     },
     render: (p) => (
-      <Button variant="gold" onClick={() => toast({ kind: p.kind as 'stamp', title: p.title, body: p.body })}>
+      <Button variant="gold" onClick={() => toast({ kind: p.kind as 'celebrate', title: p.title, body: p.body })}>
         Fire toast
       </Button>
     ),
@@ -586,11 +575,10 @@ export const STORIES: Story[] = [
     group: 'HUD',
     name: 'DiscoveryCard',
     component: 'DiscoveryCard',
-    description: 'A place worth knowing about, with a short Japanese / English blurb and links. Stamp spots get a 🎴 tag.',
+    description: 'A place worth knowing about, with a short Japanese / English blurb and links.',
     controls: {
       name: { type: 'text', default: '六本木[ろっぽんぎ]ヒルズ' },
       nameEn: { type: 'text', default: 'Roppongi Hills' },
-      stamp: { type: 'boolean', default: true },
       textJa: { type: 'text', default: '2003年[ねん]に開業[かいぎょう]した複合施設[ふくごうしせつ]。', multiline: true },
       textEn: { type: 'text', default: 'A mixed-use complex that opened in 2003.', multiline: true },
       furigana: { type: 'boolean', default: true },
@@ -604,30 +592,6 @@ export const STORIES: Story[] = [
         ]}
       />
     ),
-  }),
-  story({
-    id: 'stampbook',
-    group: 'HUD',
-    name: 'StampBook',
-    component: 'StampBook',
-    description: 'The stamp rally, shown in a paper Window. Collected stamps are red hanko seals.',
-    controls: {
-      collected: { type: 'number', default: 3, min: 0, max: 6 },
-      inWindow: { type: 'boolean', default: false },
-    },
-    render: (p) => {
-      const spots = STAMPS.map((s, i) => ({ ...s, got: i < p.collected }))
-      const book = <StampBook spots={spots} found={11} total={42} />
-      return p.inWindow ? (
-        <Window title="スタンプラリー" subtitle="Stamp rally" tone="paper" width={560} defaultOpen trigger={<Button variant="gold">🎴 Open stamp book</Button>}>
-          {book}
-        </Window>
-      ) : (
-        <Panel tone="paper" className="w-[34rem] max-w-full">
-          {book}
-        </Panel>
-      )
-    },
   }),
   story({
     id: 'controls-help',
@@ -686,15 +650,14 @@ export const STORIES: Story[] = [
     component: 'Hotbar',
     description: 'The bottom bar of actions. Pressed slots light up gold; badges count new things.',
     controls: {
-      stamps: { type: 'number', default: 3, min: 0, max: 99 },
+      phrases: { type: 'number', default: 3, min: 0, max: 99 },
       activeMap: { type: 'boolean', default: false },
     },
     render: (p, log) => (
       <Hotbar
         slots={[
           { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', active: p.activeMap, onClick: () => log('map') },
-          { id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', badge: p.stamps || undefined, onClick: () => log('stamps') },
-          { id: 'phrase', icon: '📖', label: 'Phrases', shortcut: 'P', onClick: () => log('phrases') },
+          { id: 'phrase', icon: '📖', label: 'Phrases', shortcut: 'P', badge: p.phrases || undefined, onClick: () => log('phrases') },
           { id: 'talk', icon: '💬', label: 'Talk', shortcut: 'E', onClick: () => log('talk') },
           { id: 'settings', icon: '⚙', label: 'Settings', shortcut: 'Esc', onClick: () => log('settings') },
         ]}
@@ -773,7 +736,6 @@ export const STORIES: Story[] = [
           <Hotbar
             slots={[
               { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M' },
-              { id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', badge: 3 },
               { id: 'phrase', icon: '📖', label: 'Phrases', shortcut: 'P' },
               { id: 'settings', icon: '⚙', label: 'Settings', shortcut: 'Esc' },
             ]}
