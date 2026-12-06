@@ -1,6 +1,6 @@
 // /api/account: the player's account, and saving a guest into one.
 //
-//   GET  /api/account?player=  { methods, user, player?, avatar?, owned? }
+//   GET  /api/account?player=  { methods, turnstile, user, player?, avatar?, owned? }
 //                              owned (signed out): the browser's player id
 //                              belongs to an account
 //                              methods: the sign-in methods set up here
@@ -25,6 +25,9 @@
 
 import type { CardEnv } from './card'
 import { methods, sessionUser } from './auth'
+
+/** Turnstile's site key, when email links need its check (worker/auth.ts). */
+const turnstileKey = (env: CardEnv) => (env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY : null)
 
 const PLAYER = /^[0-9a-f-]{36}$/
 /** A saved character is small; anything bigger isn't one. */
@@ -151,11 +154,12 @@ export async function account(req: Request, env: CardEnv, path: string): Promise
       const row = PLAYER.test(asked)
         ? await env.DB.prepare('SELECT user_id, merged_into FROM players WHERE id = ?').bind(asked).first<{ user_id: string | null; merged_into: string | null }>()
         : null
-      return json({ methods: on, user: null, owned: !!(row?.user_id || row?.merged_into) })
+      return json({ methods: on, user: null, owned: !!(row?.user_id || row?.merged_into), turnstile: turnstileKey(env) })
     }
     const p = await env.DB.prepare('SELECT id, avatar FROM players WHERE user_id = ?').bind(user.id).first<{ id: string; avatar: string | null }>()
     return json({
       methods: on,
+      turnstile: turnstileKey(env),
       user: { email: user.email, name: user.name },
       player: p?.id ?? null,
       avatar: parse(p?.avatar),

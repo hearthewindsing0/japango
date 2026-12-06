@@ -16,9 +16,11 @@ import { magicLinkClient } from 'better-auth/client/plugins'
 import { queryClient, runMutation } from '../query/client'
 import { HttpError, getJson, sendJson } from '../query/http'
 import { loadAvatar, saveAvatar, type Avatar } from './avatar'
-import { flush as flushBonds } from './bonds'
-import { playerId, setPlayerId } from './progress'
+import { flush as flushBonds, syncBonds } from './bonds'
+import { syncProgress } from './progress'
+import { playerId, setPlayerId } from '../state/player'
 import { clearStore } from './store'
+import { humanToken } from './turnstile'
 
 export type Method = 'google' | 'apple' | 'email' | 'passkey'
 
@@ -37,6 +39,8 @@ const auth = createAuthClient({
 
 interface Me {
   methods: Method[]
+  /** Turnstile's site key when email links need the human check. */
+  turnstile?: string | null
   user: { email: string; name: string } | null
   player?: string | null
   avatar?: Avatar | null
@@ -124,11 +128,6 @@ export function accountState(): AccountState {
   return !q || q.status === 'pending' ? LOADING : toState((q.data as Me | null | undefined) ?? null)
 }
 
-function applyAccountAvatar(a: Avatar) {
-  saveAvatar(a, { fromAccount: true })
-  window.dispatchEvent(new Event('japango:avatar-loaded'))
-}
-
 /** Saves this browser's guest into the signed-in account; the account's
  *  player id and character come back and this browser keeps them. */
 const claim = mutationOptions({
@@ -138,11 +137,16 @@ const claim = mutationOptions({
   retry: 1,
   onSuccess: (r) => {
     // The account's character wins over one just made as a guest.
-    if (r.avatar && JSON.stringify(r.avatar) !== JSON.stringify(loadAvatar())) applyAccountAvatar(r.avatar)
+    if (r.avatar && JSON.stringify(r.avatar) !== JSON.stringify(loadAvatar())) saveAvatar(r.avatar)
     setPlayerId(r.player)
+    // What's kept per player follows: what they found, who they've met.
+    void syncProgress()
+    void syncBonds()
     queryClient.setQueryData(accountQuery().queryKey, (me: Me | null | undefined) => (me ? { ...me, player: r.player, avatar: r.avatar } : me))
     // The guest's card joins the account on its next look.
     void queryClient.invalidateQueries({ queryKey: ['card'] })
+    // Accounts get more free AI replies.
+    void queryClient.invalidateQueries({ queryKey: ['ai', 'allowance'] })
   },
 })
 
@@ -168,7 +172,7 @@ export async function refresh(): Promise<AccountState> {
     }
     remember(me.user.email, pending ?? knownAccounts().find((a) => a.email === me.user!.email)?.method ?? 'email')
     if (!me.player || me.player !== playerId()) await runMutation(claim, undefined).catch(() => {})
-    else if (me.avatar && !loadAvatar()) applyAccountAvatar(me.avatar)
+    else if (me.avatar && !loadAvatar()) saveAvatar(me.avatar)
   }
   return accountState()
 }
@@ -180,11 +184,11 @@ const saveAvatarRemote = mutationOptions({
   retry: 2,
 })
 
-// A changed character goes up to the account (avatar.ts sends this).
-if (typeof window !== 'undefined')
-  window.addEventListener('japango:avatar', (e) => {
-    if (accountState().status === 'signed') void runMutation(saveAvatarRemote, (e as CustomEvent<Avatar>).detail).catch(() => {})
-  })
+/** A character made or changed here also goes up to the account. */
+export function saveAvatarEverywhere(a: Avatar) {
+  saveAvatar(a)
+  if (accountState().status === 'signed') void runMutation(saveAvatarRemote, a).catch(() => {})
+}
 
 /** Where a sign-in that leaves the page comes back to: straight into play
  *  when there's a character here, else the title (Continue shows up once
@@ -206,10 +210,21 @@ export async function signInWith(provider: 'google' | 'apple'): Promise<string |
 /** Emails a sign-in link. null when sent, else what went wrong. */
 export async function emailLink(email: string): Promise<string | null> {
   signingInWith('email')
+  // The human check first, when the server wants one (worker/auth.ts).
+  const key = queryClient.getQueryData<Me | null>(accountQuery().queryKey)?.turnstile
+  let token: string | undefined
+  if (key) {
+    try {
+      token = await humanToken(key, 'sign-in')
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Couldn’t check you’re a person.'
+    }
+  }
   const r = await auth.signIn.magicLink({
     email,
     callbackURL: backTo(),
     errorCallbackURL: backTo(),
+    ...(token && { fetchOptions: { headers: { 'x-captcha-response': token } } }),
   })
   return errorOf(r)
 }

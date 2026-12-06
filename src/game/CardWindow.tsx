@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Badge, Button, cn } from '../ui'
 import { startCharge, useCard, useTap, type CardLine } from './card'
 import { FARE_YEN, dollars, yen, type PackId } from './shop'
@@ -169,47 +169,13 @@ export function CardPanel({ where, askSave }: { where?: () => string; askSave?: 
   )
 }
 
-/** A short beep or two, like a reader: one high ピッ for yes, a lower
- *  triple ピピピ for no. */
-function beep(ok: boolean) {
-  try {
-    const ctx = new AudioContext()
-    const notes = ok ? [[2100, 0, 0.11]] : [[1300, 0, 0.09], [1300, 0.13, 0.09], [1300, 0.26, 0.09]]
-    for (const [f, t, d] of notes) {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.type = 'square'
-      o.frequency.value = f
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + t)
-      g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + t + 0.01)
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + d)
-      o.connect(g).connect(ctx.destination)
-      o.start(ctx.currentTime + t)
-      o.stop(ctx.currentTime + t + d + 0.02)
-    }
-    setTimeout(() => void ctx.close(), 800)
-  } catch {
-    // no audio
-  }
-}
-
 /**
  * The reader's screen, for a moment after each tap: at a gate it shows the
  * fare and what's left, like the little display on a real gate; when the
  * card's short it says so, with a way to charge it.
  */
-export function TapReader({ muted, onCharge }: { muted: boolean; onCharge: () => void }) {
-  const t = useTap()
-  const [shown, setShown] = useState<typeof t>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => {
-    if (!t) return
-    setShown(t)
-    if (!muted) beep(t.ok)
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => setShown(null), t.ok ? 2600 : 5000)
-  }, [t, muted])
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
+export function TapReader({ onCharge }: { onCharge: () => void }) {
+  const shown = useTap()
   if (!shown) return null
   return (
     <div className="pointer-events-auto absolute top-[22%] left-1/2 z-[3] -translate-x-1/2" onClick={(e) => e.stopPropagation()}>

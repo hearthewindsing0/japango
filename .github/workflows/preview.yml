@@ -40,6 +40,12 @@ jobs:
       APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
       APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      # Live AI replies on the game's key (worker/npc-reply.ts).
+      STAGING_ANTHROPIC_WORKER_KEY: ${{ secrets.STAGING_ANTHROPIC_WORKER_KEY }}
+      # Human check + abuse alerts (worker/abuse.ts).
+      TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+      TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
       STAGING_STRIPE_SECRET_KEY: ${{ secrets.STAGING_STRIPE_SECRET_KEY }}
       STAGING_STRIPE_WEBHOOK_SECRET: ${{ secrets.STAGING_STRIPE_WEBHOOK_SECRET }}
       WRANGLER_SEND_METRICS: 'false'

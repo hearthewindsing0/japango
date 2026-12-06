@@ -16,22 +16,31 @@
 //   /api/auth/*           signing in and out (Better Auth, worker/auth.ts)
 //   /api/account/*        the signed-in account, and saving a guest into
 //                         it (worker/account.ts)
+//   /api/ai/reply         live AI replies on the game's key: a few free a
+//                         day, then paid from the KAERU card
+//                         (worker/npc-reply.ts)
 // Everything else is static: the landing page at /, the game at /play/.
+// Off the live site (staging, PR previews) every request first has to
+// carry Cloudflare Access's sign-in (worker/access.ts).
 //
-// Nothing here spends money per call on anyone's behalf: live AI chat
-// uses the player's own AI account, straight from the browser
-// (src/game/ai.ts), and voices are made ahead of time. The only paid
-// services are Stripe (the player pays) and the sign-in emails (Resend's
-// free plan, capped per day in worker/auth.ts).
+// The one thing here that spends the game's money per call is
+// /api/ai/reply, and it is capped per player, per network and per day
+// (see worker/npc-reply.ts). Players who bring their own AI call it
+// straight from the browser (src/game/ai.ts); voices are made ahead of
+// time or spoken by the browser. The other paid services are Stripe (the
+// player pays) and the sign-in emails (Resend's free plan, capped per day
+// in worker/auth.ts).
 
+import { requireAccess, type AccessEnv } from './access'
 import { account, playerAccess } from './account'
 import { authRoutes } from './auth'
 import { bonds } from './bonds'
-import { card, type CardEnv } from './card'
+import { card } from './card'
 import { news, robots } from './news'
+import { npcReply, type AiEnv } from './npc-reply'
 import { trainsLive } from './trains-live'
 
-interface Env extends CardEnv {
+interface Env extends AiEnv, AccessEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
@@ -154,6 +163,11 @@ async function progress(req: Request, env: Env, url: URL) {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
+    // Staging and PR previews are private (worker/access.ts).
+    if (env.STAGE) {
+      const shut = await requireAccess(req, env)
+      if (shut) return shut
+    }
     if (DATA.test(url.pathname)) return data(req, env, url)
     if (url.pathname === '/api/progress') return progress(req, env, url)
     if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES, (p) => playerAccess(req, env, p))
@@ -162,6 +176,7 @@ export default {
     if (url.pathname.startsWith('/api/auth/')) return authRoutes(req, env)
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
+    if (url.pathname === '/api/ai/reply') return npcReply(req, env, url, ctx)
     if (url.pathname === '/api/news') return news(req, env.DB)
     if (url.pathname === '/robots.txt') return robots(env.STAGE, 'https://nakanaka.app')
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)

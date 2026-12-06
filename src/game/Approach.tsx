@@ -1,7 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
-import { loadAi, npcReplyMutation, type AiSettings, type Turn } from './ai'
+import { npcReplyMutation, type Turn } from './ai'
+import { useTalkSettings } from '../state/talk'
+import { setChat, useChat } from '../state/chat'
+import { talkHintSeen } from '../state/prefs'
+import { GameAiError, gameReplyMutation, useAllowance, type Out } from './game-ai'
+import type { AiAllowance } from './free-ai'
+import { yen } from './shop'
+import { useAccount } from './account'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
 import { ENGLISH_BADGE, ENGLISH_LINES, englishAnswer, englishOf } from './english'
 import type { Dict } from './dict'
@@ -17,15 +24,10 @@ import { hush, speak, useListen } from './speech'
 // (and their group with them) while you talk, and carry on after.
 //
 // With the player's own AI connected (ai.ts), they answer whatever you say,
-// in character. Without it, what you say is matched to the nearest stock
-// reply and they answer with their scripted line (intent.ts), so it's free.
-
-/** Fired to start talking to whoever is near, e.g. from the bubble over
- *  their head. */
-/** Sent when a conversation ends in which the player said something. */
-export const TALKED_EVENT = 'nakanaka:talked'
-
-export const TALK_EVENT = 'japango:talk'
+// in character. Without it, the game's AI does (game-ai.ts): 30 free
+// replies, 250 more with an account, then ¥10 a reply from the KAERU card
+// if the player says so. Otherwise what you say is matched to the nearest stock reply and they
+// answer with their scripted line (intent.ts), so it's free.
 
 type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'english' | 'bye' | 'live' | 'again'
 
@@ -49,7 +51,7 @@ interface Heard {
   as?: string
 }
 
-interface Chat {
+export interface Chat {
   person: LifePerson
   group: LifePerson[]
   /** Where each of the group stood when the chat started (they stay put). */
@@ -68,6 +70,13 @@ interface Chat {
   facts: string[]
   /** A phrase they offered for you to try (live replies). */
   suggest: string
+  /** The game's AI stopped answering: free ones used up, card low, or
+   *  paying needs an account. They're back to scripted lines. */
+  out: Out | null
+  /** The player closed that note: don't show it again this chat. */
+  quiet: boolean
+  /** They've given a live (unscripted) reply. */
+  live?: boolean
 }
 
 const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
@@ -93,6 +102,30 @@ const AS: Record<string, string> = {
   english: 'asking if they speak English',
 }
 
+/** Starts talking to whoever is near (Space, or the bubble over their head). */
+export function startChat(near: Approachable | null) {
+  if (!near || useChat.getState().chat) return
+  talkHintSeen()
+  const turn = Math.floor(Math.random() * 3)
+  // Someone who knows you says so.
+  const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)
+  setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
+}
+
+/** Leaves the conversation (Escape, goodbye, opening the stamp book).
+ *  True when it counted as a meeting: the player said something. */
+export function endChat() {
+  const c = useChat.getState().chat
+  if (!c) return false
+  hush()
+  setChat(null)
+  if (!c.log.some((t) => t.who === 'player')) return false
+  // Live replies say how you came across; a friendly scripted chat warms
+  // them a little.
+  meet(c.person.id, { warmth: c.live ? c.warmth : 1, facts: c.facts })
+  return true
+}
+
 export function Approach({
   near,
   dict,
@@ -101,8 +134,10 @@ export function Approach({
   muted,
   place,
   onWord,
-  onChat,
+  onTalked,
   onAiSettings,
+  onSignIn,
+  onCharge,
 }: {
   near: Approachable | null
   dict: Dict | null
@@ -113,21 +148,26 @@ export function Approach({
   /** Where and when, for the AI: e.g. "Roppongi", "9:40 pm, light rain". */
   place: { where: string; time: string }
   onWord: (w: WordPick) => void
-  /** Called with true when a chat starts and false when it ends. */
-  onChat: (on: boolean) => void
+  /** A conversation ended in which the player said something. */
+  onTalked: () => void
   /** Open the AI settings window. */
   onAiSettings: () => void
+  /** Open the account window (for more free replies and card payment). */
+  onSignIn: () => void
+  /** Open the card window, to charge it. */
+  onCharge: () => void
 }) {
-  const [chat, setChat] = useState<Chat | null>(null)
-  const chatRef = useRef(chat)
-  chatRef.current = chat
-  const [ai, setAi] = useState<AiSettings | null>(loadAi)
-  useEffect(() => {
-    const on = () => setAi(loadAi())
-    window.addEventListener('japango:ai', on)
-    return () => window.removeEventListener('japango:ai', on)
-  }, [])
-  const live = !!ai
+  const chat = useChat((s) => s.chat)
+  const ai = useTalkSettings((s) => s.ownKey)
+  const payCard = useTalkSettings((s) => s.payByCard)
+  // The game's own AI, for players without one of their own.
+  const allowance = useAllowance()
+  const gameOn = !ai && !!allowance?.on
+  const gameLive = gameOn && (allowance!.left > 0 || payCard)
+  const live = !!ai || gameLive
+  const game = useMutation(gameReplyMutation)
+  // Signing in only helps where accounts are switched on.
+  const canSignIn = useAccount().status === 'guest'
   const [typed, setTyped] = useState('')
   const reply = useMutation(npcReplyMutation)
   // The chat boxes' top edge, so the camera frames faces above them.
@@ -157,36 +197,32 @@ export function Approach({
     }
   }, [!!chat]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = () => {
-    if (!near || chat) return
-    const turn = Math.floor(Math.random() * 3)
-    // Someone who knows you says so.
-    const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)
-    setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '' })
-  }
+  const start = () => startChat(near)
   const end = () => {
-    hush()
-    const c = chatRef.current
-    // A meeting counts once you've said something. Live replies say how
-    // you came across; a friendly scripted chat warms them a little.
-    if (c && c.log.some((t) => t.who === 'player')) {
-      meet(c.person.id, { warmth: live ? c.warmth : 1, facts: c.facts })
-      // A conversation happened (App asks guests to save after each one).
-      window.dispatchEvent(new Event(TALKED_EVENT))
-    }
-    setChat(null)
+    // A conversation happened (App asks guests to save after each one).
+    if (endChat()) onTalked()
   }
 
   /** The player says something: out loud, typed, or a stock reply. */
   const say = async (ja: string, stock?: Step) => {
-    const c = chatRef.current
+    const c = useChat.getState().chat
     if (!c || c.thinking || !ja.trim()) return
     const log: Turn[] = [...c.log, { who: 'player', ja }]
     const turn = c.turn + 1
-    if (ai) {
+    // Scripted: the nearest stock reply gets their line for it.
+    const scripted = (now: Chat, out: Out | null = now.out): Chat => {
+      const intent = stock ?? matchIntent(ja)
+      const step: Step = intent ?? 'again'
+      const line = lineFor(now.person, step, turn)
+      return { ...now, step, line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja, as: stock ? undefined : intent ? AS[intent] : undefined }, thinking: false, error: null, suggest: '', out }
+    }
+    if (ai || gameLive) {
       setChat({ ...c, log, heard: { ja }, thinking: true, error: null })
       try {
-        const r = await reply.mutateAsync({ ai, person: c.person, group: c.group, turns: log, ctx: { place: place.where, time: place.time } })
+        const ctx = { place: place.where, time: place.time }
+        const r = ai
+          ? await reply.mutateAsync({ ai, person: c.person, group: c.group, turns: log, ctx })
+          : await game.mutateAsync({ person: c.person, group: c.group, turns: log, ctx, pay: payCard })
         setChat((now) =>
           now && now.person.id === c.person.id
             ? {
@@ -200,19 +236,25 @@ export function Approach({
                 warmth: now.warmth + TONE[r.tone],
                 facts: [...now.facts, ...r.facts],
                 suggest: r.suggest,
+                out: null,
+                live: true,
               }
             : now,
         )
       } catch (e) {
+        // The game's AI has stopped for now: they answer from the script,
+        // and the box says why and what the player can do.
+        if (e instanceof GameAiError && e.out) {
+          const out = e.out
+          setChat((now) => (now && now.person.id === c.person.id ? scripted(now, out) : now))
+          return
+        }
         const msg = e instanceof Error ? e.message : String(e)
         setChat((now) => (now ? { ...now, thinking: false, error: msg } : now))
       }
       return
     }
-    const intent = stock ?? matchIntent(ja)
-    const step: Step = intent ?? 'again'
-    const line = lineFor(c.person, step, turn)
-    setChat({ ...c, step, line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja, as: stock ? undefined : intent ? AS[intent] : undefined }, error: null, suggest: '' })
+    setChat(scripted(c))
   }
 
   const mic = useListen((text) => void say(text))
@@ -237,15 +279,11 @@ export function Approach({
     const onUp = (e: KeyboardEvent) => {
       if (chat && e.code === 'KeyV' && mic.listening) mic.stop()
     }
-    // Tapping the bubble over their head (ApproachMarker.tsx).
-    const onTalk = () => start()
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onUp)
-    window.addEventListener(TALK_EVENT, onTalk)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onUp)
-      window.removeEventListener(TALK_EVENT, onTalk)
     }
   })
 
@@ -261,7 +299,6 @@ export function Approach({
     chatView.people = chat.spots
     chatView.speaker = Math.max(0, chat.group.indexOf(chat.person))
     chatView.on = true
-    onChat(true)
     return () => {
       chatView.on = false
       // They walk on from where they stopped, not from where their day
@@ -272,7 +309,6 @@ export function Approach({
       }
       inputLock.on = false
       if (lifeLive.speaking?.outing === 'player') lifeLive.speaking = null
-      onChat(false)
     }
   }, [chat?.person.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -282,7 +318,8 @@ export function Approach({
   // They say each line out loud.
   const said = chat && !chat.thinking ? chat.line.ja : null
   useEffect(() => {
-    if (said && !muted && chatRef.current) speak(said, chatRef.current.person)
+    const c = useChat.getState().chat
+    if (said && !muted && c) speak(said, c.person)
   }, [said, muted])
   useEffect(() => hush, [])
 
@@ -324,6 +361,8 @@ export function Approach({
     void say(t)
   }
   const h = chat.heard
+  // Already used up when the chat starts: say so up front.
+  const out = chat.out ?? (gameOn && !gameLive && !chat.quiet ? 'free-used' : null)
   return (
     <div ref={box} className="pointer-events-auto flex w-full flex-col gap-2">
       {/* What you said, as the game heard it. */}
@@ -373,6 +412,25 @@ export function Approach({
         </button>
       )}
       {chat.error && <div className="corner-sm bg-shu px-3 py-1.5 text-sm text-white">{chat.error}</div>}
+      {out && !bye && !ai && allowance && (
+        <OutOfFree
+          out={out}
+          signedIn={allowance.signedIn}
+          canSignIn={canSignIn}
+          paused={allowance.paused}
+          held={allowance.held ?? null}
+          price={allowance.yen}
+          balance={allowance.balance}
+          onPay={() => {
+            useTalkSettings.getState().setPayByCard(true)
+            setChat((now) => (now ? { ...now, out: null, quiet: true } : now))
+          }}
+          onSignIn={onSignIn}
+          onCharge={onCharge}
+          onOwnAi={onAiSettings}
+          onDismiss={() => setChat((now) => (now ? { ...now, out: null, quiet: true } : now))}
+        />
+      )}
       {mic.error && !mic.listening && <div className="corner-sm bg-ink-3 px-3 py-1.5 text-sm text-paper">🎤 {mic.error}</div>}
       {!bye && (
         <div className="corner flex flex-col gap-2 bg-ink/95 p-2 frame">
@@ -413,15 +471,15 @@ export function Approach({
             <button
               type="button"
               onClick={onAiSettings}
-              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', live ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
-              title={ai ? 'Your AI answers for them. Click for AI settings.' : 'Connect your own AI so they can answer anything you say.'}
+              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', ai ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
+              title={ai ? 'Talking through your own key. Click for settings.' : 'Use your own key, or change how you pay for conversations.'}
             >
-              {live ? '🤖 AI' : '🤖 Connect AI'}
+              🔑 Own key
             </button>
           </div>
-          {!live && chat.log.length <= 3 && (
+          {!live && !out && chat.log.length <= 3 && (
             <p className="px-1 text-[0.75em] text-paper-dim">
-              Say or type anything. Without your own AI they understand the questions below; connect one and they answer whatever you say.
+              Say or type anything. For now they understand the questions below; with your own key they answer whatever you say.
             </p>
           )}
           <ChoiceList
@@ -433,6 +491,89 @@ export function Approach({
           />
         </div>
       )}
+    </div>
+  )
+}
+
+/** Why free replies are held back (worker/abuse.ts), in the player's words. */
+const HELD: Record<NonNullable<AiAllowance['held']>, { ja: string; en: string }> = {
+  email: { ja: 'いつものメールアドレスでどうぞ', en: 'Free conversations need an account with your usual email address, not a throwaway one.' },
+  network: { ja: '今週の無料分は終わりました', en: 'Accounts on this network have had their free conversations this week.' },
+  busy: { ja: 'ただいま混み合っています', en: 'Lots of people are talking right now; free conversations are back within the hour.' },
+  blocked: { ja: '明日までお休みです', en: 'Conversations are off from this network until tomorrow.' },
+}
+
+/** Shown when the game's AI stops answering mid-chat: what happened, and
+ *  the ways to keep going (pay from the card, sign in, own AI). */
+function OutOfFree({
+  out,
+  signedIn,
+  canSignIn,
+  paused,
+  held,
+  price,
+  balance,
+  onPay,
+  onSignIn,
+  onCharge,
+  onOwnAi,
+  onDismiss,
+}: {
+  out: Out
+  signedIn: boolean
+  canSignIn: boolean
+  paused: boolean
+  held: AiAllowance['held']
+  price: number
+  balance: number | null
+  onPay: () => void
+  onSignIn: () => void
+  onCharge: () => void
+  onOwnAi: () => void
+  onDismiss: () => void
+}) {
+  const low = out === 'low' || (balance ?? 0) < price
+  const title =
+    out === 'low'
+      ? { ja: 'カードの残高が足りません', en: `Your card is low. A reply costs ${yen(price)}.` }
+      : paused
+        ? { ja: '無料の会話は明日まで休み', en: 'Free conversations are paused until tomorrow.' }
+        : held
+          ? HELD[held]
+          : { ja: '無料の会話はここまで', en: 'That’s all your free conversations.' }
+  return (
+    <div className="corner-sm flex flex-col gap-2 bg-paper px-3 py-2 text-ink drop-hard-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[1.05em]">{title.ja}</p>
+          <p className="text-[0.85em] text-ink/70">
+            {title.en} {paused && out !== 'low' ? 'Until midnight Tokyo time t' : 'For now t'}hey answer the questions below. To keep talking freely:
+          </p>
+        </div>
+        <button type="button" onClick={onDismiss} className="shrink-0 px-1 text-ink/50 hover:text-ink" aria-label="Close" title="Keep to the questions below">
+          ✕
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {!signedIn ? (
+          canSignIn && (
+            <Button size="sm" variant="gold" onClick={onSignIn}>
+              Create an account to keep talking
+            </Button>
+          )
+        ) : low ? (
+          <Button size="sm" variant="gold" onClick={onCharge}>
+            🐸 Charge card{balance !== null ? ` (${yen(balance)})` : ''}
+          </Button>
+        ) : (
+          <Button size="sm" variant="gold" onClick={onPay}>
+            🐸 Pay {yen(price)} a reply from card ({yen(balance ?? 0)})
+          </Button>
+        )}
+        <Button size="sm" variant="secondary" onClick={onOwnAi}>
+          🔑 Use your own key
+        </Button>
+      </div>
     </div>
   )
 }

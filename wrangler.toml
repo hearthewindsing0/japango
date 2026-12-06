@@ -13,6 +13,11 @@ compatibility_date = "2026-11-01"
 
 # Build the site before every deploy, so Cloudflare's own Git builds work
 # too (they only run `wrangler deploy` / `wrangler versions upload`).
+[vars]
+# Free live AI replies a day for all players together (worker/npc-reply.ts):
+# about $5 at ~$0.0005 a reply. Card-paid replies stop at 4x this.
+AI_DAILY_REPLIES = "10000"
+
 [build]
 command = "bun run build"
 
@@ -27,6 +32,11 @@ run_worker_first = [
 [[r2_buckets]]
 binding = "DATA"
 bucket_name = "japango-tiles"
+
+# Abuse alerts to Henry (worker/abuse.ts): Email Routing on nakanaka.app;
+# the address is the ALERT_EMAIL secret and must be verified there.
+[[send_email]]
+name = "ALERT_MAIL"
 
 [[d1_databases]]
 binding = "DB"
@@ -52,10 +62,28 @@ workers_dev = true
 
 [env.staging.vars]
 STAGE = "staging"
+AI_DAILY_REPLIES = "1000"
+# Cloudflare Access, staging's sign-in gate (worker/access.ts): the Worker
+# refuses anything that didn't come through it. Both values are on the
+# Worker's Access tab in the dashboard (AUD tag, and the JWKS address's host).
+# Neither is secret.
+ACCESS_TEAM_DOMAIN = "soft-dawn-6dc0.cloudflareaccess.com"
+ACCESS_AUD = "e1ac8e4f52e7e2978d86929534f288df39396a15de6875e9c1276b96ad1291a2"
+
+# Every request on staging goes through the Worker first, the game's files
+# too, so the Access check above covers them.
+[env.staging.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
 
 [[env.staging.r2_buckets]]
 binding = "DATA"
 bucket_name = "japango-tiles"
+
+[[env.staging.send_email]]
+name = "ALERT_MAIL"
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -69,10 +97,23 @@ migrations_dir = "migrations"
 # using staging's database and the shared data.
 [env.staging.previews.vars]
 STAGE = "preview"
+AI_DAILY_REPLIES = "1000"
+# Same as [env.staging.vars] above.
+ACCESS_TEAM_DOMAIN = "soft-dawn-6dc0.cloudflareaccess.com"
+ACCESS_AUD = "e1ac8e4f52e7e2978d86929534f288df39396a15de6875e9c1276b96ad1291a2"
+
+[env.staging.previews.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
 
 [[env.staging.previews.r2_buckets]]
 binding = "DATA"
 bucket_name = "japango-tiles"
+
+[[env.staging.previews.send_email]]
+name = "ALERT_MAIL"
 
 [[env.staging.previews.d1_databases]]
 binding = "DB"

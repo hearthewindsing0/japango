@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { Button } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { openRouterModelsQuery } from '../query/queries'
-import { DEFAULT_MODEL, KEY_LIMIT_USD, aiFromKey, loadAi, openRouterKeyPage, saveAi, signInOpenRouter, type AiSettings } from './ai'
+import { DEFAULT_MODEL, KEY_LIMIT_USD, aiFromKey, openRouterKeyPage, signInOpenRouter } from './ai'
+import { useTalkSettings } from '../state/talk'
+import { FREE_ACCOUNT, type AiAllowance } from './free-ai'
+import { useAllowance } from './game-ai'
+import { yen } from './shop'
 import { canListen } from './speech'
 
 /** Models worth suggesting for quick in-character replies. */
@@ -10,26 +14,59 @@ const GOOD = /claude-(haiku|sonnet)|gemini-[\d.]+-flash|gpt-[\d.o]+-mini|deepsee
 
 const goodModels = (all: string[]) => all.filter((m) => GOOD.test(m)).sort()
 
+/** Why free replies are held back (worker/abuse.ts). */
+const HELD_NOTE: Record<NonNullable<AiAllowance['held']>, string> = {
+  email: 'Free conversations need an account with your usual email address. ',
+  network: 'Accounts on this network have had their free conversations this week. ',
+  busy: 'Lots of people are talking right now; free ones are back within the hour. ',
+  blocked: 'Free conversations are off from this network until tomorrow. ',
+}
+
 /** The AI settings window: connect your own AI for live conversations. */
 export function AiSettingsPanel() {
-  const [ai, setAi] = useState<AiSettings | null>(loadAi)
+  const ai = useTalkSettings((s) => s.ownKey)
+  const update = useTalkSettings((s) => s.setOwnKey)
   const [key, setKey] = useState('')
   const [bad, setBad] = useState(false)
+  const allowance = useAllowance()
+  const pay = useTalkSettings((s) => s.payByCard)
+  const setPay = useTalkSettings((s) => s.setPayByCard)
   const models = useQuery({ ...openRouterModelsQuery(), select: goodModels, enabled: ai?.provider === 'openrouter' }).data ?? []
-  const update = (s: AiSettings | null) => {
-    saveAi(s)
-    setAi(s)
-  }
 
   return (
     <div className="flex flex-col gap-4 text-[0.95em] leading-relaxed">
+      {allowance?.on && !ai && (
+        <div className="corner-sm flex flex-col gap-2 bg-matcha/15 px-3 py-2 shadow-[inset_0_0_0_1.5px_var(--color-matcha)]">
+          <p>
+            🎁 <b>Your first conversations are free.</b> Everyone on the street answers whatever you say, in character.{' '}
+            {allowance.paused ? 'Paused until midnight Tokyo time. ' : ''}
+            {!allowance.paused && allowance.held ? HELD_NOTE[allowance.held] : ''}
+          </p>
+          {allowance.signedIn ? (
+            <label className="flex items-center gap-2 text-[0.9em]">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--color-kin)]"
+                checked={pay}
+                onChange={(e) => setPay(e.target.checked)}
+              />
+              <span>
+                When the free ones are used up, pay {yen(allowance.yen)} a reply from my KAERU card
+                {allowance.balance !== null ? ` (${yen(allowance.balance)} on it)` : ''}. Asks again next visit.
+              </span>
+            </label>
+          ) : (
+            <p className="text-[0.85em] text-paper-dim">Make an account for {FREE_ACCOUNT} more free replies, then pay {yen(allowance.yen)} a reply from your card after that.</p>
+          )}
+        </div>
+      )}
       <p>
-        Anyone on the street answers the stock questions for free. <b>Connect your own AI</b> and they’ll answer whatever you say, in character, with a note on your
+        {allowance?.on ? 'Want as many as you like?' : 'Anyone on the street answers the stock questions for free.'} <b>Use your own key</b> (OpenRouter or Anthropic) and they’ll answer whatever you say, in character, with a note on your
         Japanese when something could be more natural. It uses your account, so you pay your provider for what you use (a chat costs about a cent or less).
       </p>
       <p className="corner-sm bg-ink-3 px-3 py-2 text-[0.9em]">
         🔒 <b>Your key stays on this device.</b> It’s never sent to Naka Naka’s server or saved to your Naka Naka account: your browser talks straight to{' '}
-        {ai?.provider === 'anthropic' ? 'Anthropic' : ai ? 'OpenRouter' : 'OpenRouter or Anthropic'}. On another device, connect your AI there too. Switching accounts removes
+        {ai?.provider === 'anthropic' ? 'Anthropic' : ai ? 'OpenRouter' : 'OpenRouter or Anthropic'}. On another device, connect your key there too. Switching accounts removes
         it from this device.
       </p>
       {ai ? (

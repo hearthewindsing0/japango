@@ -75,7 +75,7 @@ async function cookieCard(req: Request) {
 }
 
 /** The account's card, if it has one. */
-const userCard = async (env: CardEnv, user: string) =>
+export const userCard = async (env: CardEnv, user: string) =>
   (await env.DB.prepare('SELECT id FROM cards WHERE user_id = ? AND closed_at IS NULL ORDER BY created_at LIMIT 1').bind(user).first<{ id: string }>())?.id ?? null
 
 /** This player's card: the signed-in account's, else the guest card in
@@ -203,6 +203,30 @@ async function pay(req: Request, env: CardEnv, id: string) {
   if (!card) return json({ error: 'no card' }, 404)
   if (!ins.meta.changes) return json({ error: 'low', balance: card.balance, need }, 402)
   return json({ ok: true, paid: need, card: { ...card, canCharge: !!env.STRIPE_SECRET_KEY } })
+}
+
+/** Pays for one thing from a card, from the server's side (live AI
+ *  replies, worker/npc-reply.ts): only if the card holds enough. */
+export async function spend(env: CardEnv, id: string, item: string) {
+  const price = priceOf(item)
+  if (!price) throw new Error(`unknown item ${item}`)
+  const [ins] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO card_ledger (card_id, amount, kind, item)
+       SELECT ?1, -?2, 'pay', ?3 WHERE (SELECT coalesce(sum(amount), 0) FROM card_ledger WHERE card_id = ?1) >= ?2`,
+    ).bind(id, price.yen, item),
+    settle(env, id),
+  ])
+  const row = await env.DB.prepare('SELECT balance FROM cards WHERE id = ?').bind(id).first<{ balance: number }>()
+  return { ok: !!ins.meta.changes, yen: price.yen, balance: row?.balance ?? 0 }
+}
+
+/** Gives back what spend() took, when the thing couldn't be delivered. */
+export async function refund(env: CardEnv, id: string, item: string, amount: number) {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO card_ledger (card_id, amount, kind, item) VALUES (?, ?, 'refund', ?)").bind(id, amount, item),
+    settle(env, id),
+  ])
 }
 
 /** Calls Stripe's API with the secret key; form-encoded, as Stripe wants. */
