@@ -1028,7 +1028,7 @@ export default function App() {
           </Window>
           {clean && !chatting && (
             <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-2 px-16">
-              <Compass focus={focus} marks={rally.filter((d) => !stamps.has(d.id))} visible={!still && !under && !bigMap} />
+              <Compass focus={focus} marks={(map.discoveries ?? []).filter((d) => !found.has(d.id))} visible={!still && !under && !bigMap} />
               {banner && <PlaceTitle className="mt-[4vh]" id={banner.id} title={ja(banner.title)} subtitle={banner.subtitle} />}
               <FadeTip
                 id={
@@ -1101,9 +1101,6 @@ export default function App() {
               }
               apps={[
                 { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', onClick: () => { setPhoneOpen(false); setBigMap(true) } },
-                ...(rally.length > 0
-                  ? [{ id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', note: `${rally.filter((d) => stamps.has(d.id)).length}/${rally.length}`, onClick: () => { setPhoneOpen(false); setBook(true) } }]
-                  : []),
                 { id: 'card', icon: '🐸', label: 'IC card', shortcut: 'C', note: cardSt.status === 'ready' ? yen(cardSt.card.balance) : undefined, onClick: () => { setPhoneOpen(false); setCardOpen(true) } },
                 ...(account.status === 'guest' || account.status === 'signed'
                   ? [{ id: 'account', icon: account.status === 'signed' ? '☁' : '💾', label: account.status === 'signed' ? 'Saved' : 'Save game', onClick: () => { setPhoneOpen(false); setSaveReason(null); setAccountOpen(true) } }]

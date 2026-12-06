@@ -5,8 +5,8 @@ import type { Discovery } from './map'
 
 /**
  * The clean screen's map: a compass strip along the top that shows while
- * you walk, with north and the stamps you haven't got yet (the nearest
- * few) sliding across it as you turn. The full map is in the menu (M).
+ * you walk, with north and the nearest few places you haven't found
+ * yet sliding across it as you turn. The full map is in the menu (M).
  */
 export function Compass({ focus, marks, visible }: { focus: { current: { x: number; y: number } }; marks: Discovery[]; visible: boolean }) {
   const [state, setState] = useState({ heading: 0, x: 0, y: 0 })
@@ -30,6 +30,6 @@ export function Compass({ focus, marks, visible }: { focus: { current: { x: numb
     .map((d) => ({ d, dist: Math.hypot(d.x - state.x, d.y - state.y) }))
     .sort((a, b) => a.dist - b.dist)
     .slice(0, 3)
-    .map(({ d, dist }) => ({ id: d.id, bearing: Math.atan2(d.x - state.x, -(d.y - state.y)), icon: '🎴', label: d.ja, dist }))
+    .map(({ d, dist }) => ({ id: d.id, bearing: Math.atan2(d.x - state.x, -(d.y - state.y)), icon: '✨', label: d.ja, dist }))
   return <CompassStrip heading={state.heading} marks={near} visible={visible} width={Math.min(420, Math.round(innerWidth * 0.6))} />
 }
