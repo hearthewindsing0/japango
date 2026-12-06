@@ -10,11 +10,14 @@
 // Then one MP3 per line at public/voice/<voice>/<line>.mp3 (elevenClipPath).
 //
 // Needs ELEVENLABS_API_KEY with the permissions Text to Speech, Voices: Read
-// and Voices: Write. Usage: bun scripts/voice-lines-elevenlabs.mjs [--redo] [--recast]
+// and Voices: Write. Usage: bun scripts/voice-lines-elevenlabs.mjs [--redo] [--recast] [--model=<id>]
+// --model picks the ElevenLabs model (default eleven_flash_v2_5; eleven_v4
+// is more expressive and can cost more credits per character). Clips are kept by
+// voice and text, so a new model only reaches new lines unless with --redo.
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { addVoice, elevenSpeak, sharedVoices } from '../worker/elevenlabs.ts'
+import { MODEL, addVoice, elevenSpeak, sharedVoices } from '../worker/elevenlabs.ts'
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices.ts'
 import { streetLines } from './street-lines.mjs'
 
@@ -25,6 +28,7 @@ if (!KEY) {
 }
 const RECAST = process.argv.includes('--recast')
 const REDO = RECAST || process.argv.includes('--redo')
+const ELEVEN_MODEL = process.argv.find((a) => a.startsWith('--model='))?.slice(8) || MODEL
 
 const castFile = `public/${ELEVEN_CAST}`
 let cast = !RECAST && existsSync(castFile) ? JSON.parse(await readFile(castFile, 'utf8')) : {}
@@ -55,11 +59,11 @@ if (missing.length) {
 
 const want = (await streetLines()).map(([voice, text]) => [elevenClipPath(voice, text), voice, text])
 const todo = want.filter(([path]) => REDO || !existsSync(`public/${path}`))
-console.log(`${want.length} lines, ${todo.length} to voice (${todo.reduce((n, [, , t]) => n + t.length, 0)} characters)`)
+console.log(`${ELEVEN_MODEL}: ${want.length} lines, ${todo.length} to voice (${todo.reduce((n, [, , t]) => n + t.length, 0)} characters)`)
 let n = 0
 for (const [path, voice, text] of todo) {
   await mkdir(dirname(`public/${path}`), { recursive: true })
-  await writeFile(`public/${path}`, Buffer.from(await elevenSpeak(KEY, cast[voice].id, text)))
+  await writeFile(`public/${path}`, Buffer.from(await elevenSpeak(KEY, cast[voice].id, text, ELEVEN_MODEL)))
   if (++n % 50 === 0) console.log(`  ${n}/${todo.length}`)
 }
 console.log(`Voiced ${n} lines with ElevenLabs.`)
