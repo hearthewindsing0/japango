@@ -10,7 +10,7 @@ import { LabelLayerSync, Labels } from './game/Labels'
 import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
 import { useAmbience, useSoundCredits } from './game/ambience'
-import { ControlsHelp, DPad, FadeTip, MenuButton, PlaceTitle, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, StampBook, Toaster, UiRoot, Window, cn, toast } from './ui'
+import { ControlsHelp, DPad, FadeTip, PullTab, PlaceTitle, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, StampBook, Toaster, UiRoot, Window, cn, toast } from './ui'
 import { JaText, WordPopup, jaSegments, pickWord, type WordPick } from './game/JaText'
 import { Minimap } from './game/Minimap'
 import { isHoliday } from './game/people-flow'
@@ -539,12 +539,12 @@ export default function App() {
   const banner = !clean
     ? null
     : inside
-      ? { id: `in:${inside.name}`, title: inside.name, subtitle: `${inside.nameEn} · ${inside.floorEn}` }
+      ? { id: `in:${inside.name}`, kind: 'inside' as const, title: inside.name, subtitle: `${inside.nameEn} · ${inside.floorEn}` }
       : station
-        ? { id: `st:${station.name}:${station.line.ref}`, title: `${station.name}駅`, subtitle: `${station.nameEn} Station · ${station.line.en} ${station.line.ja}` }
+        ? { id: `st:${station.name}:${station.line.ref}`, kind: 'station' as const, line: station.line.colour, title: `${station.name}駅`, subtitle: `${station.nameEn} Station · ${station.line.en}` }
         : street
-          ? { id: `rd:${street.name}`, title: street.name, subtitle: street.nameEn }
-          : { id: `area:${map.name}`, title: map.name, subtitle: map.nameEn }
+          ? { id: `rd:${street.name}`, kind: 'street' as const, title: street.name, subtitle: street.nameEn }
+          : { id: `area:${map.name}`, kind: 'street' as const, title: map.name, subtitle: map.nameEn }
   const ja = (t: string) => <JaText text={t} dict={dict} furigana={furigana} onWord={showWord} />
   const seg = (t: string) => jaSegments(t, dict)
   const tap = pickWord(showWord)
@@ -1026,10 +1026,14 @@ export default function App() {
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">
             <ControlsHelp controls={HELP} />
           </Window>
+          {clean && !chatting && banner && (
+            <div className="pointer-events-none absolute top-3 left-3">
+              <PlaceTitle id={banner.id} kind={banner.kind} line={'line' in banner ? banner.line : undefined} title={ja(banner.title)} subtitle={banner.subtitle} />
+            </div>
+          )}
           {clean && !chatting && (
-            <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-2 px-16">
+            <div className="pointer-events-none absolute inset-x-0 top-7 flex flex-col items-center gap-2 px-16">
               <Compass focus={focus} marks={(map.discoveries ?? []).filter((d) => !found.has(d.id))} visible={!still && !under && !bigMap} />
-              {banner && <PlaceTitle className="mt-[4vh]" id={banner.id} title={ja(banner.title)} subtitle={banner.subtitle} />}
               <FadeTip
                 id={
                   talkHint && approachable
@@ -1066,8 +1070,8 @@ export default function App() {
             </div>
           )}
           {clean && !chatting && (
-            <div className="absolute top-3 right-3" onClick={(e) => e.stopPropagation()}>
-              <MenuButton label="Menu (P)" onClick={() => setPhoneOpen(true)} className={cn(bigMap && 'hidden')} />
+            <div className={cn('absolute top-0 left-1/2 -translate-x-1/2', bigMap && 'hidden')} onClick={(e) => e.stopPropagation()}>
+              <PullTab label="Menu (P)" hint={coarse ? 'メニュー' : 'メニュー · P'} onOpen={() => setPhoneOpen(true)} />
             </div>
           )}
           {clean && (

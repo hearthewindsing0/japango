@@ -5,7 +5,8 @@ import {
   ChoiceList,
   CompassStrip,
   FadeTip,
-  MenuButton,
+  PullTab,
+  Shade,
   PlaceTitle,
   Subtitle,
   ControlsHelp,
@@ -822,17 +823,18 @@ export const STORIES: Story[] = [
     group: 'Immersive',
     name: 'PlaceTitle',
     component: 'PlaceTitle',
-    description: 'Where you are, said once: fades in when the id changes (a new street, station or room) and out after `hold` ms. Change the title to replay it.',
+    description: 'Where you are, as a small sign in the top-left corner: slides in when the id changes (a new street, station or room) and fades after `hold` ms. Blue road plate for streets, white station sign with the line colour, dark plate indoors. Change the title to replay it.',
     layout: 'fill',
     controls: {
       title: { type: 'text', default: '外苑東通り' },
       subtitle: { type: 'text', default: 'Gaien-Higashi-dori' },
-      hold: { type: 'number', default: 3500, min: 1000, max: 10000, step: 500 },
+      kind: { type: 'select', options: ['street', 'station', 'inside'], default: 'street' },
+      hold: { type: 'number', default: 60000, min: 1000, max: 60000, step: 500 },
     },
     render: (p) => (
       <Street>
-        <div className="absolute inset-x-0 top-[12%] flex justify-center">
-          <PlaceTitle id={p.title} title={p.title} subtitle={p.subtitle} hold={p.hold} />
+        <div className="absolute top-3 left-3">
+          <PlaceTitle id={p.title + p.kind} kind={p.kind as 'street'} line="#9c5e31" title={p.title} subtitle={p.subtitle} hold={p.hold} />
         </div>
       </Street>
     ),
@@ -877,8 +879,8 @@ export const STORIES: Story[] = [
             heading={(p.heading * Math.PI) / 180}
             visible={p.visible}
             marks={[
-              { id: 'nact', bearing: 0.5, icon: '🎴' },
-              { id: 'hills', bearing: -0.9, icon: '🎴' },
+              { id: 'nact', bearing: 0.5, icon: '✨' },
+              { id: 'hills', bearing: -0.9, icon: '✨' },
             ]}
           />
         </div>
@@ -886,24 +888,21 @@ export const STORIES: Story[] = [
     ),
   }),
   story({
-    id: 'menu-button',
+    id: 'pull-tab',
     group: 'Immersive',
-    name: 'MenuButton',
-    component: 'MenuButton',
-    description: 'The one button left on the clean screen: ☰ opens the menu (clock, weather, map, stamps, card, settings).',
+    name: 'PullTab + Shade',
+    component: 'PullTab',
+    description: 'The menu lives behind a small tab on the top edge. Tap it or pull it down and the menu drops like a phone notification shade; Esc, a tap outside or pushing the handle up puts it away.',
+    layout: 'fill',
     controls: {},
-    render: (_p, log) => (
-      <div className="rounded-xl bg-linear-to-b from-[#8fb3c9] to-[#c9b89a] p-8">
-        <MenuButton onClick={() => log('onClick')} />
-      </div>
-    ),
+    render: () => <PullTabDemo />,
   }),
   story({
     id: 'clean-hud',
     group: 'Screens',
     name: 'Clean screen',
     component: 'UiRoot',
-    description: 'The clean screen (?ui=clean): nothing but the world, the ☰ button, the compass while you walk, a place title as you arrive, and subtitles when someone talks.',
+    description: 'The clean screen (?ui=clean): nothing but the world, the pull-down tab at the top, the compass while you walk, a street sign in the corner as you arrive, and subtitles when someone talks.',
     layout: 'fill',
     controls: {
       walking: { type: 'boolean', default: true },
@@ -912,12 +911,14 @@ export const STORIES: Story[] = [
     },
     render: (p, log) => (
       <Street>
-        <div className="absolute inset-x-0 top-3 flex flex-col items-center gap-2">
-          <CompassStrip heading={0.3} visible={p.walking} marks={[{ id: 'nact', bearing: 0.6, icon: '🎴' }]} />
-          <PlaceTitle className="mt-[4vh]" id="gaien" title="外苑東通り" subtitle="Gaien-Higashi-dori" hold={600000} />
+        <div className="absolute inset-x-0 top-7 flex flex-col items-center gap-2">
+          <CompassStrip heading={0.3} visible={p.walking} marks={[{ id: 'nact', bearing: 0.6, icon: '✨' }]} />
         </div>
-        <div className="absolute top-3 right-3">
-          <MenuButton onClick={() => log('menu')} />
+        <div className="absolute top-3 left-3">
+          <PlaceTitle id="gaien" title="外苑東通り" subtitle="Gaien-Higashi-dori" hold={600000} />
+        </div>
+        <div className="absolute top-0 left-1/2 -translate-x-1/2">
+          <PullTab hint="メニュー · P" onOpen={() => log('menu')} />
         </div>
         {p.talk && (
           <div className="absolute inset-x-0 bottom-8 flex justify-center px-6">
@@ -948,5 +949,19 @@ function SoundDemo({ log }: { log: (n: string, ...a: unknown[]) => void }) {
         log('onMutedChange', m)
       }}
     />
+  )
+}
+
+function PullTabDemo() {
+  const [open, setOpen] = useState(false)
+  return (
+    <Street>
+      <div className="absolute top-0 left-1/2 -translate-x-1/2">
+        <PullTab hint="メニュー · P" onOpen={() => setOpen(true)} />
+      </div>
+      <Shade open={open} onOpenChange={setOpen} title="Menu">
+        <div className="px-2 py-6 text-center text-white/80">午後10:42 · ☀ 晴れ · 六本木通り</div>
+      </Shade>
+    </Street>
   )
 }

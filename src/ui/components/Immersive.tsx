@@ -1,5 +1,7 @@
+import { Dialog } from 'radix-ui'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../lib/cn'
+import { useUiScale } from './UiRoot'
 import { Furigana, type JaSegment } from './Furigana'
 import { SPEAKER_COLORS } from './Dialogue'
 
@@ -60,10 +62,30 @@ export function Subtitle({
 }
 
 /**
- * A title said once: fades in when `id` changes (a new street, station,
- * room) and fades out after `hold` ms.
+ * Where you are, as a small sign in the top-left corner that slides in when
+ * `id` changes and fades after `hold` ms. Styled after Tokyo's signs: blue
+ * road-name plates for streets and areas, white station signs with the
+ * line's colour along the bottom, a dark plate for rooms.
  */
-export function PlaceTitle({ id, title, subtitle, hold = 3500, className }: { id: string; title: ReactNode; subtitle?: ReactNode; hold?: number; className?: string }) {
+export type SignKind = 'street' | 'station' | 'inside'
+export function PlaceTitle({
+  id,
+  title,
+  subtitle,
+  kind = 'street',
+  line,
+  hold = 4000,
+  className,
+}: {
+  id: string
+  title: ReactNode
+  subtitle?: ReactNode
+  kind?: SignKind
+  /** Station line colour for the stripe. */
+  line?: string
+  hold?: number
+  className?: string
+}) {
   const [shown, setShown] = useState(false)
   useEffect(() => {
     if (!id) return
@@ -75,15 +97,19 @@ export function PlaceTitle({ id, title, subtitle, hold = 3500, className }: { id
     <div
       aria-live="polite"
       className={cn(
-        'pointer-events-none flex flex-col items-center text-center text-white transition-[opacity,transform] duration-700 motion-reduce:transition-none',
-        OUTLINE,
-        shown ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0',
+        'pointer-events-none inline-flex max-w-[16rem] flex-col overflow-hidden rounded-[5px] shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-[opacity,transform] duration-700 motion-reduce:transition-none',
+        kind === 'street' && 'bg-[#1d4f9c] p-[3px] text-white',
+        kind === 'station' && 'bg-[#f7f7f2] text-[#1b1b1b]',
+        kind === 'inside' && 'bg-[#2b2622]/90 p-[3px] text-[#f3e9d8]',
+        shown ? 'translate-x-0 opacity-100' : '-translate-x-3 opacity-0',
         className,
       )}
     >
-      <div className="font-pixel text-[2.4em] leading-tight">{title}</div>
-      {subtitle && <div className="mt-0.5 text-[1.05em]">{subtitle}</div>}
-      <div className="mt-2 h-px w-40 bg-linear-to-r from-transparent via-white/80 to-transparent" />
+      <div className={cn('rounded-[3px] px-3 py-1', kind === 'street' && 'border border-white/85', kind === 'inside' && 'border border-[#f3e9d8]/40')}>
+        <div className="text-[1.05em] leading-snug font-bold tracking-wide">{title}</div>
+        {subtitle && <div className={cn('text-[0.72em] leading-tight', kind === 'station' ? 'text-[#1b1b1b]/70' : 'opacity-85')}>{subtitle}</div>}
+      </div>
+      {kind === 'station' && <div className="h-[5px]" style={{ background: line ?? '#00a3d9' }} />}
     </div>
   )
 }
@@ -122,23 +148,78 @@ export function FadeTip({ id, children, hold = 6000, onDone, className }: { id: 
   )
 }
 
-/** The one button left on screen: ☰ opens the menu. */
-export function MenuButton({ onClick, label = 'Menu', className }: { onClick: () => void; label?: string; className?: string }) {
+/**
+ * A small tab hanging from the top edge of the screen. Tap it, or pull it
+ * down, to bring down the menu (a `Shade`).
+ */
+export function PullTab({ onOpen, label = 'Menu', hint, className }: { onOpen: () => void; label?: string; hint?: ReactNode; className?: string }) {
+  const start = useRef<number | null>(null)
   return (
     <button
       type="button"
-      onClick={onClick}
       aria-label={label}
       title={label}
+      onClick={onOpen}
+      onPointerDown={(e) => {
+        start.current = e.clientY
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        if (start.current !== null && e.clientY - start.current > 24) {
+          start.current = null
+          onOpen()
+        }
+      }}
+      onPointerUp={() => (start.current = null)}
       className={cn(
-        'pointer-events-auto grid size-11 place-items-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-colors hover:bg-black/55 focus-visible:bg-black/55',
+        'group pointer-events-auto flex touch-none flex-col items-center gap-1 rounded-b-xl bg-black/25 px-5 pt-1 pb-1.5 text-white/75 backdrop-blur-sm transition-colors hover:bg-black/45 hover:text-white focus-visible:bg-black/45',
         className,
       )}
     >
-      <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
-        <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
+      <span className="h-1 w-9 rounded-full bg-current" aria-hidden />
+      {hint && <span className="text-[0.65em] leading-none opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{hint}</span>}
     </button>
+  )
+}
+
+/**
+ * A sheet that drops down from the top edge over the game, like a phone's
+ * notification shade. Esc, a tap outside, or the handle at the bottom puts
+ * it away (swipe the handle up on touch).
+ */
+export function Shade({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; children: ReactNode }) {
+  const { scale, theme } = useUiScale()
+  const start = useRef<number | null>(null)
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay data-theme={theme} className="jg-ui fixed inset-0 z-40 bg-black/25" />
+        <Dialog.Content
+          data-theme={theme}
+          aria-describedby={undefined}
+          className="jg-ui fixed top-0 left-1/2 z-50 max-h-[calc(100dvh/var(--z))] w-[min(30rem,calc(100vw/var(--z)))] -translate-x-1/2"
+          style={{ zoom: scale, ['--z' as string]: scale }}
+        >
+          <div className="flex max-h-[inherit] animate-drop flex-col overflow-hidden rounded-b-3xl bg-[#14110d]/80 text-white shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md">
+            <Dialog.Title className="sr-only">{title}</Dialog.Title>
+            <div className="min-h-0 overflow-auto px-4 pt-4 pb-2">{children}</div>
+            <Dialog.Close
+              aria-label="Close"
+              className="flex touch-none justify-center py-2.5 text-white/60 hover:text-white"
+              onPointerDown={(e) => (start.current = e.clientY)}
+              onPointerMove={(e) => {
+                if (start.current !== null && start.current - e.clientY > 24) {
+                  start.current = null
+                  onOpenChange(false)
+                }
+              }}
+            >
+              <span className="h-1 w-10 rounded-full bg-current" />
+            </Dialog.Close>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }
 
