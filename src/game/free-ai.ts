@@ -1,14 +1,14 @@
 // The free live AI replies on the game's own key, before players pay from
 // the KAERU card or bring their own AI. Shared by the game (what to show)
 // and the Worker (what it allows, worker/npc-reply.ts). Henry, 2026-12-06:
-// 30 free to start, 100 more once you make an account, then pay as you go
-// (about 1.5¢ and 5¢ of AI).
+// 30 free to start, 250 more once you make an account, then pay as you go
+// (about 15¢ of AI in all, Henry 2026-12-06).
 // Not a daily allowance: each is given once.
 
 /** Free replies for a guest, once (per player id in the browser). */
 export const FREE_GUEST = 30
 /** More free replies for making an account, once (per account). */
-export const FREE_ACCOUNT = 100
+export const FREE_ACCOUNT = 250
 /** Free guest replies a day from one network (Tokyo day), so clearing the
  *  browser's data for a new guest only goes so far. */
 export const FREE_PER_IP = 60
