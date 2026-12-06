@@ -60,8 +60,7 @@ for (const [name, from] of Object.entries(FROM)) {
 }
 // Accounts stay off until BETTER_AUTH_SECRET is set, so its sign-in keys wait too.
 if (!secrets.BETTER_AUTH_SECRET) {
-  // (Resend stays when it's needed for the abuse alerts.)
-  for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'APPLE_CLIENT_ID', 'APPLE_CLIENT_SECRET', ...(secrets.ALERT_EMAIL ? [] : ['RESEND_API_KEY'])]) delete secrets[k]
+  for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'APPLE_CLIENT_ID', 'APPLE_CLIENT_SECRET', 'RESEND_API_KEY']) delete secrets[k]
 }
 if (staging && /^(sk|rk)_live_/.test(secrets.STRIPE_SECRET_KEY ?? '')) {
   throw new Error('STAGING_STRIPE_SECRET_KEY is a live Stripe key. Staging only takes test keys (sk_test_...).')

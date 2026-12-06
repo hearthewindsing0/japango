@@ -19,7 +19,7 @@
 // - Velocity: all free replies together are capped per hour (a share of
 //   the day's), per ASN (the network operator) a day, and much tighter
 //   for cloud/hosting ASNs, where bots live.
-// - Alerts: an email to ALERT_EMAIL (via Resend) the first time each day
+// - Alerts: an email to ALERT_EMAIL (Cloudflare Email Routing) the first time each day
 //   that free use passes half the day's budget, the day's budget runs out,
 //   the hourly cap trips, an ASN hits its cap, or account grants run out.
 
@@ -33,11 +33,11 @@ export interface AbuseEnv {
   TURNSTILE_SECRET_KEY?: string
   /** Tests: a stand-in for Turnstile's siteverify. */
   TURNSTILE_VERIFY?: string
-  /** Where alerts go (a Worker secret, so it isn't in the repository). */
+  /** Where alerts go (a Worker secret, so it isn't in the repository);
+   *  it must be a verified destination in Email Routing. */
   ALERT_EMAIL?: string
-  RESEND_API_KEY?: string
-  RESEND_API?: string
-  EMAIL_FROM?: string
+  /** Cloudflare's send_email binding (wrangler.toml). */
+  ALERT_MAIL?: SendEmail
   STAGE?: string
 }
 
@@ -207,21 +207,23 @@ export async function passCookie(env: AbuseEnv, who: string, net: Network, secur
 
 // ---- Alerts -----------------------------------------------------------
 
-/** Emails Henry, once a day per kind, and logs it either way. */
+/** Emails Henry, once a day per kind, and logs it either way. Sent with
+ *  Cloudflare Email Routing's send_email binding (ALERT_MAIL in
+ *  wrangler.toml): it can only send to addresses verified in Email Routing
+ *  for nakanaka.app, which is all an alert needs, and costs nothing. */
 export async function alert(env: AbuseEnv, day: string, kind: string, text: string) {
   console.warn(`[abuse] ${kind}: ${text}`)
-  if (!env.ALERT_EMAIL || !env.RESEND_API_KEY) return
+  if (!env.ALERT_EMAIL || !env.ALERT_MAIL) return
   if (!(await take(env.DB, day, `alert:${kind}`, 1))) return
   const stage = env.STAGE ?? 'production'
-  const res = await fetch(`${env.RESEND_API ?? 'https://api.resend.com'}/emails`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      from: env.EMAIL_FROM || 'Naka Naka <hello@nakanaka.app>',
-      to: [env.ALERT_EMAIL],
-      subject: `Naka Naka (${stage}) AI alert: ${kind}`,
+  try {
+    await env.ALERT_MAIL.send({
+      from: { name: 'Naka Naka alerts', email: 'alerts@nakanaka.app' },
+      to: env.ALERT_EMAIL,
+      subject: `Naka Naka (${stage}) alert: ${kind}`,
       text: `${text}\n\nDay ${day} (Tokyo). Worker logs: Cloudflare dashboard > Workers > nakanaka > Logs, search "[abuse]".\nThis alert is sent at most once a day.`,
-    }),
-  }).catch((e) => e as Error)
-  if (res instanceof Error || !res.ok) console.error('alert email failed', res instanceof Error ? res.message : res.status)
+    })
+  } catch (e) {
+    console.error('alert email failed', e instanceof Error ? e.message : e)
+  }
 }

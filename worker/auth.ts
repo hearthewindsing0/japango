@@ -56,6 +56,9 @@ export interface AuthEnv {
 const MAIL_PER_IP = 8
 const MAIL_PER_DAY = 90
 
+/** Sign-in by emailed link (see methods()). */
+const EMAIL_LINKS = false
+
 export type Method = 'google' | 'apple' | 'email' | 'passkey'
 
 /** The sign-in methods that are set up. */
@@ -64,7 +67,10 @@ export function methods(env: AuthEnv): Method[] {
   const m: Method[] = []
   if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) m.push('google')
   if (env.APPLE_CLIENT_ID && env.APPLE_CLIENT_SECRET) m.push('apple')
-  if (env.RESEND_API_KEY) m.push('email')
+  // Email links are off for now (Henry, 2026-12-06: Google and passkeys
+  // only, no Resend). Set EMAIL_LINKS to true and add RESEND_API_KEY to
+  // bring them back; the code below is kept.
+  if (EMAIL_LINKS && env.RESEND_API_KEY) m.push('email')
   m.push('passkey')
   return m
 }
