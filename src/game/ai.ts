@@ -17,6 +17,7 @@ import { englishOf } from './english'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
 import { listenerFrom, styleOf } from './speech-style'
+import { useTalkSettings } from '../state/talk'
 
 export type { Reply, Turn } from './npc-prompt'
 
@@ -59,29 +60,9 @@ export interface AiSettings {
   via: 'signin' | 'key'
 }
 
-const KEY = 'japango.ai'
 const VERIFIER = 'japango.ai.verifier'
 /** Defaults: small, quick and cheap is right for one-line replies. */
 export const DEFAULT_MODEL = { openrouter: 'anthropic/claude-haiku-5.5', anthropic: 'claude-haiku-5-5' }
-
-export function loadAi(): AiSettings | null {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as AiSettings | null
-    return s?.key ? s : null
-  } catch {
-    return null
-  }
-}
-
-export function saveAi(s: AiSettings | null) {
-  try {
-    if (s) localStorage.setItem(KEY, JSON.stringify(s))
-    else localStorage.removeItem(KEY)
-  } catch {
-    // Private window: works until the page closes.
-  }
-  window.dispatchEvent(new Event('japango:ai'))
-}
 
 /** A pasted key: which provider it's for, from its prefix. */
 export function aiFromKey(key: string): AiSettings | null {
@@ -141,7 +122,7 @@ export async function finishSignIn(): Promise<'connected' | 'failed' | null> {
   try {
     const { key } = await runMutation(exchangeCode, { code, verifier })
     if (!key) return 'failed'
-    saveAi({ provider: 'openrouter', key, model: DEFAULT_MODEL.openrouter, via: 'signin' })
+    useTalkSettings.getState().setOwnKey({ provider: 'openrouter', key, model: DEFAULT_MODEL.openrouter, via: 'signin' })
     return 'connected'
   } catch {
     return 'failed'

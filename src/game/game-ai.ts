@@ -42,27 +42,6 @@ export class GameAiError extends Error {
   }
 }
 
-// ---- Paying by card, once the free ones are used up ----
-// The player says yes once; it lasts until the page closes, so nobody is
-// charged on a later day without saying so again.
-const PAY = 'nakanaka.aiPayCard'
-export const paysByCard = () => {
-  try {
-    return sessionStorage.getItem(PAY) === '1'
-  } catch {
-    return false
-  }
-}
-export function setPaysByCard(on: boolean) {
-  try {
-    if (on) sessionStorage.setItem(PAY, '1')
-    else sessionStorage.removeItem(PAY)
-  } catch {
-    // Private window: asks again next time.
-  }
-  window.dispatchEvent(new Event('japango:ai'))
-}
-
 /** What this person says next, from the game's AI. */
 export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }, pay: boolean): Promise<Reply> {
   const body = { ...replyRequest(p, group, turns, ctx), player: playerId(), ...(pay && { pay: 'card' }) }
