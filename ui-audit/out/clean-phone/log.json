@@ -1,0 +1,1398 @@
+[
+ {
+  "file": "01-clean-street.png",
+  "name": "clean-street",
+  "note": "Standing at ALMOND: nothing on screen but the menu button",
+  "hud": {
+   "text": "（田村さん）えーと、十五分くらいです。途中にファミリーマートがありますよ。\n六本木通り\nRoppongi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:00東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "span",
+     "x": 97,
+     "y": 534,
+     "w": 76,
+     "h": 27,
+     "text": "田村さん"
+    },
+    {
+     "tag": "button",
+     "x": 135,
+     "y": 532,
+     "w": 38,
+     "h": 32,
+     "text": "さん"
+    },
+    {
+     "tag": "span",
+     "x": 23,
+     "y": 529,
+     "w": 345,
+     "h": 115,
+     "text": "えーと、十五分くらいです。途中にファミリーマートがありますよ。"
+    },
+    {
+     "tag": "button",
+     "x": 198,
+     "y": 526,
+     "w": 69,
+     "h": 41,
+     "text": "えーと"
+    },
+    {
+     "tag": "button",
+     "x": 290,
+     "y": 526,
+     "w": 23,
+     "h": 41,
+     "text": "十"
+    },
+    {
+     "tag": "button",
+     "x": 69,
+     "y": 567,
+     "w": 23,
+     "h": 41,
+     "text": "五"
+    },
+    {
+     "tag": "button",
+     "x": 92,
+     "y": 567,
+     "w": 23,
+     "h": 41,
+     "text": "分"
+    },
+    {
+     "tag": "button",
+     "x": 253,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "途中"
+    },
+    {
+     "tag": "button",
+     "x": 23,
+     "y": 607,
+     "w": 184,
+     "h": 41,
+     "text": "ファミリーマート"
+    },
+    {
+     "tag": "button",
+     "x": 230,
+     "y": 607,
+     "w": 46,
+     "h": 41,
+     "text": "あり"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 76,
+     "h": 22,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 14
+  }
+ },
+ {
+  "file": "02-clean-banner.png",
+  "name": "clean-banner",
+  "note": "Arriving on Gaien Higashi-dori: the place banner, fading after 3.5 s",
+  "hud": {
+   "text": "⛰\n芋洗坂\nImoarai-zaka\nTap to read\n外苑東通り\nGaien Higashi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:01東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 81,
+     "y": 595,
+     "w": 229,
+     "h": 53,
+     "text": "⛰ 芋洗坂 Imoarai-zaka Tap to read"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 75,
+     "h": 22,
+     "text": "外苑東通り"
+    },
+    {
+     "tag": "button",
+     "x": 14,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "外苑"
+    },
+    {
+     "tag": "button",
+     "x": 44,
+     "y": 18,
+     "w": 15,
+     "h": 21,
+     "text": "東"
+    },
+    {
+     "tag": "button",
+     "x": 59,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 7
+  }
+ },
+ {
+  "file": "03-clean-banner-gone.png",
+  "name": "clean-banner-gone",
+  "note": "A few seconds later: the banner is gone",
+  "hud": {
+   "text": "⛰\n芋洗坂\nImoarai-zaka\nTap to read\n外苑東通り\nGaien Higashi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:02東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 81,
+     "y": 595,
+     "w": 229,
+     "h": 53,
+     "text": "⛰ 芋洗坂 Imoarai-zaka Tap to read"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 75,
+     "h": 22,
+     "text": "外苑東通り"
+    },
+    {
+     "tag": "button",
+     "x": 14,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "外苑"
+    },
+    {
+     "tag": "button",
+     "x": 44,
+     "y": 18,
+     "w": 15,
+     "h": 21,
+     "text": "東"
+    },
+    {
+     "tag": "button",
+     "x": 59,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 7
+  }
+ },
+ {
+  "file": "04-clean-read-chip.png",
+  "name": "clean-read-chip",
+  "note": "Next to National Art Center, Tokyo: a small chip, nothing opens by itself",
+  "hud": {
+   "text": "🎴\n国立新美術館\nNational Art Center, Tokyo\nTap to read\n六本木\nRoppongi\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:02東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 32,
+     "y": 595,
+     "w": 326,
+     "h": 53,
+     "text": "🎴 国立新美術館 National Art Center, Tokyo Tap to read"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 46,
+     "h": 22,
+     "text": "六本木"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 4
+  }
+ },
+ {
+  "file": "05-clean-read-card.png",
+  "name": "clean-read-card",
+  "note": "Space (or a tap) opens the card",
+  "hud": {
+   "text": "DISCOVERY ★\n🎴 STAMP\n国立新美術館 National Art Center, Tokyo\n国立新美術館（こくりつしんびじゅつかん、英: The National Art Center, Tokyo.）は、東京・六本木にある美術館。日本で5館目の国立美術館として、2007年（平成19年）1月に開館した。黒川紀章設計。\nThe National Art Center, Tokyo (国立新美術館, Kokuritsu Shin-Bijutsukan) (NACT) is a museum in Roppongi, Minato, Tokyo, Japan. Opened in January 2007, it is one of the five institutions of the Independent Administrative Institution National Museum of Art.\nWikipedia 日本語 ↗\nEnglish (CC BY-SA) ↗\n六本木\nRoppongi\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:02東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "div",
+     "x": 12,
+     "y": 202,
+     "w": 366,
+     "h": 446,
+     "text": "DISCOVERY ★ 🎴 STAMP 国立新美術館 National Art Center, Tokyo 国立新美術館（こくりつしんびじゅつかん、英: The National"
+    },
+    {
+     "tag": "div",
+     "x": 12,
+     "y": 202,
+     "w": 366,
+     "h": 446,
+     "text": "DISCOVERY ★ 🎴 STAMP 国立新美術館 National Art Center, Tokyo 国立新美術館（こくりつしんびじゅつかん、英: The National"
+    },
+    {
+     "tag": "span",
+     "x": 28,
+     "y": 257,
+     "w": 144,
+     "h": 35,
+     "text": "国立新美術館"
+    },
+    {
+     "tag": "button",
+     "x": 28,
+     "y": 260,
+     "w": 48,
+     "h": 30,
+     "text": "国立"
+    },
+    {
+     "tag": "button",
+     "x": 76,
+     "y": 260,
+     "w": 24,
+     "h": 30,
+     "text": "新"
+    },
+    {
+     "tag": "button",
+     "x": 100,
+     "y": 260,
+     "w": 72,
+     "h": 30,
+     "text": "美術館"
+    },
+    {
+     "tag": "span",
+     "x": 28,
+     "y": 331,
+     "w": 326,
+     "h": 146,
+     "text": "国立新美術館（こくりつしんびじゅつかん、英: The National Art Center, Tokyo.）は、東京・六本木にある美術館。日本で5館目の国立美術館として、2007"
+    },
+    {
+     "tag": "button",
+     "x": 28,
+     "y": 328,
+     "w": 32,
+     "h": 30,
+     "text": "国立"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 328,
+     "w": 16,
+     "h": 30,
+     "text": "新"
+    },
+    {
+     "tag": "button",
+     "x": 76,
+     "y": 328,
+     "w": 48,
+     "h": 30,
+     "text": "美術館"
+    },
+    {
+     "tag": "button",
+     "x": 140,
+     "y": 328,
+     "w": 32,
+     "h": 30,
+     "text": "こく"
+    },
+    {
+     "tag": "button",
+     "x": 172,
+     "y": 328,
+     "w": 32,
+     "h": 30,
+     "text": "りつ"
+    },
+    {
+     "tag": "button",
+     "x": 204,
+     "y": 328,
+     "w": 32,
+     "h": 30,
+     "text": "しん"
+    },
+    {
+     "tag": "button",
+     "x": 236,
+     "y": 328,
+     "w": 96,
+     "h": 30,
+     "text": "びじゅつかん"
+    },
+    {
+     "tag": "button",
+     "x": 28,
+     "y": 358,
+     "w": 16,
+     "h": 30,
+     "text": "英"
+    },
+    {
+     "tag": "button",
+     "x": 28,
+     "y": 389,
+     "w": 32,
+     "h": 30,
+     "text": "東京"
+    },
+    {
+     "tag": "button",
+     "x": 140,
+     "y": 389,
+     "w": 32,
+     "h": 30,
+     "text": "ある"
+    },
+    {
+     "tag": "button",
+     "x": 172,
+     "y": 389,
+     "w": 48,
+     "h": 30,
+     "text": "美術館"
+    },
+    {
+     "tag": "button",
+     "x": 236,
+     "y": 389,
+     "w": 32,
+     "h": 30,
+     "text": "日本"
+    },
+    {
+     "tag": "button",
+     "x": 294,
+     "y": 389,
+     "w": 16,
+     "h": 30,
+     "text": "館"
+    },
+    {
+     "tag": "button",
+     "x": 310,
+     "y": 389,
+     "w": 16,
+     "h": 30,
+     "text": "目"
+    },
+    {
+     "tag": "button",
+     "x": 28,
+     "y": 419,
+     "w": 32,
+     "h": 30,
+     "text": "国立"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 419,
+     "w": 48,
+     "h": 30,
+     "text": "美術館"
+    },
+    {
+     "tag": "button",
+     "x": 212,
+     "y": 419,
+     "w": 16,
+     "h": 30,
+     "text": "年"
+    },
+    {
+     "tag": "button",
+     "x": 244,
+     "y": 419,
+     "w": 32,
+     "h": 30,
+     "text": "平成"
+    },
+    {
+     "tag": "button",
+     "x": 296,
+     "y": 419,
+     "w": 16,
+     "h": 30,
+     "text": "年"
+    },
+    {
+     "tag": "button",
+     "x": 338,
+     "y": 419,
+     "w": 16,
+     "h": 30,
+     "text": "月"
+    },
+    {
+     "tag": "button",
+     "x": 44,
+     "y": 450,
+     "w": 32,
+     "h": 30,
+     "text": "開館"
+    },
+    {
+     "tag": "button",
+     "x": 76,
+     "y": 450,
+     "w": 16,
+     "h": 30,
+     "text": "し"
+    },
+    {
+     "tag": "button",
+     "x": 188,
+     "y": 450,
+     "w": 32,
+     "h": 30,
+     "text": "設計"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 46,
+     "h": 22,
+     "text": "六本木"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 33
+  }
+ },
+ {
+  "file": "06-clean-bubble.png",
+  "name": "clean-bubble",
+  "note": "Next to a pair: the bubble is the only invite",
+  "hud": {
+   "text": "💬\n会話に入る\n🛍 ALMOND\n（中村さん）いいですね。今日はお席、空いていますか？\n六本木通り\nRoppongi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:03東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 178,
+     "y": 308,
+     "w": 109,
+     "h": 25,
+     "text": "💬 会話に入る"
+    },
+    {
+     "tag": "span",
+     "x": 62,
+     "y": 575,
+     "w": 76,
+     "h": 27,
+     "text": "中村さん"
+    },
+    {
+     "tag": "button",
+     "x": 100,
+     "y": 573,
+     "w": 38,
+     "h": 32,
+     "text": "さん"
+    },
+    {
+     "tag": "span",
+     "x": 57,
+     "y": 570,
+     "w": 290,
+     "h": 75,
+     "text": "いいですね。今日はお席、空いていますか？"
+    },
+    {
+     "tag": "button",
+     "x": 163,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "いい"
+    },
+    {
+     "tag": "button",
+     "x": 301,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "今日"
+    },
+    {
+     "tag": "button",
+     "x": 80,
+     "y": 607,
+     "w": 23,
+     "h": 41,
+     "text": "お"
+    },
+    {
+     "tag": "button",
+     "x": 103,
+     "y": 607,
+     "w": 23,
+     "h": 41,
+     "text": "席"
+    },
+    {
+     "tag": "button",
+     "x": 149,
+     "y": 607,
+     "w": 46,
+     "h": 41,
+     "text": "空い"
+    },
+    {
+     "tag": "button",
+     "x": 218,
+     "y": 607,
+     "w": 23,
+     "h": 41,
+     "text": "い"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 76,
+     "h": 22,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 14
+  }
+ },
+ {
+  "file": "07-clean-listen.png",
+  "name": "clean-listen",
+  "note": "Standing still for a moment: their talk shows",
+  "hud": {
+   "text": "💬\n会話に入る\n🛍 ALMOND\n（大野先輩）よし、昼どうする？ 俺、ラーメン行きたいんだけど。\n六本木通り\nRoppongi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:04東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 178,
+     "y": 308,
+     "w": 109,
+     "h": 25,
+     "text": "💬 会話に入る"
+    },
+    {
+     "tag": "span",
+     "x": 51,
+     "y": 575,
+     "w": 76,
+     "h": 27,
+     "text": "大野先輩"
+    },
+    {
+     "tag": "button",
+     "x": 51,
+     "y": 573,
+     "w": 38,
+     "h": 32,
+     "text": "大野"
+    },
+    {
+     "tag": "button",
+     "x": 89,
+     "y": 573,
+     "w": 38,
+     "h": 32,
+     "text": "先輩"
+    },
+    {
+     "tag": "span",
+     "x": 23,
+     "y": 570,
+     "w": 345,
+     "h": 75,
+     "text": "よし、昼どうする？ 俺、ラーメン行きたいんだけど。"
+    },
+    {
+     "tag": "button",
+     "x": 152,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "よし"
+    },
+    {
+     "tag": "button",
+     "x": 221,
+     "y": 567,
+     "w": 23,
+     "h": 41,
+     "text": "昼"
+    },
+    {
+     "tag": "button",
+     "x": 244,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "どう"
+    },
+    {
+     "tag": "button",
+     "x": 290,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "する"
+    },
+    {
+     "tag": "button",
+     "x": 23,
+     "y": 607,
+     "w": 23,
+     "h": 41,
+     "text": "俺"
+    },
+    {
+     "tag": "button",
+     "x": 69,
+     "y": 607,
+     "w": 92,
+     "h": 41,
+     "text": "ラーメン"
+    },
+    {
+     "tag": "button",
+     "x": 161,
+     "y": 607,
+     "w": 46,
+     "h": 41,
+     "text": "行き"
+    },
+    {
+     "tag": "button",
+     "x": 253,
+     "y": 607,
+     "w": 23,
+     "h": 41,
+     "text": "ん"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 76,
+     "h": 22,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 17
+  }
+ },
+ {
+  "file": "08-clean-chat.png",
+  "name": "clean-chat",
+  "note": "Talking: three replies, no explainer, no hotbar",
+  "hud": {
+   "text": "（中村）こんにちは。日本語、上手ですね。\n🎤\n▶\n1\nこのへんで、おすすめはありますか？\n2\n最近どうですか？\n3\nありがとうございました！\nもっと · more replies\n13:05東京",
+   "boxes": [
+    {
+     "tag": "span",
+     "x": 80,
+     "y": 360,
+     "w": 230,
+     "h": 75,
+     "text": "こんにちは。日本語、上手ですね。"
+    },
+    {
+     "tag": "button",
+     "x": 20,
+     "y": 456,
+     "w": 36,
+     "h": 36,
+     "text": "🎤"
+    },
+    {
+     "tag": "button",
+     "x": 20,
+     "y": 620,
+     "w": 142,
+     "h": 20,
+     "text": "もっと · more replies"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 4
+  }
+ },
+ {
+  "file": "09-clean-phone-menu.png",
+  "name": "clean-phone-menu",
+  "note": "P or the 📱 button: everything the hotbar held, with the clock and weather",
+  "hud": {
+   "text": "💬\n会話に入る\n🛍 ALMOND\n（亮）マジっすか、いたら自分が一番ビックリっす。\n六本木通り\nRoppongi-dori\n北 N\n💡\nTap the card at the bottom to read it.\nメニュー\nMenu\n午後1:06\n☀ 晴れ はれ (sunny)\n六本木 Roppongi · 六本木通り Roppongi-dori\n近く · nearby: ALMOND\n🗺\nMap\nM\n🐸\nIC card\nC\n🔑\nOwn key\noff\n設定 · Settings\nあ\nふりがな\nF\nEN\nEnglish\nT\n🔊\nSound\nN\nA−\nSmaller\n[\nA+\nBigger\n]\n©\nCredits\nBack to the classic screen (hotbar, minimap, info boxes)",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 178,
+     "y": 308,
+     "w": 109,
+     "h": 25,
+     "text": "💬 会話に入る"
+    },
+    {
+     "tag": "span",
+     "x": 79,
+     "y": 575,
+     "w": 19,
+     "h": 27,
+     "text": "亮"
+    },
+    {
+     "tag": "span",
+     "x": 57,
+     "y": 570,
+     "w": 276,
+     "h": 75,
+     "text": "マジっすか、いたら自分が一番ビックリっす。"
+    },
+    {
+     "tag": "button",
+     "x": 123,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "マジ"
+    },
+    {
+     "tag": "button",
+     "x": 261,
+     "y": 567,
+     "w": 23,
+     "h": 41,
+     "text": "い"
+    },
+    {
+     "tag": "button",
+     "x": 57,
+     "y": 607,
+     "w": 46,
+     "h": 41,
+     "text": "自分"
+    },
+    {
+     "tag": "button",
+     "x": 126,
+     "y": 607,
+     "w": 46,
+     "h": 41,
+     "text": "一番"
+    },
+    {
+     "tag": "button",
+     "x": 172,
+     "y": 607,
+     "w": 92,
+     "h": 41,
+     "text": "ビックリ"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 76,
+     "h": 22,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    },
+    {
+     "tag": "div",
+     "x": 0,
+     "y": 0,
+     "w": 390,
+     "h": 539,
+     "text": "Menu 午後1:06 ☀ 晴れ はれ (sunny) 六本木 Roppongi · 六本木通り Roppongi-dori 近く · nearby: ALMOND 🗺 Map "
+    },
+    {
+     "tag": "span",
+     "x": 43,
+     "y": 57,
+     "w": 32,
+     "h": 24,
+     "text": "晴れ"
+    },
+    {
+     "tag": "span",
+     "x": 24,
+     "y": 93,
+     "w": 48,
+     "h": 24,
+     "text": "六本木"
+    },
+    {
+     "tag": "span",
+     "x": 151,
+     "y": 93,
+     "w": 80,
+     "h": 24,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 199,
+     "y": 93,
+     "w": 32,
+     "h": 25,
+     "text": "通り"
+    },
+    {
+     "tag": "span",
+     "x": 120,
+     "y": 120,
+     "w": 65,
+     "h": 21,
+     "text": "ALMOND"
+    },
+    {
+     "tag": "button",
+     "x": 16,
+     "y": 158,
+     "w": 114,
+     "h": 88,
+     "text": "🗺 Map M"
+    },
+    {
+     "tag": "kbd",
+     "x": 22,
+     "y": 164,
+     "w": 19,
+     "h": 17,
+     "text": "M"
+    },
+    {
+     "tag": "button",
+     "x": 138,
+     "y": 158,
+     "w": 114,
+     "h": 88,
+     "text": "🐸 IC card C"
+    },
+    {
+     "tag": "kbd",
+     "x": 144,
+     "y": 164,
+     "w": 19,
+     "h": 17,
+     "text": "C"
+    },
+    {
+     "tag": "button",
+     "x": 260,
+     "y": 158,
+     "w": 114,
+     "h": 88,
+     "text": "🔑 Own key off"
+    },
+    {
+     "tag": "button",
+     "x": 16,
+     "y": 288,
+     "w": 114,
+     "h": 77,
+     "text": "あ ふりがな F"
+    },
+    {
+     "tag": "kbd",
+     "x": 22,
+     "y": 294,
+     "w": 19,
+     "h": 17,
+     "text": "F"
+    },
+    {
+     "tag": "button",
+     "x": 138,
+     "y": 288,
+     "w": 114,
+     "h": 77,
+     "text": "EN English T"
+    },
+    {
+     "tag": "kbd",
+     "x": 144,
+     "y": 294,
+     "w": 19,
+     "h": 17,
+     "text": "T"
+    },
+    {
+     "tag": "button",
+     "x": 260,
+     "y": 288,
+     "w": 114,
+     "h": 77,
+     "text": "🔊 Sound N"
+    },
+    {
+     "tag": "kbd",
+     "x": 266,
+     "y": 294,
+     "w": 19,
+     "h": 17,
+     "text": "N"
+    },
+    {
+     "tag": "button",
+     "x": 16,
+     "y": 372,
+     "w": 114,
+     "h": 77,
+     "text": "A− Smaller ["
+    },
+    {
+     "tag": "kbd",
+     "x": 22,
+     "y": 378,
+     "w": 19,
+     "h": 17,
+     "text": "["
+    },
+    {
+     "tag": "button",
+     "x": 138,
+     "y": 372,
+     "w": 114,
+     "h": 77,
+     "text": "A+ Bigger ]"
+    },
+    {
+     "tag": "kbd",
+     "x": 144,
+     "y": 378,
+     "w": 19,
+     "h": 17,
+     "text": "]"
+    },
+    {
+     "tag": "button",
+     "x": 260,
+     "y": 372,
+     "w": 114,
+     "h": 77,
+     "text": "© Credits"
+    },
+    {
+     "tag": "button",
+     "x": 16,
+     "y": 465,
+     "w": 358,
+     "h": 42,
+     "text": "Back to the classic screen (hotbar, minimap, info boxes)"
+    },
+    {
+     "tag": "button",
+     "x": 0,
+     "y": 515,
+     "w": 390,
+     "h": 24,
+     "text": "Close"
+    }
+   ],
+   "coverage": 36
+  }
+ },
+ {
+  "file": "10-clean-thumbstick.png",
+  "name": "clean-thumbstick",
+  "note": "Thumb down on the left half: a stick appears, push to walk",
+  "hud": {
+   "text": "💬\n会話に入る\n🛍 ALMOND\n（ユキ）うち、福岡から来たんですけん、道がよう分からんとです。\n六本木通り\nRoppongi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n13:06東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "button",
+     "x": 178,
+     "y": 312,
+     "w": 109,
+     "h": 25,
+     "text": "💬 会話に入る"
+    },
+    {
+     "tag": "span",
+     "x": 35,
+     "y": 575,
+     "w": 38,
+     "h": 27,
+     "text": "ユキ"
+    },
+    {
+     "tag": "span",
+     "x": 23,
+     "y": 570,
+     "w": 352,
+     "h": 75,
+     "text": "うち、福岡から来たんですけん、道がよう分からんとです。"
+    },
+    {
+     "tag": "button",
+     "x": 98,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "うち"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 567,
+     "w": 46,
+     "h": 41,
+     "text": "福岡"
+    },
+    {
+     "tag": "button",
+     "x": 259,
+     "y": 567,
+     "w": 23,
+     "h": 41,
+     "text": "来"
+    },
+    {
+     "tag": "button",
+     "x": 305,
+     "y": 567,
+     "w": 23,
+     "h": 41,
+     "text": "ん"
+    },
+    {
+     "tag": "button",
+     "x": 92,
+     "y": 607,
+     "w": 23,
+     "h": 41,
+     "text": "道"
+    },
+    {
+     "tag": "button",
+     "x": 138,
+     "y": 607,
+     "w": 46,
+     "h": 41,
+     "text": "よう"
+    },
+    {
+     "tag": "button",
+     "x": 184,
+     "y": 607,
+     "w": 69,
+     "h": 41,
+     "text": "分から"
+    },
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 76,
+     "h": 22,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 14
+  }
+ },
+ {
+  "file": "11-clean-night.png",
+  "name": "clean-night",
+  "note": "Night on the street",
+  "hud": {
+   "text": "💡 Both speakers use casual plain speech with heavy youth slang: マジ, ワンチャン, ウケる, and それな. Casual 〜っしょ and 〜じゃん are relaxed forms of 〜でしょう and 〜じゃないですか, and 俺 and 私 are the self-references, so 〜っしょ is the speech-ending to notice.\n六本木通り\nRoppongi-dori\n南 S\n✨\n💡\nTap the card at the bottom to read it.\n21:31東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "span",
+     "x": 14,
+     "y": 17,
+     "w": 76,
+     "h": 22,
+     "text": "六本木通り"
+    },
+    {
+     "tag": "button",
+     "x": 60,
+     "y": 18,
+     "w": 30,
+     "h": 21,
+     "text": "通り"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 4
+  }
+ },
+ {
+  "file": "12-clean-platform.png",
+  "name": "clean-platform",
+  "note": "Hibiya platform: no panel, no minimap",
+  "hud": {
+   "text": "六本木駅\nRoppongi Station · Hibiya Line\n西 W\n💡\nTap the card at the bottom to read it.\n13:01東京\nメニュー",
+   "boxes": [
+    {
+     "tag": "span",
+     "x": 10,
+     "y": 13,
+     "w": 61,
+     "h": 22,
+     "text": "六本木駅"
+    },
+    {
+     "tag": "button",
+     "x": 56,
+     "y": 14,
+     "w": 15,
+     "h": 21,
+     "text": "駅"
+    },
+    {
+     "tag": "button",
+     "x": 167,
+     "y": 0,
+     "w": 56,
+     "h": 13,
+     "text": "メニュー"
+    },
+    {
+     "tag": "button",
+     "x": 334,
+     "y": 608,
+     "w": 40,
+     "h": 40,
+     "text": "Open Tanstack query devtools"
+    }
+   ],
+   "coverage": 4
+  }
+ }
+]
