@@ -17,8 +17,24 @@ export function Thumbstick({ enabled }: { enabled: boolean }) {
     let origin = { x: 0, y: 0 }
     let swipe: { id: number; x: number; y: number; t: number } | null = null
     const ui = (t: EventTarget | null) => t instanceof Element && !!t.closest('button, a, input, textarea, select, [role=dialog], [data-ui]')
+    // Fingers on the screen: a second one means a pinch or twist (App.tsx),
+    // so the stick lets go and no swipe counts.
+    const fingers = new Set<number>()
     const down = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' || ui(e.target)) return
+      if (e.pointerType === 'mouse') return
+      fingers.add(e.pointerId)
+      if (fingers.size > 1) {
+        swipe = null
+        if (id !== null) {
+          id = null
+          stick.on = false
+          stick.x = stick.y = 0
+          stick.run = false
+          setKnob(null)
+        }
+        return
+      }
+      if (ui(e.target)) return
       if (e.clientX < innerWidth / 2 && id === null) {
         id = e.pointerId
         origin = { x: e.clientX, y: e.clientY }
@@ -46,6 +62,7 @@ export function Thumbstick({ enabled }: { enabled: boolean }) {
       setKnob({ ox: origin.x, oy: origin.y, x: (dx / Math.max(d, 1)) * Math.min(d, R), y: (dy / Math.max(d, 1)) * Math.min(d, R) })
     }
     const up = (e: PointerEvent) => {
+      fingers.delete(e.pointerId)
       if (e.pointerId === id) {
         id = null
         stick.on = false

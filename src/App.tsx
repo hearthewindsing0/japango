@@ -317,11 +317,17 @@ export default function App() {
       zoomBy(gestureScale / scale)
       gestureScale = scale
     }
-    // Two-finger pinch on touch screens.
+    // Two fingers on touch screens: pinch to zoom, twist to turn the view
+    // (the street turns with your fingers, like a map app).
     let pinch = 0
+    let twist = 0
     const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+    const angle = (t: TouchList) => Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX)
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) pinch = spread(e.touches)
+      if (e.touches.length === 2) {
+        pinch = spread(e.touches)
+        twist = angle(e.touches)
+      }
     }
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length !== 2 || !pinch) return
@@ -329,6 +335,11 @@ export default function App() {
       const now = spread(e.touches)
       zoomBy(pinch / now)
       pinch = now
+      const a = angle(e.touches)
+      const d = Math.atan2(Math.sin(a - twist), Math.cos(a - twist))
+      twist = a
+      // Not while talking: the camera is framing a face then.
+      if (!chatView.on) view.target += d
     }
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) pinch = 0
@@ -527,6 +538,18 @@ export default function App() {
       return false
     }
   }
+  // The one tip on the clean screen right now (each shows once, then fades).
+  const tipId =
+    talkHint && approachable
+      ? 'talk'
+      : wordHint && dict && caption
+        ? 'word'
+        : readable && !reading && !tipDone('nakanaka.readHint')
+          ? 'read'
+          : coarse && !tipDone('nakanaka.turnHint')
+            ? 'turn'
+            : null
+
   // Clean screen: the banner says where you are as you get somewhere new.
   const banner = !clean
     ? null
@@ -1013,32 +1036,26 @@ export default function App() {
             <div className="pointer-events-none absolute inset-x-0 top-7 flex flex-col items-center gap-2 px-16">
               <Compass focus={focus} marks={(map.discoveries ?? []).filter((d) => !found.has(d.id))} visible={!still && !under && !bigMap} />
               <FadeTip
-                id={
-                  talkHint && approachable
-                    ? 'talk'
-                    : wordHint && dict && caption
-                      ? 'word'
-                      : readable && !reading && !tipDone('nakanaka.readHint')
-                        ? 'read'
-                        : null
-                }
+                id={tipId}
                 onDone={(id) => {
                   try {
-                    localStorage.setItem(id === 'talk' ? 'japango.talkHint' : id === 'word' ? 'japango.wordHint' : 'nakanaka.readHint', 'done')
+                    localStorage.setItem(id === 'talk' ? 'japango.talkHint' : id === 'word' ? 'japango.wordHint' : id === 'turn' ? 'nakanaka.turnHint' : 'nakanaka.readHint', 'done')
                   } catch {
                     // Shown again next visit; fine.
                   }
                 }}
               >
-                {talkHint && approachable
+                {tipId === 'talk'
                   ? coarse
                     ? 'Tap the 💬 bubble to talk to them.'
                     : 'Press Space (or click the 💬 bubble) to talk to them.'
-                  : wordHint && caption
+                  : tipId === 'word'
                     ? 'Tap an underlined word for its meaning.'
-                    : coarse
-                      ? 'Tap the card at the bottom to read it.'
-                      : 'Press Space to read it.'}
+                    : tipId === 'turn'
+                      ? 'Two fingers: pinch to zoom, twist to turn.'
+                      : coarse
+                        ? 'Tap the card at the bottom to read it.'
+                        : 'Press Space to read it.'}
               </FadeTip>
             </div>
           )}
