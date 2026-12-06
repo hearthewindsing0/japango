@@ -173,6 +173,9 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
   if (mine === turn) systemVoice(text, p, onEnd)
 }
 
+/** Whether a line is being said right now (for moving lips). */
+export const isSpeaking = () => (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
+
 export const hush = () => {
   turn++
   playing?.pause()

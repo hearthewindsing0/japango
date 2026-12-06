@@ -100,7 +100,7 @@ function Walker({
   }
   return (
     <group ref={group} visible={false}>
-      <Person look={person.look} phase={(person.age * 1.37) % 6} rain={rain} state={state} />
+      <Person look={person.look} phase={(person.age * 1.37) % 6} rain={rain} state={state} id={person.id} female={person.gender === 'female'} />
     </group>
   )
 }
