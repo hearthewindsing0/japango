@@ -42,8 +42,6 @@ export const chatView = {
   uiLeft: 0,
   uiRight: 1,
 }
-/** Fired on window with the shoulder in use (detail: 1 or -1) when it changes. */
-export const CHAT_SIDE_EVENT = 'japango:chatside'
 export const turnView = (quarters: number) => {
   view.target = Math.round(view.target / (Math.PI / 2) + quarters) * (Math.PI / 2)
 }
