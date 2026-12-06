@@ -32,4 +32,14 @@ export interface AiAllowance {
   yen: number
   /** The card's balance, when signed in and they have one. */
   balance: number | null
+  /** Turnstile's site key when free replies need a quick human check
+   *  (worker/abuse.ts), and whether this browser has passed one lately. */
+  turnstile: string | null
+  human: boolean
+  /** Why free replies are held back for this player, when they are:
+   *  'email'   a throwaway email address (no free account replies)
+   *  'network' enough accounts from this network got theirs this week
+   *  'busy'    the free ones are being used fast; back within the hour
+   *  'blocked' this network kept pushing the AI off its job; back tomorrow */
+  held: 'email' | 'network' | 'busy' | 'blocked' | null
 }

@@ -25,7 +25,10 @@
 
 import { passkey } from '@better-auth/passkey'
 import { betterAuth } from 'better-auth'
+import { APIError } from 'better-auth/api'
+import { captcha } from 'better-auth/plugins/captcha'
 import { magicLink } from 'better-auth/plugins/magic-link'
+import { isDisposable, networkOf } from './abuse'
 
 export interface AuthEnv {
   DB: D1Database
@@ -35,6 +38,10 @@ export interface AuthEnv {
   APPLE_CLIENT_ID?: string
   APPLE_CLIENT_SECRET?: string
   RESEND_API_KEY?: string
+  /** Turnstile (worker/abuse.ts): when set, email links need its check. */
+  TURNSTILE_SITE_KEY?: string
+  TURNSTILE_SECRET_KEY?: string
+  TURNSTILE_VERIFY?: string
   /** For tests against a stand-in for Resend; normally unset. */
   RESEND_API?: string
   /** Who the email links come from; default "Naka Naka <hello@nakanaka.app>". */
@@ -88,8 +95,10 @@ export function linkEmail(url: string) {
 }
 
 async function sendLink(env: AuthEnv, email: string, url: string, ip: string) {
-  if ((await bump(env.DB, `mail:${ip}`)) > MAIL_PER_IP) throw new Error('Too many sign-in emails from here today. Try again tomorrow.')
-  if ((await bump(env.DB, 'mail:*')) > MAIL_PER_DAY) throw new Error('The game has sent all its sign-in emails for today. Try Google, Apple or a passkey, or come back tomorrow.')
+  // Throwaway inboxes are how one person makes many accounts.
+  if (isDisposable(email)) throw new APIError('BAD_REQUEST', { message: 'Please use your usual email address; throwaway ones can’t sign in. Or use Google, Apple or a passkey.' })
+  if ((await bump(env.DB, `mail:${ip}`)) > MAIL_PER_IP) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many sign-in emails from here today. Try again tomorrow.' })
+  if ((await bump(env.DB, 'mail:*')) > MAIL_PER_DAY) throw new APIError('TOO_MANY_REQUESTS', { message: 'The game has sent all its sign-in emails for today. Try Google, Apple or a passkey, or come back tomorrow.' })
   const { subject, text, html } = linkEmail(url)
   const res = await fetch(`${env.RESEND_API ?? 'https://api.resend.com'}/emails`, {
     method: 'POST',
@@ -107,7 +116,7 @@ async function sendLink(env: AuthEnv, email: string, url: string, ip: string) {
   })
   if (!res.ok) {
     console.error('resend', res.status, await res.text().catch(() => ''))
-    throw new Error('Couldn’t send the email. Try again in a minute.')
+    throw new APIError('BAD_GATEWAY', { message: 'Couldn’t send the email. Try again in a minute.' })
   }
 }
 
@@ -161,9 +170,22 @@ function makeAuth(env: AuthEnv, origin: string) {
               expiresIn: 15 * 60,
               storeToken: 'hashed',
               sendMagicLink: async ({ email, url }, ctx) => {
-                const ip = ctx?.request?.headers.get('cf-connecting-ip') ?? 'unknown'
+                // Per network (an IPv6 /64), not per address.
+                const ip = ctx?.request ? networkOf(ctx.request).narrow : 'unknown'
                 await sendLink(env, email, url, ip)
               },
+            }),
+          ]
+        : []),
+      // A Turnstile check before an email link goes out, when it's set up.
+      ...(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
+        ? [
+            captcha({
+              provider: 'cloudflare-turnstile',
+              secretKey: env.TURNSTILE_SECRET_KEY,
+              endpoints: ['/sign-in/magic-link'],
+              expectedAction: 'sign-in',
+              siteVerifyURLOverride: env.TURNSTILE_VERIFY,
             }),
           ]
         : []),
@@ -203,6 +225,8 @@ export interface SessionUser {
   id: string
   email: string
   name: string
+  /** The email address was checked (Google, Apple, or the email link). */
+  verified: boolean
 }
 
 /** Who's signed in on this request, if anyone. */
@@ -213,7 +237,7 @@ export async function sessionUser(req: Request, env: AuthEnv): Promise<SessionUs
   if (!auth) return null
   try {
     const s = await auth.api.getSession({ headers: req.headers })
-    return s ? { id: s.user.id, email: s.user.email, name: s.user.name } : null
+    return s ? { id: s.user.id, email: s.user.email, name: s.user.name, verified: !!s.user.emailVerified } : null
   } catch (e) {
     console.error('session', e)
     return null
