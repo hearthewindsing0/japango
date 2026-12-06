@@ -22,7 +22,7 @@ import { hush, speak, useListen } from './speech'
 //
 // With the player's own AI connected (ai.ts), they answer whatever you say,
 // in character. Without it, the game's AI does (game-ai.ts): 30 free
-// replies, 100 more with an account, then ¥10 a reply from the KAERU card
+// replies, 250 more with an account, then ¥10 a reply from the KAERU card
 // if the player says so. Otherwise what you say is matched to the nearest stock reply and they
 // answer with their scripted line (intent.ts), so it's free.
 
