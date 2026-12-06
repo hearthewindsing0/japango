@@ -19,7 +19,7 @@ import { LENS, Player } from './game/Player'
 import { Toy } from './game/Toy'
 import { World, type Focus } from './game/World'
 import { loadAround, useTileStream } from './game/stream'
-import { discover, useProgress, useProgressSync } from './game/progress'
+import { discover, syncProgress, useProgress } from './game/progress'
 import type { Dict } from './game/dict'
 import { useQuery } from '@tanstack/react-query'
 import { dictQuery, lifeQuery, manifestQuery, talkQuery, weatherQuery } from './query/queries'
@@ -53,8 +53,7 @@ import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, useAvatar, type Avatar } from './game/avatar'
 import { useChat } from './state/chat'
-import { usePlayer } from './state/player'
-import { setEnglish, setHelp, setMuted, talkHintSeen, usePrefs, wordHintSeen } from './state/prefs'
+import { setEnglish, setHelp, setMuted, usePrefs, wordHintSeen } from './state/prefs'
 import { Creator } from './onboarding/Creator'
 import { Title } from './onboarding/Title'
 import { TitleCamera } from './onboarding/TitleCamera'
@@ -117,41 +116,38 @@ export default function App() {
   const account = useAccount()
   const [accountOpen, setAccountOpen] = useState(false)
   const [saveReason, setSaveReason] = useState<SaveReason>(null)
-  useEffect(() => void refreshAccount(), [])
-  // What people remember about you, from earlier visits (bonds.ts).
-  const playerId = usePlayer((s) => s.id)
-  useEffect(() => void syncBonds(), [playerId])
-  // A new player who's just walked up into the city is asked, once, to
-  // save to an account (after the welcome has sunk in).
-  const [justArrived, setJustArrived] = useState(false)
+  // At start: who's signed in, and what this player has saved elsewhere
+  // (found places, who they've met). Signing in syncs them again.
   useEffect(() => {
-    if (!justArrived || account.status === 'loading') return
-    setJustArrived(false)
-    if (!shouldAsk('arrived')) return
-    const t = setTimeout(() => {
+    void refreshAccount()
+    void syncProgress()
+    void syncBonds()
+  }, [])
+  /** A new player who's just walked up into the city is asked, once, to
+   *  save to an account (after the welcome has sunk in). */
+  const askAfterArriving = () =>
+    setTimeout(() => {
+      if (!shouldAsk('arrived')) return
       markAsked('arrived')
       setSaveReason('arrived')
       setAccountOpen(true)
     }, 4000)
-    return () => clearTimeout(t)
-  }, [justArrived, account.status])
-  // And after every conversation, until they have an account (a moment
-  // after it ends, once the camera has swung back).
-  const [talked, setTalked] = useState(0)
-  /** The stamp book takes the screen, so it ends a conversation. */
-  const toggleBook = () => {
-    if (endChat()) setTalked((n) => n + 1)
-    setBook((b) => !b)
-  }
-  useEffect(() => {
-    if (!talked || !shouldAskAfterTalk()) return
-    const t = setTimeout(() => {
+  /** And after every conversation, until they have an account (a moment
+   *  after it ends, once the camera has swung back). */
+  const askTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const askAfterTalking = () => {
+    clearTimeout(askTimer.current)
+    askTimer.current = setTimeout(() => {
       if (!shouldAskAfterTalk()) return
       setSaveReason('talked')
       setAccountOpen(true)
     }, 1200)
-    return () => clearTimeout(t)
-  }, [talked])
+  }
+  /** The stamp book takes the screen, so it ends a conversation. */
+  const toggleBook = () => {
+    if (endChat()) askAfterTalking()
+    setBook((b) => !b)
+  }
   /** Charging the card needs an account: a guest signs in first. */
   const askSaveBeforeCharge = () => {
     if (accountState().status !== 'guest') return false
@@ -160,7 +156,6 @@ export default function App() {
     setAccountOpen(true)
     return true
   }
-  useProgressSync()
   // The KAERU IC card window.
   const [cardOpen, setCardOpen] = useState(false)
   const [book, setBook] = useState(false)
@@ -177,9 +172,10 @@ export default function App() {
   const [word, setWord] = useState<WordPick | null>(null)
   // A hint about word cards until the player opens their first one.
   const wordHint = usePrefs((s) => s.wordHint)
-  useEffect(() => {
-    if (word && wordHint) wordHintSeen()
-  }, [word, wordHint])
+  const showWord = (w: WordPick) => {
+    wordHintSeen()
+    setWord(w)
+  }
   // People talking at the talking spots, and English under what they say.
   const talk = useQuery(talkQuery(AREA_ID)).data ?? null
   // The people of the area going about their day.
@@ -338,11 +334,8 @@ export default function App() {
     }
   }, [])
 
-  // Walking up to a discovery finds it; a stamp gets stamped.
+  // The discovery the player is standing at, if any (found as they walk up).
   const here = map && pos ? discoveryNear(map, pos.x, pos.y) : null
-  useEffect(() => {
-    if (here && discover(here.id, !!here.stamp)) toast({ kind: 'stamp', title: 'スタンプゲット！', body: here.ja })
-  }, [here])
 
   const sky = useMemo(() => skyState(now, weather, map?.rotationDeg ?? 0), [now, weather, map])
   const tiles = useTileStream(map, focus, distance)
@@ -406,9 +399,6 @@ export default function App() {
   const approachable = useApproachable(life, focus, chatting)
   // A tip about talking to people until the player first does.
   const talkHint = usePrefs((s) => s.talkHint)
-  useEffect(() => {
-    if (chatting && talkHint) talkHintSeen()
-  }, [chatting, talkHint])
   const lifeCaption = useLifeTalk(life, focus, !spotCaption && !chatting)
   const caption = chatting ? null : (spotCaption ?? lifeCaption)
   // Each spot's people look like the voices of their latest conversation.
@@ -463,7 +453,7 @@ export default function App() {
       // Turn round to the usual first view (ALMOND, in Roppongi).
       if (AREA_ID === 'roppongi') view.target = Math.PI
       setPhase('play')
-      setJustArrived(true)
+      askAfterArriving()
       toast({ kind: 'stamp', title: 'ようこそ、六本木へ！', body: `Welcome to Roppongi, ${a.kana}さん (${a.name}-san)`, duration: 6000 })
     }
     setPos({ x: scene.start.x, y: scene.start.y })
@@ -497,9 +487,9 @@ export default function App() {
   const board = sign?.s.k === 'board' ? boardRows(sign.st as Station, sign.s.p ?? 0, trainClock, Date.now() + clockOffset) : null
   const boardNote = sign?.s.k === 'board' ? liveNote(sign.st as Station, sign.s.p ?? 0, trainClock) : null
   const bg = under ? UNDERGROUND_BG : sky.background
-  const ja = (t: string) => <JaText text={t} dict={dict} furigana={furigana} onWord={setWord} />
+  const ja = (t: string) => <JaText text={t} dict={dict} furigana={furigana} onWord={showWord} />
   const seg = (t: string) => jaSegments(t, dict)
-  const tap = pickWord(setWord)
+  const tap = pickWord(showWord)
   // Room for the credits in the bottom-left corner, beside the hotbar.
   const wide = hud.width >= 700
   // Something is showing in the bottom-middle stack (talk, a sign, a
@@ -596,6 +586,9 @@ export default function App() {
             onMove={(x, y, u) => {
               setPos({ x, y })
               setUnder(u)
+              // Walking up to a discovery finds it; a stamp gets stamped.
+              const d = discoveryNear(map, x, y)
+              if (d && discover(d.id, !!d.stamp)) toast({ kind: 'stamp', title: 'スタンプゲット！', body: d.ja })
             }}
           />
         )}
@@ -764,8 +757,8 @@ export default function App() {
                 english={english}
                 muted={muted}
                 place={{ where: 'Roppongi', time: `${japaneseTime(now)} (${WEATHER_WORDS[weather.kind].en})` }}
-                onWord={setWord}
-                onTalked={() => setTalked((n) => n + 1)}
+                onWord={showWord}
+                onTalked={askAfterTalking}
                 onAiSettings={() => setAiOpen(true)}
                 onSignIn={() => {
                   setSaveReason('ai')
@@ -775,7 +768,7 @@ export default function App() {
               />
             )}
             {caption && !book && !(barOpen && inside) && (
-              <TalkCaption caption={caption} dict={dict} furigana={furigana} english={english} onWord={setWord} onEnglish={() => setEnglish((v) => !v)} />
+              <TalkCaption caption={caption} dict={dict} furigana={furigana} english={english} onWord={showWord} onEnglish={() => setEnglish((v) => !v)} />
             )}
             {here && !book && !(barOpen && inside) && (
               <DiscoveryCard
@@ -845,7 +838,7 @@ export default function App() {
               atCounter={atCounter}
               dict={dict}
               furigana={furigana}
-              onWord={setWord}
+              onWord={showWord}
               onServe={(color) => setGlasses((g) => [...g.slice(-8), { b: barAt ? Math.min(ORDER_SPOT.b1 - 1, Math.max(ORDER_SPOT.b0 + 0.3, barAt[1])) : 7, color }])}
               onPaid={() => setGlasses([])}
               onCharge={() => setCardOpen(true)}
@@ -918,7 +911,7 @@ export default function App() {
             </div>
           )}
   
-          {word && dict && <WordPopup key={word.key} pick={word} dict={dict} furigana={furigana} onWord={setWord} onClose={() => setWord(null)} />}
+          {word && dict && <WordPopup key={word.key} pick={word} dict={dict} furigana={furigana} onWord={showWord} onClose={() => setWord(null)} />}
   
           <Window
             open={book}
@@ -933,7 +926,7 @@ export default function App() {
           <Window open={cardOpen} onOpenChange={setCardOpen} width={520} title="カエルカード" subtitle="KAERU IC card · C closes">
             <CardPanel askSave={askSaveBeforeCharge} where={() => [focus.current.x, focus.current.y, ...(focus.current.under ? [focus.current.z ?? 0] : [])].map((n) => n.toFixed(2)).join(',')} />
           </Window>
-          <TapReader muted={muted} onCharge={() => setCardOpen(true)} />
+          <TapReader onCharge={() => setCardOpen(true)} />
           <Window open={accountOpen} onOpenChange={setAccountOpen} width={460} title="アカウント" subtitle="Account · save your game">
             <AccountPanel
               reason={saveReason}

@@ -10,6 +10,7 @@
 
 import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
+import { usePrefs } from '../state/prefs'
 import { queryClient, runMutation } from '../query/client'
 import { HttpError, getJson, sendJson } from '../query/http'
 import { FARE_YEN, type PackId } from './shop'
@@ -107,9 +108,40 @@ export function useCard(): CardState {
 const useTaps = create<{ last: Tap | null }>(() => ({ last: null }))
 let tapId = 0
 
+let tapTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Shows the tap on the reader's screen for a moment, with its beep. */
 function tap(t: Omit<Tap, 'id'>) {
   useTaps.setState({ last: { ...t, id: ++tapId } })
+  if (!usePrefs.getState().muted) beep(t.ok)
+  clearTimeout(tapTimer)
+  tapTimer = setTimeout(() => useTaps.setState({ last: null }), t.ok ? 2600 : 5000)
 }
+
+/** A short beep or two, like a reader: one high ピッ for yes, a lower
+ *  triple ピピピ for no. */
+function beep(ok: boolean) {
+  try {
+    const ctx = new AudioContext()
+    const notes = ok ? [[2100, 0, 0.11]] : [[1300, 0, 0.09], [1300, 0.13, 0.09], [1300, 0.26, 0.09]]
+    for (const [f, t, d] of notes) {
+      const o = ctx.createOscillator()
+      const g = ctx.createGain()
+      o.type = 'square'
+      o.frequency.value = f
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t)
+      g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + t + 0.01)
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + d)
+      o.connect(g).connect(ctx.destination)
+      o.start(ctx.currentTime + t)
+      o.stop(ctx.currentTime + t + d + 0.02)
+    }
+    setTimeout(() => void ctx.close(), 800)
+  } catch {
+    // no audio
+  }
+}
+
 
 export const useTap = () => useTaps((s) => s.last)
 

@@ -4,6 +4,7 @@ import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { npcReplyMutation, type Turn } from './ai'
 import { useTalkSettings } from '../state/talk'
 import { setChat, useChat } from '../state/chat'
+import { talkHintSeen } from '../state/prefs'
 import { GameAiError, gameReplyMutation, useAllowance, type Out } from './game-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
@@ -103,6 +104,7 @@ const AS: Record<string, string> = {
 /** Starts talking to whoever is near (Space, or the bubble over their head). */
 export function startChat(near: Approachable | null) {
   if (!near || useChat.getState().chat) return
+  talkHintSeen()
   const turn = Math.floor(Math.random() * 3)
   // Someone who knows you says so.
   const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)

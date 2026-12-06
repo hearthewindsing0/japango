@@ -4,17 +4,13 @@
 // grows). Players start as guests: a random id kept in this browser. Once
 // they save into an account (account.ts), the id is the account's player,
 // and only their signed-in session can use it.
-import { mutationOptions, queryOptions, useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { mutationOptions, queryOptions } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { queryClient } from '../query/client'
+import { queryClient, runMutation } from '../query/client'
 import { getJson, sendJson } from '../query/http'
 import { keptIn, type Field } from '../state/local'
-import { usePlayer } from '../state/player'
-
-/** This browser's player, following a switch to the account's. */
-const usePlayerId = () => usePlayer((s) => s.id)
+import { playerId } from '../state/player'
 
 // ---- This browser's copy ----
 
@@ -48,7 +44,10 @@ export function discover(id: string, stamp: boolean) {
   const { found, stamps } = useProgress.getState()
   const newStamp = stamp && !stamps.has(id)
   if (!found.has(id) || newStamp)
+  {
     useProgress.setState({ found: found.has(id) ? found : new Set(found).add(id), stamps: newStamp ? new Set(stamps).add(id) : stamps })
+    saveSoon()
+  }
   return newStamp
 }
 
@@ -83,28 +82,27 @@ const saveProgress = (player: string) =>
     onSuccess: (saved) => queryClient.setQueryData(progressQuery(player).queryKey, saved),
   })
 
-/** Merges saved progress in once per player, then saves whenever it grows. */
-export function useProgressSync() {
-  const player = usePlayerId()
-  const { found, stamps } = useProgress()
-  const saved = useQuery({ ...progressQuery(player ?? ''), enabled: !!player })
-  const save = useMutation(saveProgress(player ?? ''))
-  // Ready once the server's copy is in, or there's none to be had.
-  const ready = !!player && (saved.isSuccess || saved.isError)
-  // Once per player: the guest's at start, the account's after signing in.
-  const merged = useRef<string | null>(null)
-  useEffect(() => {
-    if (!saved.data || merged.current === player) return
-    merged.current = player
-    mergeSaved(saved.data)
-  }, [saved.data, player])
+let saveTimer: ReturnType<typeof setTimeout> | undefined
 
-  const size = found.size + stamps.size
-  const { mutate } = save
-  useEffect(() => {
-    if (!ready || size === 0) return
-    // A little delay so a burst of finds goes up as one save.
-    const t = setTimeout(() => mutate({ found: [...found], stamps: [...stamps] }), 1500)
-    return () => clearTimeout(t)
-  }, [ready, size, found, stamps, mutate])
+/** Saves in a moment, so a burst of finds goes up as one save. */
+function saveSoon() {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    const player = playerId()
+    const { found, stamps } = useProgress.getState()
+    if (player && found.size + stamps.size) void runMutation(saveProgress(player), { found: [...found], stamps: [...stamps] }).catch(() => {})
+  }, 1500)
+}
+
+/** At start, and after switching to the account's player: brings in what
+ *  the server has, and sends up what only this browser has. */
+export async function syncProgress() {
+  const player = playerId()
+  if (!player) return
+  try {
+    mergeSaved(await queryClient.fetchQuery(progressQuery(player)))
+  } catch {
+    // No API here (local dev) or offline: the browser copy is enough.
+  }
+  saveSoon()
 }
