@@ -310,16 +310,15 @@ free up to 50 people): opening staging.nakanaka.app, its workers.dev
 address or a `pr-N-...` preview asks you to sign in first, and nobody
 else gets past that page. It's set on the `nakanaka-staging` Worker itself
 (dashboard: Workers & Pages → nakanaka-staging → Access tab → protect
-**All traffic** → allow your own email), so it covers every address the Worker has, including new ones.
+**All traffic** → "Cloudflare account members", so only people on this
+Cloudflare account get in), so it covers every address the Worker has, including new ones.
 
 As a second lock, the staging Worker checks Access's signed token on every
 request (`worker/access.ts`; every file goes through the Worker on
-staging, `run_worker_first = true`). It switches on once `ACCESS_TEAM_DOMAIN`
-and `ACCESS_AUD` are filled in under `[env.staging.vars]` and
-`[env.staging.previews.vars]` in `wrangler.toml` (Zero Trust → Access →
-Applications → the staging app → Overview: Audience tag; the team domain is
-under Settings → Custom pages). From then on, if Access is ever switched
-off, staging answers 403 instead of opening up.
+staging, `run_worker_first = true`), using `ACCESS_TEAM_DOMAIN` and
+`ACCESS_AUD` from `[env.staging.vars]` / `[env.staging.previews.vars]` in
+`wrangler.toml` (both shown on the Worker's Access tab). If Access is ever
+switched off, staging answers 403 instead of opening up.
 
 Nothing automatic reads staging over the web (Deploy production asks
 Cloudflare's API which commit staging runs, and `bun run dev` pulls data

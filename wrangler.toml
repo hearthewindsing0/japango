@@ -58,11 +58,12 @@ workers_dev = true
 [env.staging.vars]
 STAGE = "staging"
 AI_DAILY_REPLIES = "1000"
-# Cloudflare Access, staging's sign-in gate (worker/access.ts). Fill both in
-# from Zero Trust once Access is on, and the Worker refuses anything that
-# didn't come through it. Until then only Access itself guards staging.
-# ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
-# ACCESS_AUD = "<the Access application's Audience tag>"
+# Cloudflare Access, staging's sign-in gate (worker/access.ts): the Worker
+# refuses anything that didn't come through it. Both values are on the
+# Worker's Access tab in the dashboard (AUD tag, and the JWKS address's host).
+# Neither is secret.
+ACCESS_TEAM_DOMAIN = "soft-dawn-6dc0.cloudflareaccess.com"
+ACCESS_AUD = "e1ac8e4f52e7e2978d86929534f288df39396a15de6875e9c1276b96ad1291a2"
 
 # Every request on staging goes through the Worker first, the game's files
 # too, so the Access check above covers them.
@@ -90,8 +91,8 @@ migrations_dir = "migrations"
 STAGE = "preview"
 AI_DAILY_REPLIES = "1000"
 # Same as [env.staging.vars] above.
-# ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
-# ACCESS_AUD = "<the Access application's Audience tag>"
+ACCESS_TEAM_DOMAIN = "soft-dawn-6dc0.cloudflareaccess.com"
+ACCESS_AUD = "e1ac8e4f52e7e2978d86929534f288df39396a15de6875e9c1276b96ad1291a2"
 
 [env.staging.previews.assets]
 directory = "./dist"
