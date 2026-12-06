@@ -1,11 +1,13 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { UMBRELLAS, crowdAttributes, crowdDepthMaterial, crowdGeometry, crowdMaterial, packColor, randomLook, type Look } from './character'
 import { lifeLive, streetLive } from './life'
 import { inReach } from './lod'
 import { tileGroundAt, type MapTile } from './map'
 import { passerby } from './passersby'
+import { people } from './people3d/mode'
+import { Person, type PersonState } from './Talkers'
 import { streetLevel, type FlowTime, type PeopleFlow } from './people-flow'
 
 // Passers-by walking the sidewalks and footpaths. How many are out comes
@@ -248,6 +250,8 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
   const p = useMemo(() => new THREE.Vector3(), [])
   const scale = useMemo(() => new THREE.Vector3(), [])
 
+  const [standIns, setStandIns] = useState<Walker[]>([])
+  const standKey = useRef('')
   // Which walker each drawn slot holds: only walkers within reach of the
   // player (lod.ts) are drawn, packed to the front of the instance buffers,
   // so their colors follow them into whatever slot they get.
@@ -255,6 +259,7 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
+    const talking: Walker[] = []
     for (let i = count; i < walkers.length; i++) walkers[i].on = false
     let k = 0
     let recolor = false
@@ -274,13 +279,15 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       w.on = true
       // Stopped to talk to the player: stand still and face them.
       if (lifeLive.paused.has(w.id)) {
+        if (people.mode === 'modeled') talking.push(w)
         const f = lifeLive.player
         let df = Math.atan2(f.x - w.x, f.y - w.y) - w.facing
         df = Math.atan2(Math.sin(df), Math.cos(df))
         w.facing += df * Math.min(1, dt * 6)
         p.set(w.x, tileGroundAt(tile, w.x, w.y), w.y)
         q.setFromAxisAngle(up, w.facing)
-        scale.setScalar(w.look.height)
+        // A modeled person stands in for them while you talk (below).
+        scale.setScalar(people.mode === 'modeled' ? 0 : w.look.height)
         m.compose(p, q, scale)
         draw(i, w, 0)
         continue
@@ -328,15 +335,45 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       attrs.iColorsA.needsUpdate = true
       attrs.iColorsB.needsUpdate = true
     }
+    const key = talking.map((w) => w.id).join()
+    if (key !== standKey.current) {
+      standKey.current = key
+      setStandIns(talking)
+    }
   })
 
   return (
-    <instancedMesh
-      ref={mesh}
-      args={[geo, mat, Math.max(1, walkers.length)]}
-      customDepthMaterial={depthMat}
-      frustumCulled={false}
-      castShadow
-    />
+    <>
+      <instancedMesh
+        ref={mesh}
+        args={[geo, mat, Math.max(1, walkers.length)]}
+        customDepthMaterial={depthMat}
+        frustumCulled={false}
+        castShadow
+      />
+      {standIns.map((w) => (
+        <StandIn key={w.id} w={w} tile={tile} />
+      ))}
+    </>
+  )
+}
+
+/** A passer-by you stopped to talk to, as a modeled person (people3d/). */
+function StandIn({ w, tile }: { w: Walker; tile: MapTile }) {
+  const g = useRef<THREE.Group>(null)
+  // Same person (and voice) as passersby.ts makes them.
+  const female = useMemo(() => passerby(w.id, w.seed, w.look).gender === 'female', [w])
+  useFrame(() => {
+    g.current?.position.set(w.x, tileGroundAt(tile, w.x, w.y), w.y)
+    if (g.current) g.current.rotation.y = w.facing
+  })
+  const state = (): PersonState => {
+    const sp = lifeLive.speaking
+    return sp?.outing === 'player' && sp.person === w.id ? 'speak' : 'listen'
+  }
+  return (
+    <group ref={g}>
+      <Person look={w.look} phase={0} rain={false} state={state} id={w.id} female={female} />
+    </group>
   )
 }
