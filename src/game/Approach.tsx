@@ -114,7 +114,7 @@ export function startChat(near: Approachable | null) {
   setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
 }
 
-/** Leaves the conversation (Escape, goodbye, opening the stamp book).
+/** Leaves the conversation (Escape, goodbye).
  *  True when it counted as a meeting: the player said something. */
 export function endChat() {
   const c = useChat.getState().chat

@@ -80,8 +80,7 @@ others, and `?at=x,y` to start somewhere else.
 
 Places with a Wikipedia article (found through Wikidata, `bun run map:wiki`)
 are marked in the world; walk up to one to read the opening lines of its
-Japanese and English articles. Ten landmarks form a stamp rally (スタンプラリー):
-press B for the stamp book. Shop signs go where Mapillary's detectors saw
+Japanese and English articles. Shop signs go where Mapillary's detectors saw
 store signs, named after the nearest shop in OSM. Q/E or a right-drag turns
 the camera.
 
@@ -264,7 +263,7 @@ The game runs as one Cloudflare Worker (`wrangler.toml`, `worker/index.ts`):
   and `/index/` serve the generated data from the R2 bucket `japango-tiles`
   (see below). Tiles are fetched with the build time in `?v=`, so the CDN
   can cache each version for good.
-- `/api/progress` keeps each player's found places and stamps in the D1
+- `/api/progress` keeps each player's found places in the D1
   database `japango` (`migrations/`). Players are anonymous, identified by a
   random id their browser keeps. The browser keeps its own copy too, so the
   game works the same without the API.
@@ -370,7 +369,7 @@ straight to that address), the other accounts, **Switch account** and **New
 character**. A browser still holding an account's game without its session
 clears that game first (`/api/account?player=` answers `owned`), so a shared
 computer never shows one player's game to the next. Signing in moves the guest into the
-account: found places, stamps and bonds add up (newer bond wins), the card
+account: found places and bonds add up (newer bond wins), the card
 joins the account (if the account already had one, the yen move over), and
 the account's character comes along. After that, that player's data only
 opens with the account's session.
@@ -520,7 +519,7 @@ vermilion / gold accents.
   `A−`/`A+` drive. Popups, windows and toasts follow the same scale.
 - Dark (default) and light themes: `<UiRoot theme="dark" | "light" | "system">`.
   The light theme swaps the ink and paper tokens and darkens the accents;
-  paper cards (word card, stamp book) stay dark text on white in both.
+  paper cards (word card, station signs) stay dark text on white in both.
 - The theme skips Tailwind's preflight reset, so it can sit next to the
   game's own CSS (`src/index.css`) without changing it.
 - Furigana in hand-written text: `六本木[ろっぽんぎ]`; `<Furigana>` turns

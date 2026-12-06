@@ -1,7 +1,7 @@
 // Finds places in the area that have a Japanese Wikipedia article (via
 // Wikidata) and saves each one's names, coordinates and the opening lines of
 // its Japanese and English articles to data/<area>.wiki.json. The game turns
-// them into discoveries and a stamp rally.
+// them into discoveries.
 //
 // Wikidata is CC0; Wikipedia text is CC BY-SA 4.0 and is credited in game.
 import { writeFile } from 'node:fs/promises'

@@ -108,7 +108,7 @@ async function claim(req: Request, env: CardEnv, user: string) {
     player = mine.id
     if (free && guest !== player) {
       // Everything the guest did moves into the account's player: found
-      // places and stamps add up, and for each person the newer bond wins.
+      // places add up, and for each person the newer bond wins.
       await db.batch([
         db.prepare('INSERT OR IGNORE INTO progress (player_id, kind, item, at) SELECT ?2, kind, item, at FROM progress WHERE player_id = ?1').bind(guest, player),
         db

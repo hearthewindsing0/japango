@@ -3,7 +3,7 @@
 //                         the game's generated data, from R2 under the same
 //                         key (see scripts/data.mjs; falls back to a copy
 //                         built into the site, if there is one)
-//   /api/progress         a player's found places and stamps, in D1
+//   /api/progress         a player's found places, in D1
 //   /api/bonds            what people remember about a player, in D1
 //                         (worker/bonds.ts)
 //   /api/trains/live      live train delays and line status from ODPT
@@ -104,11 +104,9 @@ async function data(req: Request, env: Env, url: URL) {
 }
 
 async function getProgress(env: Env, player: string) {
-  const { results } = await env.DB.prepare('SELECT kind, item FROM progress WHERE player_id = ?').bind(player).all<{ kind: string; item: string }>()
-  return {
-    found: results.filter((r) => r.kind === 'found').map((r) => r.item),
-    stamps: results.filter((r) => r.kind === 'stamp').map((r) => r.item),
-  }
+  // Old rows of kind 'stamp' (the retired stamp rally) stay in D1, unused.
+  const { results } = await env.DB.prepare("SELECT item FROM progress WHERE player_id = ? AND kind = 'found'").bind(player).all<{ item: string }>()
+  return { found: results.map((r) => r.item) }
 }
 
 async function progress(req: Request, env: Env, url: URL) {
@@ -119,7 +117,7 @@ async function progress(req: Request, env: Env, url: URL) {
     return json(await getProgress(env, player))
   }
   if (req.method === 'PUT') {
-    let body: { player?: unknown; found?: unknown; stamps?: unknown }
+    let body: { player?: unknown; found?: unknown }
     try {
       body = await req.json()
     } catch {
@@ -130,8 +128,7 @@ async function progress(req: Request, env: Env, url: URL) {
     if (!(await playerAccess(req, env, player))) return json({ error: 'sign in' }, 403)
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && ITEM.test(x)) : [])
     const found = list(body.found)
-    const stamps = list(body.stamps)
-    if (found.length + stamps.length > MAX_ITEMS) return json({ error: 'too many items' }, 413)
+    if (found.length > MAX_ITEMS) return json({ error: 'too many items' }, 413)
     const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
     const saves = await env.DB.prepare(
       `INSERT INTO usage (day, who, calls) VALUES (date('now'), ?, 1)
@@ -150,7 +147,6 @@ async function progress(req: Request, env: Env, url: URL) {
         "INSERT INTO players (id) VALUES (?) ON CONFLICT(id) DO UPDATE SET seen_at = datetime('now')",
       ).bind(player),
       ...found.map((i) => add.bind(player, 'found', i)),
-      ...stamps.map((i) => add.bind(player, 'stamp', i)),
     ])
     return json(await getProgress(env, player))
   }

@@ -94,7 +94,7 @@ export interface MapFile {
    *  width, b = index of the building it hangs on. */
   signs?: { x: number; y: number; r: number; w: number; b: number; t: string; k: PoiKind; oh?: Week; fav?: 1 }[]
   places?: Place[]
-  /** Places with a Wikipedia article; stamp = part of the stamp rally. */
+  /** Places with a Wikipedia article. */
   discoveries?: Discovery[]
   /** Bridge surfaces: rings of [x, y, height] in game meters. */
   bridges?: Flat[]
@@ -119,7 +119,6 @@ export interface Discovery {
   /** Article titles on ja.wikipedia.org and en.wikipedia.org. */
   jw: string
   ew?: string
-  stamp?: 1
 }
 
 export interface Slope {

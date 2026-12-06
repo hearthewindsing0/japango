@@ -147,7 +147,7 @@ for (let row = 0; row < rows; row++)
   }
 
 // Everything that isn't tied to one square: the area itself, and the small
-// lists the HUD needs everywhere (street names, slopes, the stamp rally).
+// lists the HUD needs everywhere (street names, slopes, discoveries).
 const manifest = {
   version: 3,
   id: map.id,
