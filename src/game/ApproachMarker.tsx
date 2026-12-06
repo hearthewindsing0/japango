@@ -7,7 +7,17 @@ import { groundAt, type GameMap } from './map'
 
 // A speech bubble bobbing over the head of whoever you're close enough to
 // talk to, so it's plain who Space (or a tap) will talk to.
-export function ApproachMarker({ near, map, onTap }: { near: Approachable | null; map: GameMap; onTap: () => void }) {
+export function ApproachMarker({
+  near,
+  map,
+  onTap,
+  hint,
+}: {
+  near: Approachable | null
+  map: GameMap
+  onTap: () => void
+  /** A key to show in the bubble (Space), on the clean screen. */ hint?: string
+}) {
   const group = useRef<THREE.Group>(null)
   const at = useRef<{ x: number; y: number } | null>(null)
   useFrame(({ clock }, dt) => {
@@ -38,6 +48,7 @@ export function ApproachMarker({ near, map, onTap }: { near: Approachable | null
         >
           <span aria-hidden>💬</span>
           <span>{near.group.length > 1 ? '会話に入る' : '話しかける'}</span>
+          {hint && <span className="ml-0.5 rounded-[4px] border border-white/60 px-1 py-px text-[10px] font-semibold">{hint}</span>}
           <span className="absolute -bottom-[7px] left-1/2 h-0 w-0 -translate-x-1/2 border-x-[6px] border-t-[7px] border-x-transparent border-t-white" />
         </button>
       </Html>
