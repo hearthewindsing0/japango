@@ -52,6 +52,19 @@ workers_dev = true
 
 [env.staging.vars]
 STAGE = "staging"
+# Cloudflare Access, staging's sign-in gate (worker/access.ts). Fill both in
+# from Zero Trust once Access is on, and the Worker refuses anything that
+# didn't come through it. Until then only Access itself guards staging.
+# ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
+# ACCESS_AUD = "<the Access application's Audience tag>"
+
+# Every request on staging goes through the Worker first, the game's files
+# too, so the Access check above covers them.
+[env.staging.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
 
 [[env.staging.r2_buckets]]
 binding = "DATA"
@@ -69,6 +82,15 @@ migrations_dir = "migrations"
 # using staging's database and the shared data.
 [env.staging.previews.vars]
 STAGE = "preview"
+# Same as [env.staging.vars] above.
+# ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
+# ACCESS_AUD = "<the Access application's Audience tag>"
+
+[env.staging.previews.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
 
 [[env.staging.previews.r2_buckets]]
 binding = "DATA"

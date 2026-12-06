@@ -15,6 +15,8 @@
 //   /api/account/*        the signed-in account, and saving a guest into
 //                         it (worker/account.ts)
 // Everything else is the game itself, from the static assets.
+// Off the live site (staging, PR previews) every request first has to
+// carry Cloudflare Access's sign-in (worker/access.ts).
 //
 // Nothing here spends money per call on anyone's behalf: live AI chat
 // uses the player's own AI account, straight from the browser
@@ -22,13 +24,14 @@
 // services are Stripe (the player pays) and the sign-in emails (Resend's
 // free plan, capped per day in worker/auth.ts).
 
+import { requireAccess, type AccessEnv } from './access'
 import { account, playerAccess } from './account'
 import { authRoutes } from './auth'
 import { bonds } from './bonds'
 import { card, type CardEnv } from './card'
 import { trainsLive } from './trains-live'
 
-interface Env extends CardEnv {
+interface Env extends CardEnv, AccessEnv {
   ASSETS: Fetcher
   DATA: R2Bucket
   DB: D1Database
@@ -151,6 +154,11 @@ async function progress(req: Request, env: Env, url: URL) {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
+    // Staging and PR previews are private (worker/access.ts).
+    if (env.STAGE) {
+      const shut = await requireAccess(req, env)
+      if (shut) return shut
+    }
     if (DATA.test(url.pathname)) return data(req, env, url)
     if (url.pathname === '/api/progress') return progress(req, env, url)
     if (url.pathname === '/api/bonds') return bonds(req, env.DB, url, MAX_SAVES, (p) => playerAccess(req, env, p))

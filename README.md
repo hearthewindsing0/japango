@@ -303,6 +303,31 @@ never its Stripe keys (see the KAERU card below). Everything here fits the
 Workers Free plan: staging and previews count toward the same daily
 request limit as the live game, and D1 allows 10 databases.
 
+#### Staging is private
+
+Staging and every PR preview sit behind **Cloudflare Access** (Zero Trust,
+free up to 50 people): opening staging.nakanaka.app, its workers.dev
+address or a `pr-N-...` preview asks you to sign in first, and nobody
+else gets past that page. It's set on the `nakanaka-staging` Worker itself
+(dashboard: Workers & Pages → nakanaka-staging → Access tab → protect
+**All traffic** → allow your own email), so it covers every address the Worker has, including new ones.
+
+As a second lock, the staging Worker checks Access's signed token on every
+request (`worker/access.ts`; every file goes through the Worker on
+staging, `run_worker_first = true`). It switches on once `ACCESS_TEAM_DOMAIN`
+and `ACCESS_AUD` are filled in under `[env.staging.vars]` and
+`[env.staging.previews.vars]` in `wrangler.toml` (Zero Trust → Access →
+Applications → the staging app → Overview: Audience tag; the team domain is
+under Settings → Custom pages). From then on, if Access is ever switched
+off, staging answers 403 instead of opening up.
+
+Nothing automatic reads staging over the web (Deploy production asks
+Cloudflare's API which commit staging runs, and `bun run dev` pulls data
+from the live site), so the Actions don't need an Access key. Stripe's
+test webhook can't reach staging through Access either; staging doesn't
+need it, since players coming back from Checkout are credited straight
+away.
+
 The Actions need the `CLOUDFLARE_API_TOKEN` (Workers, R2, D1 and the
 `nakanaka.app` zone's DNS edit rights) and `CLOUDFLARE_ACCOUNT_ID`
 repository secrets.
@@ -403,7 +428,8 @@ Setting up Stripe (test mode first):
 
 Staging never uses those two. It has its own pair, **`STAGING_STRIPE_SECRET_KEY`**
 (test keys only; a live key is refused) and **`STAGING_STRIPE_WEBHOOK_SECRET`**,
-from a test-mode webhook at `https://staging.nakanaka.app/api/card/stripe`.
+from a test-mode webhook at `https://staging.nakanaka.app/api/card/stripe`
+(optional: Access keeps Stripe out of staging, see Staging is private).
 
 Players coming back from Checkout get their yen at once (the game confirms
 the session); the webhook covers anyone who closes the tab first. Each
