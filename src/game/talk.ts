@@ -19,7 +19,21 @@ export interface TalkLine {
   audio?: string
   /** How formal the line is (keigo, polite, casual, rough). */
   r?: Register
+  /** The silence before the line (normal if not set). */
+  pause?: Pause
+  /** The speaker cuts in before the other has quite finished. */
+  overlap?: boolean
+  /** The listener's aizuchi during the line (うん, へえ), and its clip. */
+  back?: string
+  backAudio?: string
+  /** The feeling in the voice (for the voicing). */
+  tone?: string
+  /** The line as the voice engine was given it, where a word needed its
+   *  reading spelled out. */
+  say?: string
 }
+
+export type Pause = 'none' | 'short' | 'normal' | 'long'
 
 export interface Conversation {
   id: string
@@ -84,7 +98,11 @@ export const talkLive = {
   styles: new Map<string, [SpeechStyle | undefined, SpeechStyle | undefined]>(),
 }
 
-const GAP = 0.6 // seconds between lines
+/** Seconds of silence before a line, by its mark. Real turn-taking is
+ *  fast: most replies come within a few tenths of a second. */
+const PAUSE: Record<Pause, number> = { none: 0.08, short: 0.25, normal: 0.5, long: 1.2 }
+/** How far before the end of a line someone cutting in starts. */
+const OVERLAP = 0.35
 const BETWEEN = 7 // seconds between conversations
 const START = 30 // meters: they start talking when you're this close
 const STOP = 45 // and stop at the end of a line once you're this far
@@ -179,6 +197,10 @@ export function useTalk(inputs: Inputs): Caption | null {
       ctx = new AudioContext()
       master = ctx.createGain()
       master.connect(ctx.destination)
+      // A little of the street around the voices: short reflections off
+      // the buildings, so they sit in the scene instead of a studio.
+      const room = new ConvolverNode(ctx, { buffer: streetEcho(ctx) })
+      master.connect(room).connect(new GainNode(ctx, { gain: 0.16 })).connect(ctx.destination)
     }
     window.addEventListener('pointerdown', unlock)
     window.addEventListener('keydown', unlock)
@@ -213,9 +235,11 @@ export function useTalk(inputs: Inputs): Caption | null {
       phase: 'say' | 'gap' | 'note'
       /** When the current line (or pause) ends, in performance.now() ms. */
       until: number
-      /** Sound nodes of the line being said. */
-      nodes: { src: AudioBufferSourceNode; panner: PannerNode; filter: BiquadFilterNode } | null
+      /** The current line's clip has started. */
+      started: boolean
     } | null = null
+    /** Clips playing now (a line, an aizuchi under it, a line cut in on). */
+    const playing = new Set<{ src: AudioBufferSourceNode; filter: BiquadFilterNode }>()
     let restAt = 0 // no new conversation before this
     let shown = ''
 
@@ -234,13 +258,42 @@ export function useTalk(inputs: Inputs): Caption | null {
     }
 
     const stopSound = () => {
-      if (!cur?.nodes) return
-      try {
-        cur.nodes.src.stop()
-      } catch {
-        // already stopped
+      for (const n of playing) {
+        try {
+          n.src.stop()
+        } catch {
+          // already stopped
+        }
       }
-      cur.nodes = null
+      playing.clear()
+    }
+
+    /** Plays a clip from where one of the spot's two people stands. */
+    const play = (buf: AudioBuffer, spot: string, who: number, gain = 1, at = 0) => {
+      if (!ctx || !master) return
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      const panner = new PannerNode(ctx, {
+        panningModel: 'HRTF',
+        distanceModel: 'inverse',
+        refDistance: 4,
+        rolloffFactor: 1.6,
+        maxDistance: 80,
+      })
+      const filter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000 })
+      const level = new GainNode(ctx, { gain })
+      src.connect(filter).connect(level).connect(panner).connect(master)
+      const place = talkLive.places.get(spot)
+      if (place) {
+        const p = who === 0 ? place.a : place.b
+        panner.positionX.value = p.x
+        panner.positionY.value = place.ground + 1.5
+        panner.positionZ.value = p.y
+      }
+      const n = { src, filter }
+      playing.add(n)
+      src.onended = () => playing.delete(n)
+      src.start(ctx.currentTime + at)
     }
 
     const sayLine = (now: number) => {
@@ -251,39 +304,24 @@ export function useTalk(inputs: Inputs): Caption | null {
       const readTime = 1200 + [...l.ja].length * 170
       cur.until = now + readTime
       cur.phase = 'say'
-      cur.nodes = null
+      cur.started = false
       if (l.audio && ctx && master) {
         const mine = cur
         const idx = cur.line
-        const c = ctx
-        const m = master
-        clip(l.audio).then((buf) => {
+        Promise.all([clip(l.audio), l.backAudio ? clip(l.backAudio) : null]).then(([buf, back]) => {
           if (!buf || cur !== mine || mine.line !== idx || mine.phase !== 'say' || closed) return
-          const src = c.createBufferSource()
-          src.buffer = buf
-          const panner = new PannerNode(c, {
-            panningModel: 'HRTF',
-            distanceModel: 'inverse',
-            refDistance: 4,
-            rolloffFactor: 1.6,
-            maxDistance: 80,
-          })
-          const filter = new BiquadFilterNode(c, { type: 'lowpass', frequency: 20000 })
-          src.connect(filter).connect(panner).connect(m)
-          const place = talkLive.places.get(mine.spot.id)
-          if (place) {
-            const p = l.s === 0 ? place.a : place.b
-            panner.positionX.value = p.x
-            panner.positionY.value = place.ground + 1.5
-            panner.positionZ.value = p.y
-          }
-          src.start()
-          mine.nodes = { src, panner, filter }
-          mine.until = performance.now() + buf.duration * 1000
+          play(buf, mine.spot.id, l.s)
+          // The listener's aizuchi, about halfway through, a little softer.
+          if (back && buf.duration > 1.2) play(back, mine.spot.id, 1 - l.s, 0.75, Math.max(0.3, Math.min(buf.duration * 0.5, buf.duration - back.duration - 0.2)))
+          mine.started = true
+          // Someone cutting in starts before this line is quite over.
+          const next = mine.conv.lines[idx + 1]
+          mine.until = performance.now() + Math.max(0.4, buf.duration - (next?.overlap ? OVERLAP : 0)) * 1000
         })
         // Load the next line while this one plays.
         const next = cur.conv.lines[cur.line + 1]
         if (next?.audio) clip(next.audio)
+        if (next?.backAudio) clip(next.backAudio)
       }
     }
 
@@ -328,23 +366,24 @@ export function useTalk(inputs: Inputs): Caption | null {
         const spot = talk.spots.filter((s) => distTo(s) < START).sort((a, b) => distTo(a) - distTo(b))[0]
         const conv = spot && pick(spot)
         if (!spot || !conv) return publish(null, 0)
-        cur = { spot, conv, line: 0, phase: 'say', until: 0, nodes: null }
+        cur = { spot, conv, line: 0, phase: 'say', until: 0, started: false }
         talkLive.active = spot.id
         sayLine(now)
       }
 
       const d = distTo(cur.spot)
       // Muffle and fade with distance (the panner does the loudness).
-      if (cur.nodes && ctx) {
+      if (playing.size && ctx) {
         const freq = d < 6 ? 20000 : Math.max(1200, 20000 * Math.pow(6 / d, 2))
-        cur.nodes.filter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.15)
+        for (const n of playing) n.filter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.15)
       }
       if (now >= cur.until) {
         if (cur.phase === 'say') {
-          // Line over: a short pause, then the next one.
-          stopSound()
+          // Line over: the pause its reply is marked with, then the reply
+          // (straight away if they cut in; the clip still finishes).
           talkLive.speaking = null
           if (d > STOP || f.under) {
+            stopSound()
             cur = null
             talkLive.active = null
             restAt = now + 1500
@@ -356,8 +395,9 @@ export function useTalk(inputs: Inputs): Caption | null {
             cur.phase = 'note'
             cur.until = now + BETWEEN * 1000
           } else {
+            const next = cur.conv.lines[cur.line + 1]
             cur.phase = 'gap'
-            cur.until = now + GAP * 1000
+            cur.until = now + (next.overlap && cur.started ? 0 : PAUSE[next.pause ?? 'normal']) * 1000
           }
         } else if (cur.phase === 'gap') {
           cur.line++
@@ -394,6 +434,34 @@ export function useTalk(inputs: Inputs): Caption | null {
   }, [map, talk])
 
   return caption
+}
+
+/** An impulse response for a street between buildings: a few early
+ *  reflections and a short, dark tail (about 0.6 s). */
+function streetEcho(ctx: BaseAudioContext) {
+  const rate = ctx.sampleRate
+  const len = Math.round(rate * 0.6)
+  const buf = ctx.createBuffer(2, len, rate)
+  let seed = 7
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * 2 - 1
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c)
+    // Early reflections: facades across the road and the pavement.
+    for (const [t, g] of [
+      [0.011, 0.5],
+      [0.023, 0.35],
+      [0.041, 0.3],
+      [0.067, 0.2],
+    ])
+      d[Math.round((t + c * 0.003) * rate)] += g * (c ? -1 : 1)
+    // Tail: decaying noise, smoothed so it stays dark.
+    let lp = 0
+    for (let i = 0; i < len; i++) {
+      lp += (rnd() - lp) * 0.25
+      d[i] += lp * 0.35 * Math.exp(-i / (rate * 0.12))
+    }
+  }
+  return buf
 }
 
 function loadHeard() {

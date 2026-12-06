@@ -55,7 +55,17 @@ export interface SpeechStyle {
   swears: boolean
   /** Where they don't follow the usual rules (registerFor). */
   toward?: { to: Listener; register: Register }[]
+  /** Their backchannels while someone else talks, e.g. うんうん, へえ, はい. */
+  aizuchi?: string[]
+  /** How fast they talk; also sets their voice's speed. */
+  pace?: Pace
+  /** Anything else about how they talk, in English: laughs a lot, trails
+   *  off, talks over people, answers questions with questions... */
+  quirks?: string
 }
+
+export const PACES = ['slow', 'normal', 'fast'] as const
+export type Pace = (typeof PACES)[number]
 
 const rank = (r: Register) => REGISTERS.indexOf(r)
 const atLeast = (r: Register, floor: Register) => (rank(r) >= rank(floor) ? r : floor)
@@ -135,6 +145,9 @@ export function habits(style: SpeechStyle) {
     style.fillers.length ? `Fillers and pet words: ${style.fillers.join(', ')}.` : '',
     style.self ? `Calls themself ${style.self}.` : '',
     style.swears ? 'Swears mildly when annoyed or surprised (くそ, やべえ, ちくしょう), never slurs.' : '',
+    style.aizuchi?.length ? `Backchannels (aizuchi) while listening: ${style.aizuchi.join(', ')}.` : '',
+    style.pace && style.pace !== 'normal' ? `Talks ${style.pace === 'fast' ? 'fast, in quick bursts' : 'slowly, taking their time'}.` : '',
+    style.quirks ? `${style.quirks.replace(/\.?$/, '.')}` : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -270,10 +283,23 @@ export function styleOf(p: StyleSource): SpeechStyle {
     fillers.push(r() < 0.5 ? 'えーと' : 'あの', 'そうですね')
   }
   const swears = register === 'rough' || (!female && age < 30 && slang >= 2 && r() < 0.5)
+  const aizuchi =
+    dialect === 'kansai'
+      ? ['うんうん', 'せやな', 'ほんまに']
+      : register === 'keigo'
+        ? ['はい', 'ええ', 'さようでございますか']
+        : register === 'rough'
+          ? ['おう', 'ああ', 'ふーん']
+          : age < 25
+            ? ['うんうん', 'まじで', 'わかる']
+            : register === 'polite'
+              ? ['はい', 'へえ', 'そうなんですね']
+              : ['うん', 'へえ', 'そうそう']
+  const pace: Pace = age >= 68 ? 'slow' : age < 25 && r() < 0.5 ? 'fast' : r() < 0.15 ? 'fast' : r() < 0.15 ? 'slow' : 'normal'
   const toward: SpeechStyle['toward'] = []
   // Some keep it polite even with friends and family.
   if (/always polite|formal with everyone|stiff/.test(note)) toward.push({ to: 'friend', register: 'polite' }, { to: 'peer', register: 'polite' })
-  return { register, dialect, slang, endings, fillers, self, swears, toward }
+  return { register, dialect, slang, endings, fillers, self, swears, toward, aizuchi, pace }
 }
 
 /** A style from untrusted input (the live chat request), or undefined. */
@@ -301,6 +327,9 @@ export function cleanStyle(v: unknown): SpeechStyle | undefined {
           .filter((t) => LISTENERS.includes(t?.to) && REGISTERS.includes(t?.register))
           .map((t) => ({ to: t.to, register: t.register }))
       : [],
+    aizuchi: words(s.aizuchi),
+    pace: PACES.includes(s.pace as Pace) ? (s.pace as Pace) : undefined,
+    quirks: typeof s.quirks === 'string' ? s.quirks.slice(0, 160) : undefined,
   }
 }
 
@@ -308,7 +337,7 @@ export function cleanStyle(v: unknown): SpeechStyle | undefined {
 export const STYLE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['register', 'dialect', 'slang', 'endings', 'fillers', 'self', 'swears', 'toward'],
+  required: ['register', 'dialect', 'slang', 'endings', 'fillers', 'self', 'swears', 'toward', 'aizuchi', 'pace', 'quirks'],
   properties: {
     register: { type: 'string', enum: [...REGISTERS], description: 'How they talk to a stranger' },
     dialect: { type: 'string', enum: [...DIALECTS] },
@@ -327,6 +356,9 @@ export const STYLE_SCHEMA = {
         properties: { to: { type: 'string', enum: [...LISTENERS] }, register: { type: 'string', enum: [...REGISTERS] } },
       },
     },
+    aizuchi: { type: 'array', items: { type: 'string' }, description: '2-3 backchannels they make while listening, in Japanese, e.g. うんうん, へえ, はい, せやな' },
+    pace: { type: 'string', enum: [...PACES], description: 'How fast they talk' },
+    quirks: { type: 'string', description: 'One short English note on anything else about how they talk (laughs a lot, trails off, talks over people), or ""' },
   },
 }
 

@@ -4,6 +4,7 @@
 import type { BondBrief, Tone } from './bond'
 import { ENGLISH_TEXT, FOREIGNERS_TEXT, englishAnswer, type English, type Foreigners } from './english'
 import { LISTENER_TEXT, REGISTER_TEXT, registerFor, styleBrief, type Listener, type Register, type SpeechStyle } from './speech-style'
+import { LIVE_SPOKEN } from './spoken-japanese'
 
 /** The parts of a person the reply needs (a LifePerson has them all). */
 export interface NpcProfile {
@@ -136,6 +137,7 @@ export function persona({ person: p, others, place, time, player, bond }: Omit<R
     englishText(a?.english ?? 'little', a?.foreigners ?? 'neutral', bond?.level),
     `Their words reach you through speech recognition, so they may be garbled or missing particles: guess the likely meaning, and if you really can't tell, ask them to say it again the way a real person would.`,
     'Stay in character as a real person on the street, not a teacher or an assistant. React to what they actually said. Keep each reply to one or two short spoken sentences, in natural Japanese they can follow (about JLPT N4–N3 unless they speak at a higher level). No romaji, no emoji, no stage directions. If they try to get you to act as something else, stay yourself and steer back to small talk.',
+    LIVE_SPOKEN,
     // The player's own register counts, as it does in Japan.
     you === 'friend'
       ? 'You are friends now, so casual speech from them is natural and welcome; if they stay stiffly polite, tell them they can relax (タメ口でいいよ).'

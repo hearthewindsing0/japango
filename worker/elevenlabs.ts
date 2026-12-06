@@ -6,20 +6,31 @@
 const API = 'https://api.elevenlabs.io/v1'
 /** Fast and cheap, with Japanese; quick enough to answer mid-conversation. */
 export const MODEL = 'eleven_flash_v2_5'
+/** The most expressive model with Japanese (follows audio tags such as
+ *  [laughs] or [sighs]); its API list price per character is twice Flash's. */
+export const EXPRESSIVE = 'eleven_v4'
 /** Longest line we'll voice (people say a sentence or two). */
 export const MAX_CHARS = 200
 
+/** Audio tags ([laughs], [whispers]...) only the expressive models follow;
+ *  the others would read them out, so they're taken out. */
+export const stripTags = (text: string) => text.replace(/\s*\[[^\]\n]{1,30}\]\s*/g, ' ').trim()
+
 /** One Japanese line as an MP3. */
-export async function elevenSpeak(key: string, voiceId: string, text: string): Promise<ArrayBuffer> {
+export async function elevenSpeak(key: string, voiceId: string, text: string, model = MODEL): Promise<ArrayBuffer> {
+  const expressive = model.startsWith('eleven_v3') || model.startsWith('eleven_v4')
   const res = await fetch(`${API}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_64`, {
     method: 'POST',
     headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' },
     body: JSON.stringify({
-      text,
-      model_id: MODEL,
+      text: expressive ? text : stripTags(text),
+      model_id: model,
       language_code: 'ja',
-      // A little steadier and slower than default, for learners.
-      voice_settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.92 },
+      voice_settings: expressive
+        ? // Lower stability lets the delivery move with the words.
+          { stability: 0.45, similarity_boost: 0.75 }
+        : // A little steadier and slower than default, for learners.
+          { stability: 0.6, similarity_boost: 0.75, speed: 0.92 },
     }),
   })
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 300)}`)
