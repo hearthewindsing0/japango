@@ -10,6 +10,7 @@ import { replyRequest, type Reply, type Turn } from './ai'
 import type { AiAllowance } from './free-ai'
 import type { LifePerson } from './life'
 import { playerId } from '../state/player'
+import { humanToken } from './turnstile'
 
 export const allowanceQuery = () =>
   queryOptions({
@@ -43,18 +44,36 @@ export class GameAiError extends Error {
 
 /** What this person says next, from the game's AI. */
 export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }, pay: boolean): Promise<Reply> {
+  const body = { ...replyRequest(p, group, turns, ctx), player: playerId(), ...(pay && { pay: 'card' }) }
+  const send = (turnstile?: string) =>
+    sendJson<{ reply: Reply; paid: number; allowance: AiAllowance }>('/api/ai/reply', { ...body, ...(turnstile && { turnstile }) }, 'POST', {
+      credentials: 'same-origin',
+    })
+  /** A Turnstile token, when free replies need the human check. */
+  const check = async (a: AiAllowance | null | undefined) => {
+    if (!a?.turnstile || a.human || a.left <= 0) return undefined
+    try {
+      return await humanToken(a.turnstile, 'ai-reply')
+    } catch (e) {
+      throw new GameAiError(e instanceof Error ? e.message : 'Couldn’t check you’re a person.', null)
+    }
+  }
   try {
-    const got = await sendJson<{ reply: Reply; paid: number; allowance: AiAllowance }>(
-      '/api/ai/reply',
-      { ...replyRequest(p, group, turns, ctx), player: playerId(), ...(pay && { pay: 'card' }) },
-      'POST',
-      { credentials: 'same-origin' },
-    )
+    let got
+    try {
+      got = await send(await check(queryClient.getQueryData<AiAllowance | null>(allowanceQuery().queryKey)))
+    } catch (e) {
+      // The pass ran out (or the network changed): check, then once more.
+      const a = e instanceof HttpError && e.status === 403 ? (e.body as { error?: string; allowance?: AiAllowance } | undefined) : undefined
+      if (a?.error !== 'human' || !a.allowance) throw e
+      got = await send(await check({ ...a.allowance, human: false }))
+    }
     queryClient.setQueryData(allowanceQuery().queryKey, got.allowance)
     // The card's balance changed.
     if (got.paid) void queryClient.invalidateQueries({ queryKey: ['card'] })
     return got.reply
   } catch (e) {
+    if (e instanceof GameAiError) throw e
     if (!(e instanceof HttpError)) throw new GameAiError('No connection. Try again.', null)
     const body = (e.body ?? {}) as { error?: string; allowance?: AiAllowance; signIn?: boolean }
     if (body.allowance) queryClient.setQueryData(allowanceQuery().queryKey, body.allowance)

@@ -6,6 +6,7 @@ import { useTalkSettings } from '../state/talk'
 import { setChat, useChat } from '../state/chat'
 import { talkHintSeen } from '../state/prefs'
 import { GameAiError, gameReplyMutation, useAllowance, type Out } from './game-ai'
+import type { AiAllowance } from './free-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
@@ -417,6 +418,7 @@ export function Approach({
           signedIn={allowance.signedIn}
           canSignIn={canSignIn}
           paused={allowance.paused}
+          held={allowance.held ?? null}
           price={allowance.yen}
           balance={allowance.balance}
           onPay={() => {
@@ -493,6 +495,14 @@ export function Approach({
   )
 }
 
+/** Why free replies are held back (worker/abuse.ts), in the player's words. */
+const HELD: Record<NonNullable<AiAllowance['held']>, { ja: string; en: string }> = {
+  email: { ja: 'いつものメールアドレスでどうぞ', en: 'Free conversations need an account with your usual email address, not a throwaway one.' },
+  network: { ja: '今週の無料分は終わりました', en: 'Accounts on this network have had their free conversations this week.' },
+  busy: { ja: 'ただいま混み合っています', en: 'Lots of people are talking right now; free conversations are back within the hour.' },
+  blocked: { ja: '明日までお休みです', en: 'Conversations are off from this network until tomorrow.' },
+}
+
 /** Shown when the game's AI stops answering mid-chat: what happened, and
  *  the ways to keep going (pay from the card, sign in, own AI). */
 function OutOfFree({
@@ -500,6 +510,7 @@ function OutOfFree({
   signedIn,
   canSignIn,
   paused,
+  held,
   price,
   balance,
   onPay,
@@ -512,6 +523,7 @@ function OutOfFree({
   signedIn: boolean
   canSignIn: boolean
   paused: boolean
+  held: AiAllowance['held']
   price: number
   balance: number | null
   onPay: () => void
@@ -526,7 +538,9 @@ function OutOfFree({
       ? { ja: 'カードの残高が足りません', en: `Your card is low. A reply costs ${yen(price)}.` }
       : paused
         ? { ja: '無料の会話は明日まで休み', en: 'Free conversations are paused until tomorrow.' }
-        : { ja: '無料の会話はここまで', en: 'That’s all your free conversations.' }
+        : held
+          ? HELD[held]
+          : { ja: '無料の会話はここまで', en: 'That’s all your free conversations.' }
   return (
     <div className="corner-sm flex flex-col gap-2 bg-paper px-3 py-2 text-ink drop-hard-sm">
       <div className="flex items-start justify-between gap-2">
