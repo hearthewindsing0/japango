@@ -97,7 +97,7 @@ export function PlaceTitle({
     <div
       aria-live="polite"
       className={cn(
-        'pointer-events-none inline-flex max-w-[16rem] flex-col overflow-hidden rounded-[5px] shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-[opacity,transform] duration-700 motion-reduce:transition-none',
+        'pointer-events-none inline-flex max-w-[15rem] flex-col overflow-hidden rounded-[5px] shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-[opacity,transform] duration-700 motion-reduce:transition-none',
         kind === 'street' && 'bg-[#1d4f9c] p-[3px] text-white',
         kind === 'station' && 'bg-[#f7f7f2] text-[#1b1b1b]',
         kind === 'inside' && 'bg-[#2b2622]/90 p-[3px] text-[#f3e9d8]',
@@ -105,9 +105,9 @@ export function PlaceTitle({
         className,
       )}
     >
-      <div className={cn('rounded-[3px] px-3 py-1', kind === 'street' && 'border border-white/85', kind === 'inside' && 'border border-[#f3e9d8]/40')}>
-        <div className="text-[1.05em] leading-snug font-bold tracking-wide">{title}</div>
-        {subtitle && <div className={cn('text-[0.72em] leading-tight', kind === 'station' ? 'text-[#1b1b1b]/70' : 'opacity-85')}>{subtitle}</div>}
+      <div className={cn('rounded-[3px] px-2.5 py-0.5', kind === 'street' && 'border border-white/85', kind === 'inside' && 'border border-[#f3e9d8]/40')}>
+        <div className="text-[0.95em] leading-snug font-bold tracking-wide">{title}</div>
+        {subtitle && <div className={cn('pb-0.5 text-[0.68em] leading-tight', kind === 'station' ? 'text-[#1b1b1b]/70' : 'opacity-85')}>{subtitle}</div>}
       </div>
       {kind === 'station' && <div className="h-[5px]" style={{ background: line ?? '#00a3d9' }} />}
     </div>
@@ -172,12 +172,12 @@ export function PullTab({ onOpen, label = 'Menu', hint, className }: { onOpen: (
       }}
       onPointerUp={() => (start.current = null)}
       className={cn(
-        'group pointer-events-auto flex touch-none flex-col items-center gap-1 rounded-b-xl bg-black/25 px-5 pt-1 pb-1.5 text-white/75 backdrop-blur-sm transition-colors hover:bg-black/45 hover:text-white focus-visible:bg-black/45',
+        'group pointer-events-auto relative flex touch-none justify-center rounded-b-lg bg-black/20 px-3 pt-1 pb-1.5 text-white/70 backdrop-blur-sm transition-colors hover:bg-black/45 hover:text-white focus-visible:bg-black/45',
         className,
       )}
     >
-      <span className="h-1 w-9 rounded-full bg-current" aria-hidden />
-      {hint && <span className="text-[0.65em] leading-none opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{hint}</span>}
+      <span className="h-[3px] w-8 rounded-full bg-current" aria-hidden />
+      {hint && <span className="pointer-events-none absolute top-full mt-1 rounded-full bg-black/40 px-2 py-0.5 text-[0.65em] whitespace-nowrap opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{hint}</span>}
     </button>
   )
 }
