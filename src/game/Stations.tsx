@@ -524,12 +524,17 @@ function StationStaff({ station, ug, focus }: { station: Station; ug: Undergroun
     }
     station.gates.forEach((g, i) => {
       if (g.solid) return
-      // Just past the end of the row, facing across it.
-      for (const side of [1, -1]) {
-        const before = out.length
-        add(`gate-${i}`, g.x + g.ax * side * (g.w / 2 + 0.9), g.y + g.ay * side * (g.w / 2 + 0.9), g.z, -g.ay, g.ax)
-        if (out.length > before) break
-      }
+      // Just past the end of the row (where the window is), facing across
+      // it; a little to one side if a wall's in the way.
+      const before = out.length
+      for (const d of [0.9, 1.5, 2.3])
+        for (const side of [1, -1])
+          for (const off of [0, 1.0, -1.0]) {
+            if (out.length > before) break
+            const x = g.x + g.ax * side * (g.w / 2 + d) - g.ay * off
+            const y = g.y + g.ay * side * (g.w / 2 + d) + g.ax * off
+            add(`gate-${i}`, x, y, g.z, -g.ay, g.ax)
+          }
     })
     platformFrames(station).forEach((f) => {
       // Toward one end, a little back from the edge, facing the track.

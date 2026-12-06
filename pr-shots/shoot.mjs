@@ -41,7 +41,13 @@ const goUnder = (x, y, z) => J(([x, y, z]) => (window.japango.focus.current = { 
 /** Figures registered under a streetLive key. */
 const figs = (key) => J((key) => (window.japango.streetLive.get(key)?.() ?? []).map((f) => ({ id: f.id, x: f.x, y: f.y, z: f.z })), key)
 /** Stand ~1.3 m from someone, on their open side, and talk. */
-async function talkTo(f, name, dx = 1.1, dy = 0.6) {
+async function talkTo(f, name, dx = 1.1, dy = 0.6, from = null) {
+  // Staff: stand 1.6 m out from them, toward where customers come from.
+  if (from) {
+    const d = Math.hypot(from.x - f.x, from.y - f.y) || 1
+    dx = ((from.x - f.x) / d) * 1.6
+    dy = ((from.y - f.y) / d) * 1.6
+  }
   await goUnder(f.x + dx, f.y + dy, f.z)
   await sleep(12000)
   await shot(`${name}-bubble`)
@@ -96,12 +102,16 @@ for (const id of ['starbucks', 'donki', 'nact']) {
   say(id, 'people', list.length, JSON.stringify(list.map((f) => f.id)))
   await shot(`${id}-inside`)
   const staff = list.find((f) => /barista-register|clerk-register-1|ticket-1|info/.test(f.id)) ?? list[0]
-  if (staff) await talkTo(staff, `${id}-staff`, 0, 0)
+  if (staff) await talkTo(staff, `${id}-staff`, 0, 0, door)
   const guest = list.find((f) => /friend-1|couple-1|photo-1|queue-1/.test(f.id))
   if (guest && !phone) await talkTo(guest, `${id}-customers`)
 }
 
-// The station: the gate attendant, then down to a platform.
+// The station, at the morning rush: the gate attendant, then down to a
+// platform to talk to someone waiting and watch a train come in.
+await page.goto(`${BASE}/?play&time=08:15&weather=clear`, { waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => !!window.japango?.ug, null, { timeout: 300000 })
+await sleep(45000)
 const st = await J(() => {
   const u = window.japango.ug
   const s = u?.stations[0]
@@ -111,26 +121,30 @@ const st = await J(() => {
 say('station', JSON.stringify(st))
 if (st) {
   await street(st.x, st.y)
-  await sleep(30000)
+  await sleep(25000)
   await goUnder(st.x - st.ay * 2, st.y + st.ax * 2, st.z)
   await sleep(20000)
   const staff = await figs(`staff:${st.id}`)
   say('station staff', JSON.stringify(staff))
-  await shot('station-gates')
   const gate = staff.find((f) => f.id.includes('gate'))
-  if (gate) await talkTo(gate, 'station-gate-staff', 0.9, 0.9)
+  if (gate) await talkTo(gate, 'station-gate-staff', 1.1, 1.1)
   const plat = staff.find((f) => f.id.includes('platform'))
   if (plat) {
-    await goUnder(plat.x + 1.5, plat.y + 1.5, plat.z)
-    await sleep(20000)
-    await shot('platform')
     await talkTo(plat, 'platform-staff', 1.0, 1.0)
-    // Riders: talk to one near you, then watch for a train in.
-    const riders = await figs(`rider:${st.id}`)
-    say('riders near', riders.length)
-    if (riders[0] && !phone) await talkTo(riders[0], 'platform-rider', 1.0, 0.8)
-    for (let k = 0; k < (phone ? 3 : 8); k++) {
-      await sleep(25000)
+    // Someone waiting: look along the platform for riders near you.
+    let riders = []
+    for (const [dx, dy] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12], [24, 0], [-24, 0]]) {
+      await goUnder(plat.x + dx, plat.y + dy, plat.z)
+      await sleep(8000)
+      riders = await figs(`rider:${st.id}`)
+      say('riders near', dx, dy, riders.length)
+      if (riders.length) break
+    }
+    if (riders[0]) await talkTo(riders[0], 'platform-rider', 1.0, 0.8)
+    // Then wait on the platform for a train, away from the signs.
+    await goUnder(plat.x + 2.5, plat.y + 2.5, plat.z)
+    for (let k = 0; k < (phone ? 4 : 12); k++) {
+      await sleep(20000)
       await shot(`platform-wait-${k}`)
     }
   }
