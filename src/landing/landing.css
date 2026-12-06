@@ -158,3 +158,5 @@ footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 28px
 @media (max-width: 560px) {
   .cards { grid-template-columns: minmax(0, 1fr); }
 }
+.signup-note { margin: 12px 4px 0; font-weight: 600; color: var(--ink); }
+.signup[hidden] { display: none; }

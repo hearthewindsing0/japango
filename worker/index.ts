@@ -9,12 +9,14 @@
 //   /api/trains/live      live train delays and line status from ODPT
 //                         (worker/trains-live.ts; key stays here)
 //   /api/health           a quick check that the API is up
+//   /api/news             the landing page's news signup (worker/news.ts)
+//   /robots.txt           per stage: staging and previews stay unindexed
 //   /api/card/*           the KAERU card: its balance, paying with it,
 //                         and charging it through Stripe (worker/card.ts)
 //   /api/auth/*           signing in and out (Better Auth, worker/auth.ts)
 //   /api/account/*        the signed-in account, and saving a guest into
 //                         it (worker/account.ts)
-// Everything else is the game itself, from the static assets.
+// Everything else is static: the landing page at /, the game at /play/.
 //
 // Nothing here spends money per call on anyone's behalf: live AI chat
 // uses the player's own AI account, straight from the browser
@@ -26,6 +28,7 @@ import { account, playerAccess } from './account'
 import { authRoutes } from './auth'
 import { bonds } from './bonds'
 import { card, type CardEnv } from './card'
+import { news, robots } from './news'
 import { trainsLive } from './trains-live'
 
 interface Env extends CardEnv {
@@ -159,6 +162,8 @@ export default {
     if (url.pathname.startsWith('/api/auth/')) return authRoutes(req, env)
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
+    if (url.pathname === '/api/news') return news(req, env.DB)
+    if (url.pathname === '/robots.txt') return robots(env.STAGE, 'https://nakanaka.app')
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)
     return env.ASSETS.fetch(req)
   },

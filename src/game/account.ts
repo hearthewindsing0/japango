@@ -189,7 +189,7 @@ if (typeof window !== 'undefined')
 /** Where a sign-in that leaves the page comes back to: straight into play
  *  when there's a character here, else the title (Continue shows up once
  *  the account's character is in). */
-const backTo = () => `${location.origin}/${loadAvatar() ? '?play' : ''}`
+const backTo = () => `${location.origin}/play/${loadAvatar() ? '?play' : ''}`
 
 const errorOf = (e: { error?: { message?: string } | null } | undefined) => e?.error?.message ?? null
 
@@ -264,7 +264,7 @@ async function leave() {
   } catch {
     // nothing kept
   }
-  location.href = '/'
+  location.href = '/play/'
 }
 
 // ---- Asking guests to save ----
