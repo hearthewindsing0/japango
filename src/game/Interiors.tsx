@@ -6,7 +6,9 @@ import type { Interior } from './interior'
 import { DonkiRoom } from './interiors/DonkiRoom'
 import { NactRoom } from './interiors/NactRoom'
 import { StarbucksRoom } from './interiors/StarbucksRoom'
-import { ANTNBEE, BARTENDER, CHAIRS, COUNTER, DEPTH, ROOM, SOLID, STAIR_A, STAIR_BOTTOM, STAIR_TOP, STAIR_W, STOOLS, toLocal } from './interiors/antnbee'
+import { ANTNBEE, BARTENDER, CHAIRS, COUNTER, DEPTH, ROOM, SOLID, STAIR_A, STAIR_BOTTOM, STAIR_TOP, STAIR_W, STOOLS, toLocal, toMap } from './interiors/antnbee'
+import { lifeLive, streetLive, type LifePerson } from './life'
+import { barPerson, hashId } from './passersby'
 import { FONT } from './Stations'
 import type { Focus } from './World'
 
@@ -197,11 +199,13 @@ function planksTex() {
 }
 
 const STAFF: Look = { shirt: '#1d1d1f', pants: '#2b2b2b', skin: '#eec19a', hair: '#1a1412', bag: '#f2b705', backpack: false, longHair: true, height: 0.98 }
-const GUESTS: { look: Look; at: [number, number]; face: number }[] = [
-  { look: { shirt: '#227093', pants: '#2b3445', skin: '#f2c9a0', hair: '#3b2a20', bag: '#000', backpack: false, longHair: false, height: 1.04 }, at: [1.0, 5.75], face: 0 },
-  { look: { shirt: '#e9e4d8', pants: '#1b1f27', skin: '#d9a77c', hair: '#141414', bag: '#000', backpack: false, longHair: true, height: 0.95 }, at: [1.55, 6.55], face: -Math.PI / 2 },
-  { look: { shirt: '#6d214f', pants: '#3a3f4b', skin: '#f6d3b3', hair: '#8a6a4a', bag: '#000', backpack: false, longHair: false, height: 1.0 }, at: [1.0, 9.6], face: Math.PI },
-  { look: { shirt: '#cc8e35', pants: '#1e3a5f', skin: '#e8b98e', hair: '#2a211c', bag: '#000', backpack: false, longHair: false, height: 1.0 }, at: [3.55, 8.2], face: Math.PI / 2 },
+/** The regulars: where each stands, which way they face, and who they're
+ *  with (the two at the first standing table are out together). */
+const GUESTS: { look: Look; at: [number, number]; face: number; female: boolean; group?: string }[] = [
+  { look: { shirt: '#227093', pants: '#2b3445', skin: '#f2c9a0', hair: '#3b2a20', bag: '#000', backpack: false, longHair: false, height: 1.04 }, at: [1.0, 5.75], face: 0, female: false, group: 'table' },
+  { look: { shirt: '#e9e4d8', pants: '#1b1f27', skin: '#d9a77c', hair: '#141414', bag: '#000', backpack: false, longHair: true, height: 0.95 }, at: [1.55, 6.55], face: -Math.PI / 2, female: true, group: 'table' },
+  { look: { shirt: '#6d214f', pants: '#3a3f4b', skin: '#f6d3b3', hair: '#8a6a4a', bag: '#000', backpack: false, longHair: false, height: 1.0 }, at: [1.0, 9.6], face: Math.PI, female: false },
+  { look: { shirt: '#cc8e35', pants: '#1e3a5f', skin: '#e8b98e', hair: '#2a211c', bag: '#000', backpack: false, longHair: false, height: 1.0 }, at: [3.55, 8.2], face: Math.PI / 2, female: false },
 ]
 
 /** One person, standing still: same build as everyone else. */
@@ -320,17 +324,44 @@ function AntNBeeRoom({ it, focus, glasses }: { it: Interior; focus: React.RefObj
   // Twenty taps on the back wall, in the beers' colors.
   const taps = useMemo(() => Array.from({ length: 20 }, (_, i) => ({ b: COUNTER.b0 + 0.6 + i * ((COUNTER.b1 - COUNTER.b0 - 1.2) / 19), color: ANTNBEE.beers[i % ANTNBEE.beers.length].tap })), [])
 
-  // The bartender turns to whoever's at the bar.
+  // Everyone in here is someone you can walk up to and talk to, like the
+  // people on the street (Approach.tsx): the bartender and the regulars.
+  useEffect(() => {
+    const key = `room:${it.id}`
+    const who = [
+      { id: `${key}:staff`, at: BARTENDER, look: STAFF, staff: true, female: true, group: undefined as string | undefined },
+      ...GUESTS.map((g, i) => ({ id: `${key}:${i}`, at: g.at, look: g.look, staff: false, female: g.female, group: g.group && `${key}:${g.group}` })),
+    ]
+    const figures = who.map((w) => {
+      const [x, y] = toMap(it.place, w.at[0], w.at[1])
+      let person: LifePerson | null = null
+      return { id: w.id, x, y, z: it.z, walking: false, group: w.group, person: () => (person ??= barPerson(w.id, hashId(w.id), w.look, w.staff, w.female)) }
+    })
+    streetLive.set(key, () => figures)
+    return () => {
+      streetLive.delete(key)
+    }
+  }, [it])
+
+  // The bartender turns to whoever's at the bar; a regular you're talking
+  // to turns to you, then back to their friends after.
   const staff = useRef<THREE.Group | null>(null)
+  const guests = useRef<(THREE.Group | null)[]>([])
   useFrame(() => {
-    const g = staff.current
-    if (!g) return
     const [pa, pb] = toLocal(it.place, focus.current.x, focus.current.y)
-    const want = Math.atan2(pa - BARTENDER[0], pb - BARTENDER[1])
-    let d = want - g.rotation.y
-    d = Math.atan2(Math.sin(d), Math.cos(d))
-    g.rotation.y += d * 0.08
-    g.position.y = Math.sin(performance.now() / 700) * 0.01
+    const turn = (g: THREE.Group, want: number, k: number) => {
+      const d = want - g.rotation.y
+      g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k
+    }
+    const g = staff.current
+    if (g) {
+      turn(g, Math.atan2(pa - BARTENDER[0], pb - BARTENDER[1]), 0.08)
+      g.position.y = Math.sin(performance.now() / 700) * 0.01
+    }
+    GUESTS.forEach((q, i) => {
+      const r = guests.current[i]
+      if (r) turn(r, lifeLive.paused.has(`room:${it.id}:${i}`) ? Math.atan2(pa - q.at[0], pb - q.at[1]) : q.face, 0.06)
+    })
   })
 
   const ledgeB0 = SOLID[3].b - SOLID[3].hb
@@ -488,7 +519,7 @@ function AntNBeeRoom({ it, focus, glasses }: { it: Interior; focus: React.RefObj
       {/* People: the bartender and a few regulars */}
       <Person look={STAFF} position={[BARTENDER[0], 0, BARTENDER[1]]} face={Math.PI / 2} refCb={(g) => void (staff.current = g)} />
       {GUESTS.map((g, i) => (
-        <Person key={i} look={g.look} position={[g.at[0], 0, g.at[1]]} face={g.face} />
+        <Person key={i} look={g.look} position={[g.at[0], 0, g.at[1]]} face={g.face} refCb={(r) => void (guests.current[i] = r)} />
       ))}
 
       {/* Warm light */}
