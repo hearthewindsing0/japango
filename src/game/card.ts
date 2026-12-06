@@ -9,7 +9,7 @@
 // gates just open.
 
 import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
-import { useSyncExternalStore } from 'react'
+import { create } from 'zustand'
 import { queryClient, runMutation } from '../query/client'
 import { HttpError, getJson, sendJson } from '../query/http'
 import { FARE_YEN, type PackId } from './shop'
@@ -104,17 +104,14 @@ export function useCard(): CardState {
 // ---- Taps at a reader ----
 // Not server data: a moment to show on the reader's little screen.
 
-let lastTap: Tap | null = null
+const useTaps = create<{ last: Tap | null }>(() => ({ last: null }))
 let tapId = 0
-const listeners = new Set<() => void>()
-const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
 
 function tap(t: Omit<Tap, 'id'>) {
-  lastTap = { ...t, id: ++tapId }
-  listeners.forEach((l) => l())
+  useTaps.setState({ last: { ...t, id: ++tapId } })
 }
 
-export const useTap = () => useSyncExternalStore(subscribe, () => lastTap)
+export const useTap = () => useTaps((s) => s.last)
 
 /** Card calls whose error answers still say something (402: too little). */
 async function cardCall<T>(path: string, body: unknown): Promise<{ status: number; data: T | null }> {
