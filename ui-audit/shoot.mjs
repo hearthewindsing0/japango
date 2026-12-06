@@ -1,4 +1,4 @@
-// Run: street sign, pull-down menu, quieter chat, Tokyo clock + card (PR 76 feedback).
+// Run: street sign, pull-down menu, quieter chat, Tokyo clock + card (PR 76 feedback), again.
 // UI audit: walks the game through every UI state and screenshots it.
 // Run against `bun run dev` (dev build, so window.japango exists):
 //   bun ui-audit/shoot.mjs desktop|phone|onboarding [baseUrl]
