@@ -1,34 +1,248 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Naka Naka · なかなか · 六本木</title>
-  </head>
-  <body>
-    <div id="root"></div>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Naka Naka · Live in Tokyo. A Japanese immersion game</title>
+    <meta name="description" content="A free Japanese immersion game set on the real streets of Tokyo, starting with Roppongi. Everyone has a life, a day and something to say, in real Japanese. Live there, and you pick up Japanese and the culture without studying. Plays in your browser." />
+    <link rel="canonical" href="https://nakanaka.app/" />
+    <meta name="theme-color" content="#e8432e" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Naka Naka" />
+    <meta property="og:url" content="https://nakanaka.app/" />
+    <meta property="og:title" content="Naka Naka · Live in Tokyo" />
+    <meta property="og:description" content="A choose-your-own-adventure life in Tokyo. A free Japanese immersion game in your browser." />
+    <meta property="og:image" content="https://nakanaka.app/landing/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Naka Naka · Live in Tokyo" />
+    <meta name="twitter:description" content="A choose-your-own-adventure life in Tokyo. A free Japanese immersion game in your browser." />
+    <meta name="twitter:image" content="https://nakanaka.app/landing/og.jpg" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "VideoGame",
+            "name": "Naka Naka",
+            "alternateName": "なかなか",
+            "url": "https://nakanaka.app/",
+            "image": "https://nakanaka.app/landing/og.jpg",
+            "description": "A free Japanese immersion game set on the real streets of Tokyo, starting with Roppongi, where everyone has a life and speaks real Japanese.",
+            "genre": ["Life simulation", "Exploration", "Educational"],
+            "gamePlatform": ["Web browser", "iOS", "Android"],
+            "applicationCategory": "Game",
+            "operatingSystem": "Any",
+            "inLanguage": ["ja", "en"],
+            "educationalUse": "Language learning",
+            "teaches": "Japanese language and culture",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              { "@type": "Question", "name": "Is Naka Naka free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Exploring, listening in and the written scenes are free. Live AI conversations start with free replies; after that you can top up the in-game KAERU card or connect your own AI account." } },
+              { "@type": "Question", "name": "Do I need to know any Japanese?", "acceptedAnswer": { "@type": "Answer", "text": "No. Turn on English subtitles and furigana (readings over the kanji), tap any word for its meaning, and pick from suggested replies. As you get better, switch the help off." } },
+              { "@type": "Question", "name": "Does it work on my phone?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. It runs in the browser on phones, tablets and computers. There is nothing to download." } },
+              { "@type": "Question", "name": "Is it the real Tokyo?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The first neighborhood is Roppongi, and more of Tokyo is coming. The streets, buildings, slopes and stations come from real map data, and landmarks like the ALMOND café, Roppongi Hills and Don Quijote are built by hand." } }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <link rel="stylesheet" href="/src/landing/landing.css" />
     <script>
-      // Staging (staging.nakanaka.app) and PR previews (*.workers.dev):
-      // keep them out of search results, and label them so nobody mistakes
-      // them for the live game. Nothing changes on nakanaka.app or locally.
       ;(function () {
-        var h = location.hostname
-        var pr = /^pr-(\d+)-nakanaka-staging\./.exec(h)
-        var stage = pr ? 'PREVIEW #' + pr[1] : h === 'staging.nakanaka.app' || /^nakanaka-staging\./.test(h) ? 'STAGING' : ''
-        if (!stage) return
-        var m = document.createElement('meta')
-        m.name = 'robots'
-        m.content = 'noindex, nofollow'
-        document.head.appendChild(m)
-        document.title = stage + ' · ' + document.title
-        var b = document.createElement('div')
-        b.textContent = stage
-        b.setAttribute('aria-hidden', 'true')
-        b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;' +
-          'padding:2px 10px;border-radius:999px;background:#e0533d;color:#fff;font:600 11px/16px system-ui,sans-serif;letter-spacing:.08em;opacity:.85'
-        document.body.appendChild(b)
+        // The game lives at /play/. Send players there when:
+        //  - the address has a query, so old links and return trips from
+        //    before the move (Stripe ?card=, sign-in emails ?play,
+        //    OpenRouter ?code=) still land in the game;
+        //  - they already made a character (returning players skip this
+        //    page). ?home keeps them here, e.g. from a link in the game.
+        var q = location.search
+        var back = false
+        try { back = !!localStorage.getItem('japango.player') } catch (e) {}
+        if ((q && !/^\?home\b/.test(q)) || (back && !q)) {
+          location.replace('/play/' + q + location.hash)
+          return
+        }
+        // Staging and PR previews stay out of search results.
+        if (location.hostname !== 'nakanaka.app') {
+          var m = document.createElement('meta')
+          m.name = 'robots'
+          m.content = 'noindex, nofollow'
+          document.head.appendChild(m)
+        }
       })()
     </script>
-    <script type="module" src="/src/main.tsx"></script>
+  </head>
+  <body id="top">
+    <header class="top">
+      <a class="logo" href="#top" aria-label="Naka Naka home">
+        <span class="logo-en">NAKA NAKA</span>
+        <span class="logo-ja" lang="ja">なかなか</span>
+      </a>
+      <nav>
+        <a href="#how">The city</a>
+        <a href="#learn">What rubs off</a>
+        <a href="#faq">FAQ</a>
+        <a class="btn btn-sm" href="/play/">Play free</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-text">
+          <p class="kicker" lang="ja">東京に、住んでみる。</p>
+          <h1>Live in Tokyo.</h1>
+          <p class="lead">
+            A choose-your-own-adventure life in Tokyo. Go anywhere, talk to anyone, see where the day takes you.
+            Everyone you meet has a life of their own and talks the way people in Tokyo really talk.
+            Wander, listen, join in. The language and the culture rub off on you, the way they would if you lived there.
+            First stop: Roppongi. More of Tokyo is on the way.
+          </p>
+          <div class="cta">
+            <a class="btn btn-lg" href="/play/">
+              <span>はじめる · Play free</span>
+              <small>In your browser. No download, no sign-up.</small>
+            </a>
+          </div>
+          <p class="fine">Works on phone and computer · No Japanese needed to start</p>
+        </div>
+        <figure class="hero-shot frame">
+          <img src="/landing/hero.webp" width="1200" height="750" alt="The ALMOND café on the corner of Roppongi Crossing, with people waiting at the crosswalk, in Naka Naka's toy diorama style" fetchpriority="high" />
+        </figure>
+      </section>
+
+      <section id="how" class="how">
+        <h2><span class="label" lang="ja">まちのくらし</span>A city that lives without you</h2>
+        <ol class="steps">
+          <li>
+            <img src="/landing/rain.webp" width="960" height="600" loading="lazy" alt="Rain over the ALMOND corner at Roppongi Crossing, with traffic signals and a crosswalk" />
+            <h3><span class="num">1</span>Real streets</h3>
+            <p>The city is built from real map data: every street, slope, crossing and station exit. Trains run on real timetables, the signals change, and it rains.</p>
+          </li>
+          <li>
+            <img src="/landing/listen.webp" width="960" height="600" loading="lazy" alt="Two people chatting at Roppongi Crossing, with their words in Japanese subtitles" />
+            <h3><span class="num">2</span>Real lives</h3>
+            <p>Nobody is an extra. Everyone you pass has a name, a job, a mood and a plan for the day. Stand close and you’ll overhear what they’re talking about.</p>
+          </li>
+          <li>
+            <img src="/landing/chat.webp" width="960" height="600" loading="lazy" alt="The player asking a passer-by for a recommendation, with suggested replies in Japanese" />
+            <h3><span class="num">3</span>Real conversations</h3>
+            <p>Walk up to anyone and talk, out loud or by typing. They answer the way they would in Tokyo: polite or casual, depending on who you are to them.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="learn" class="learn">
+        <h2><span class="label" lang="ja">いつのまにか</span>What rubs off on you</h2>
+        <div class="cards">
+          <article>
+            <h3 lang="ja">会話</h3>
+            <p><b>The Japanese people really speak.</b> Asking the way, ordering a drink, small talk at the crossing.</p>
+          </article>
+          <article>
+            <h3 lang="ja">敬語</h3>
+            <p><b>Who says what to whom.</b> A shop clerk, a student and an office worker don’t talk alike, and neither should you.</p>
+          </article>
+          <article>
+            <h3 lang="ja">漢字</h3>
+            <p><b>Reading the city.</b> Street names, slope signs, menus and station boards, with furigana (small kana over the kanji that show how to read them) you can switch on and off.</p>
+          </article>
+          <article>
+            <h3 lang="ja">文化</h3>
+            <p><b>How Tokyo works.</b> Tapping through ticket gates with an IC card, the police box on the corner, train manners, where locals eat.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="gallery" aria-label="Screenshots">
+        <h2><span class="label" lang="ja">いちにち</span>Day, night and rain</h2>
+        <div class="grid">
+          <figure class="frame wide"><img src="/landing/night.webp" width="960" height="600" loading="lazy" alt="Don Quijote's bright sign over a night street with taxis" /><figcaption>Don Quijote after dark</figcaption></figure>
+          <figure class="frame"><img src="/landing/bar.webp" width="960" height="600" loading="lazy" alt="Inside a basement craft beer bar, with today's beers on the menu" /><figcaption>Order at a basement bar</figcaption></figure>
+          <figure class="frame"><img src="/landing/platform.webp" width="960" height="600" loading="lazy" alt="The Hibiya Line platform at Roppongi Station" /><figcaption>Catch the Hibiya Line</figcaption></figure>
+          <figure class="frame"><img src="/landing/discover.webp" width="960" height="600" loading="lazy" alt="A discovery card for the National Art Center, Tokyo, in Japanese and English" /><figcaption>Discover real places</figcaption></figure>
+          <figure class="frame"><img src="/landing/creator.webp" width="960" height="600" loading="lazy" alt="The character creator, with a toy-style character on a turntable" /><figcaption>Make your character</figcaption></figure>
+        </div>
+      </section>
+
+      <section class="levels">
+        <h2><span class="label" lang="ja">レベル</span>Whether you know Japanese or not</h2>
+        <div class="level-row">
+          <div><h3>Just starting</h3><p>English subtitles, readings over every kanji, and replies to pick from.</p></div>
+          <div><h3>Getting there</h3><p>Japanese only, with a word card a tap away when you get stuck.</p></div>
+          <div><h3>Confident</h3><p>No help. Speak out loud and hold a real conversation with anyone you meet.</p></div>
+        </div>
+        <p class="note">Switch each kind of help on or off whenever you like.</p>
+      </section>
+
+      <section id="news" class="news">
+        <div>
+          <h2><span class="label" lang="ja">おしらせ</span>Get news when new places open</h2>
+          <p>Roppongi is the first neighborhood, and more of Tokyo is coming, along with playing with friends. We'll write when something new opens. No spam.</p>
+        </div>
+        <div>
+          <form class="signup" action="/api/news" method="post">
+            <label class="sr" for="email">Email address</label>
+            <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" />
+            <button class="btn" type="submit">Notify me</button>
+          </form>
+          <p class="signup-note" id="news-thanks" role="status" hidden>ありがとう! You're on the list.</p>
+        </div>
+      </section>
+
+      <section id="faq" class="faq">
+        <h2><span class="label" lang="ja">よくある質問</span>Questions</h2>
+        <details open><summary>Is Naka Naka free?</summary><p>Yes. Exploring, listening in and the written scenes are free. Live AI conversations start with free replies; after that you can top up the in-game KAERU card or connect your own AI account.</p></details>
+        <details><summary>Do I need to know any Japanese?</summary><p>No. Turn on English subtitles and furigana (readings over the kanji), tap any word for its meaning, and pick from suggested replies. As you get better, switch the help off.</p></details>
+        <details><summary>Does it work on my phone?</summary><p>Yes. It runs in the browser on phones, tablets and computers. There is nothing to download.</p></details>
+        <details><summary>Is it the real Tokyo?</summary><p>Yes. The first neighborhood is Roppongi, and more of Tokyo is coming. The streets, buildings, slopes and stations come from real map data, and landmarks like the ALMOND café, Roppongi Hills and Don Quijote are built by hand.</p></details>
+        <details><summary>Can I play with friends?</summary><p>Not yet. Multiplayer is planned; sign up for news above to hear when it arrives.</p></details>
+      </section>
+
+      <section class="final">
+        <p class="kicker" lang="ja">なかなかいいね。</p>
+        <h2>Tokyo is waiting</h2>
+        <a class="btn btn-lg" href="/play/"><span>はじめる · Play free</span></a>
+      </section>
+    </main>
+
+    <footer>
+      <span class="logo-ja" lang="ja">なかなか</span>
+      <span>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</span>
+      <a href="/play/">Play</a>
+    </footer>
+    <script>
+      ;(function () {
+        var form = document.querySelector('.signup')
+        var note = document.getElementById('news-thanks')
+        var say = function (text) { note.textContent = text; note.hidden = false }
+        if (location.hash === '#news-thanks') say(note.textContent)
+        form.addEventListener('submit', function (e) {
+          e.preventDefault()
+          var btn = form.querySelector('button')
+          btn.disabled = true
+          fetch('/api/news', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: form.email.value, lang: navigator.language }),
+          })
+            .then(function (r) {
+              if (r.ok) { form.hidden = true; say('ありがとう! You\'re on the list.') }
+              else say(r.status === 400 ? 'That email address doesn\'t look right.' : 'Something went wrong. Please try again later.')
+            })
+            .catch(function () { say('Something went wrong. Please try again later.') })
+            .finally(function () { btn.disabled = false })
+        })
+      })()
+    </script>
   </body>
 </html>
