@@ -1,5 +1,6 @@
 import { Portal, Toast as RxToast } from 'radix-ui'
-import { useSyncExternalStore, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { create } from 'zustand'
 import { cn } from '../lib/cn'
 import { useUiScale } from './UiRoot'
 
@@ -13,23 +14,19 @@ interface ToastItem {
   duration: number
 }
 
-// A tiny store so any code (game loop included) can call toast().
-let items: ToastItem[] = []
+// A store so any code (game loop included) can call toast().
+const useToasts = create<{ items: ToastItem[] }>(() => ({ items: [] }))
 let nextId = 1
-const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((l) => l())
 
 /** Show a toast from anywhere: toast({ kind: 'stamp', title: 'スタンプ GET!' }). */
 export function toast(t: { kind?: ToastKind; title: ReactNode; body?: ReactNode; duration?: number }) {
   const item = { id: nextId++, kind: t.kind ?? 'info', title: t.title, body: t.body, duration: t.duration ?? 3500 }
-  items = [...items.slice(-3), item]
-  emit()
+  useToasts.setState((s) => ({ items: [...s.items.slice(-3), item] }))
   return item.id
 }
 
 function dismiss(id: number) {
-  items = items.filter((t) => t.id !== id)
-  emit()
+  useToasts.setState((s) => ({ items: s.items.filter((t) => t.id !== id) }))
 }
 
 const ICON: Record<ToastKind, string> = { stamp: '🎴', info: '✦', discovery: '★', warn: '!' }
@@ -42,10 +39,7 @@ const TONE: Record<ToastKind, string> = {
 
 /** Renders toasts. Put one inside your UiRoot. */
 export function Toaster({ position = 'top' }: { position?: 'top' | 'bottom' }) {
-  const list = useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
-    () => items,
-  )
+  const list = useToasts((s) => s.items)
   const { scale, theme } = useUiScale()
   return (
     <RxToast.Provider swipeDirection="up">

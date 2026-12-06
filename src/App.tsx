@@ -2,10 +2,10 @@ import { PerformanceMonitor, SoftShadows } from '@react-three/drei'
 import { QUALITY } from './game/quality'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AREA_ID } from './game/area'
 import { hoursToday, isOpen, tokyoWeekMinute } from './game/hours'
-import { CHAT_SIDE_EVENT, autopilot, chatView, input, turnView, view } from './game/input'
+import { autopilot, chatView, input, turnView, view } from './game/input'
 import { LabelLayerSync, Labels } from './game/Labels'
 import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
@@ -19,7 +19,7 @@ import { LENS, Player } from './game/Player'
 import { Toy } from './game/Toy'
 import { World, type Focus } from './game/World'
 import { loadAround, useTileStream } from './game/stream'
-import { useProgressSync } from './game/progress'
+import { discover, useProgress, useProgressSync } from './game/progress'
 import type { Dict } from './game/dict'
 import { useQuery } from '@tanstack/react-query'
 import { dictQuery, lifeQuery, manifestQuery, talkQuery, weatherQuery } from './query/queries'
@@ -41,17 +41,20 @@ import { ORDER_SPOT, toLocal } from './game/interiors/antnbee'
 import { Talkers } from './game/Talkers'
 import { LifePeople } from './game/LifePeople'
 import { streetLive, useApproachable, useLifeTalk } from './game/life'
-import { Approach, TALK_EVENT, TALKED_EVENT } from './game/Approach'
+import { Approach, endChat, startChat } from './game/Approach'
 import { ApproachMarker } from './game/ApproachMarker'
 import { VOICES, credit } from './game/voices'
 import { AiSettingsPanel } from './game/AiSettings'
 import { AccountPanel, type SaveReason } from './game/AccountWindow'
-import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, shouldAsk, shouldAskAfterTalk, useAccount } from './game/account'
+import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resumeAccount, saveAvatarEverywhere, shouldAsk, shouldAskAfterTalk, useAccount } from './game/account'
 import { finishSignIn } from './game/ai'
 import { useTalkSettings } from './state/talk'
 import { TalkCaption } from './game/TalkCaption'
 import { talkLive, useTalk, type Talk } from './game/talk'
-import { DEFAULT_AVATAR, loadAvatar, saveAvatar, type Avatar } from './game/avatar'
+import { DEFAULT_AVATAR, loadAvatar, useAvatar, type Avatar } from './game/avatar'
+import { useChat } from './state/chat'
+import { usePlayer } from './state/player'
+import { setEnglish, setHelp, setMuted, talkHintSeen, usePrefs, wordHintSeen } from './state/prefs'
 import { Creator } from './onboarding/Creator'
 import { Title } from './onboarding/Title'
 import { TitleCamera } from './onboarding/TitleCamera'
@@ -85,7 +88,7 @@ export default function App() {
     return d >= MIN_DIST && d <= MAX_DIST ? d : 32
   })
   // The player's character, made in the creator and kept in this browser.
-  const [avatar, setAvatar] = useState<Avatar | null>(loadAvatar)
+  const avatar = useAvatar((s) => s.avatar)
   // ?play (or ?at=) skips the title, for testing and screenshots; with no
   // saved character the default one plays.
   const [phase, setPhase] = useState<Phase>(() => {
@@ -106,31 +109,18 @@ export default function App() {
   const [bigMap, setBigMap] = useState(false)
   const labelLayer = useRef<HTMLDivElement>(null)
 
-  // Places found and stamps collected, kept in this browser.
-  const [found, setFound] = useState(() => loadSet('japango.found'))
-  const [stamps, setStamps] = useState(() => loadSet('japango.stamps'))
-  // What people remember about you, from earlier visits (bonds.ts).
-  useEffect(() => void syncBonds(), [])
+  // Places found and stamps collected (progress.ts).
+  const { found, stamps } = useProgress()
   // The account (account.ts): who's signed in, and after a sign-in, this
-  // guest saved into it. Then the account's player, card and character
-  // load in (progress.ts listens for japango:player itself).
+  // guest saved into it. Then the account's player and character come in
+  // (state/player.ts, avatar.ts), and what's kept per player follows.
   const account = useAccount()
   const [accountOpen, setAccountOpen] = useState(false)
   const [saveReason, setSaveReason] = useState<SaveReason>(null)
-  useEffect(() => {
-    void refreshAccount()
-    const player = () => {
-      void syncBonds()
-      void loadCard()
-    }
-    const look = () => setAvatar(loadAvatar())
-    window.addEventListener('japango:player', player)
-    window.addEventListener('japango:avatar-loaded', look)
-    return () => {
-      window.removeEventListener('japango:player', player)
-      window.removeEventListener('japango:avatar-loaded', look)
-    }
-  }, [])
+  useEffect(() => void refreshAccount(), [])
+  // What people remember about you, from earlier visits (bonds.ts).
+  const playerId = usePlayer((s) => s.id)
+  useEffect(() => void syncBonds(), [playerId])
   // A new player who's just walked up into the city is asked, once, to
   // save to an account (after the welcome has sunk in).
   const [justArrived, setJustArrived] = useState(false)
@@ -147,23 +137,21 @@ export default function App() {
   }, [justArrived, account.status])
   // And after every conversation, until they have an account (a moment
   // after it ends, once the camera has swung back).
+  const [talked, setTalked] = useState(0)
+  /** The stamp book takes the screen, so it ends a conversation. */
+  const toggleBook = () => {
+    if (endChat()) setTalked((n) => n + 1)
+    setBook((b) => !b)
+  }
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined
-    const talked = () => {
+    if (!talked || !shouldAskAfterTalk()) return
+    const t = setTimeout(() => {
       if (!shouldAskAfterTalk()) return
-      clearTimeout(t)
-      t = setTimeout(() => {
-        if (!shouldAskAfterTalk()) return
-        setSaveReason('talked')
-        setAccountOpen(true)
-      }, 1200)
-    }
-    window.addEventListener(TALKED_EVENT, talked)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener(TALKED_EVENT, talked)
-    }
-  }, [])
+      setSaveReason('talked')
+      setAccountOpen(true)
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [talked])
   /** Charging the card needs an account: a guest signs in first. */
   const askSaveBeforeCharge = () => {
     if (accountState().status !== 'guest') return false
@@ -172,33 +160,13 @@ export default function App() {
     setAccountOpen(true)
     return true
   }
-  useProgressSync(found, stamps, (saved) => {
-    setFound((f) => saveSet('japango.found', new Set([...f, ...saved.found])))
-    setStamps((st) => saveSet('japango.stamps', new Set([...st, ...saved.stamps])))
-  })
+  useProgressSync()
   // The KAERU IC card window.
   const [cardOpen, setCardOpen] = useState(false)
   const [book, setBook] = useState(false)
   const [credits, setCredits] = useState(false)
   // Controls list, opened with the Controls button or H; remembered.
-  const [help, setHelpState] = useState(() => {
-    try {
-      return localStorage.getItem('japango.help') === '1'
-    } catch {
-      return false
-    }
-  })
-  const setHelp = useCallback((v: boolean | ((h: boolean) => boolean)) => {
-    setHelpState((h) => {
-      const next = typeof v === 'function' ? v(h) : v
-      try {
-        localStorage.setItem('japango.help', next ? '1' : '0')
-      } catch {
-        // fine for this visit
-      }
-      return next
-    })
-  }, [])
+  const help = usePrefs((s) => s.help)
   // Beers you've ordered at the bar, until you pay.
   const [glasses, setGlasses] = useState<Glass[]>([])
   // The bar's menu is open (it takes the bottom of the screen).
@@ -208,55 +176,17 @@ export default function App() {
   const [furigana, setFurigana] = useState(false)
   const [word, setWord] = useState<WordPick | null>(null)
   // A hint about word cards until the player opens their first one.
-  const [wordHint, setWordHint] = useState(() => {
-    try {
-      return localStorage.getItem('japango.wordHint') !== 'done'
-    } catch {
-      return true
-    }
-  })
+  const wordHint = usePrefs((s) => s.wordHint)
   useEffect(() => {
-    if (!word || !wordHint) return
-    setWordHint(false)
-    try {
-      localStorage.setItem('japango.wordHint', 'done')
-    } catch {
-      // Shown again next visit; fine.
-    }
+    if (word && wordHint) wordHintSeen()
   }, [word, wordHint])
   // People talking at the talking spots, and English under what they say.
   const talk = useQuery(talkQuery(AREA_ID)).data ?? null
   // The people of the area going about their day.
   const life = useQuery(lifeQuery(AREA_ID)).data ?? null
-  const [english, setEnglish] = useState(() => {
-    try {
-      return localStorage.getItem('japango.english') === '1'
-    } catch {
-      return false
-    }
-  })
-  useEffect(() => {
-    try {
-      localStorage.setItem('japango.english', english ? '1' : '0')
-    } catch {
-      // Not saved; fine for this visit.
-    }
-  }, [english])
+  const english = usePrefs((s) => s.english)
   // Background sound, on unless the player turned it off.
-  const [muted, setMuted] = useState(() => {
-    try {
-      return localStorage.getItem('japango.muted') === '1'
-    } catch {
-      return false
-    }
-  })
-  useEffect(() => {
-    try {
-      localStorage.setItem('japango.muted', muted ? '1' : '0')
-    } catch {
-      // Not saved; fine for this visit.
-    }
-  }, [muted])
+  const muted = usePrefs((s) => s.muted)
   const soundCredits = useSoundCredits()
   // Touch screens get the D-pad instead of the keyboard list.
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
@@ -336,7 +266,7 @@ export default function App() {
       if (e.key === '-' || e.key === '_') zoomBy(1.25)
       if (e.ctrlKey || e.metaKey) return
       if (e.key === 'm' || e.key === 'M') setBigMap((b) => !b)
-      if (e.key === 'b' || e.key === 'B') setBook((b) => !b)
+      if (e.key === 'b' || e.key === 'B') toggleBook()
       if (e.key === 'f' || e.key === 'F') setFurigana((f) => !f)
       if (e.key === 'n' || e.key === 'N') setMuted((m) => !m)
       if (e.key === 't' || e.key === 'T') setEnglish((v) => !v)
@@ -411,13 +341,8 @@ export default function App() {
   // Walking up to a discovery finds it; a stamp gets stamped.
   const here = map && pos ? discoveryNear(map, pos.x, pos.y) : null
   useEffect(() => {
-    if (!here) return
-    if (!found.has(here.id)) setFound((f) => saveSet('japango.found', new Set(f).add(here.id)))
-    if (here.stamp && !stamps.has(here.id)) {
-      setStamps((st) => saveSet('japango.stamps', new Set(st).add(here.id)))
-      toast({ kind: 'stamp', title: 'スタンプゲット！', body: here.ja })
-    }
-  }, [here, found, stamps])
+    if (here && discover(here.id, !!here.stamp)) toast({ kind: 'stamp', title: 'スタンプゲット！', body: here.ja })
+  }, [here])
 
   const sky = useMemo(() => skyState(now, weather, map?.rotationDeg ?? 0), [now, weather, map])
   const tiles = useTileStream(map, focus, distance)
@@ -446,14 +371,9 @@ export default function App() {
   }, [map, landmarkDoors])
   useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted, credits: soundCredits })
   // Walking up to someone to talk (Space), which pauses listening in.
-  const [chatting, setChatting] = useState(false)
+  const chatting = useChat((s) => !!s.chat)
   // Which shoulder the chat camera looks over: 1 right (5 o'clock), -1 left.
-  const [chatSide, setChatSide] = useState(1)
-  useEffect(() => {
-    const on = (e: Event) => setChatSide((e as CustomEvent<number>).detail)
-    window.addEventListener(CHAT_SIDE_EVENT, on)
-    return () => window.removeEventListener(CHAT_SIDE_EVENT, on)
-  }, [])
+  const chatSide = useChat((s) => s.side)
   // Bring-your-own-AI settings (ai.ts), and finishing an OpenRouter sign-in
   // when the page comes back from one.
   const [aiOpen, setAiOpen] = useState(false)
@@ -485,21 +405,9 @@ export default function App() {
   // A group meeting nearby, when no talking spot is.
   const approachable = useApproachable(life, focus, chatting)
   // A tip about talking to people until the player first does.
-  const [talkHint, setTalkHint] = useState(() => {
-    try {
-      return localStorage.getItem('japango.talkHint') !== 'done'
-    } catch {
-      return true
-    }
-  })
+  const talkHint = usePrefs((s) => s.talkHint)
   useEffect(() => {
-    if (!chatting || !talkHint) return
-    setTalkHint(false)
-    try {
-      localStorage.setItem('japango.talkHint', 'done')
-    } catch {
-      // Shown again next visit; fine.
-    }
+    if (chatting && talkHint) talkHintSeen()
   }, [chatting, talkHint])
   const lifeCaption = useLifeTalk(life, focus, !spotCaption && !chatting)
   const caption = chatting ? null : (spotCaption ?? lifeCaption)
@@ -542,8 +450,7 @@ export default function App() {
   }
   /** A new character: save it, and walk up out of the station. */
   const arrive = (a: Avatar) => {
-    saveAvatar(a)
-    setAvatar(a)
+    saveAvatarEverywhere(a)
     const scene = arrivalPath(map, ug)
     if (!scene) return play()
     focus.current = { x: scene.start.x, y: scene.start.y, z: scene.start.z, under: true }
@@ -676,7 +583,7 @@ export default function App() {
         {talk && !under && <Talkers talk={talk} voices={voices} rain={sky.rain > 0.2} />}
         {life && map && !under && <LifePeople life={life} map={map} focus={focus} rain={sky.rain > 0.2} />}
         {!under && !onboarding && !chatting && !book && (
-          <ApproachMarker near={approachable} map={map} onTap={() => window.dispatchEvent(new Event(TALK_EVENT))} />
+          <ApproachMarker near={approachable} map={map} onTap={() => startChat(approachable)} />
         )}
         {onboarding && <TitleCamera map={map} at={map.spawn} distance={TITLE_DIST * LENS} />}
         {!onboarding && (
@@ -858,7 +765,7 @@ export default function App() {
                 muted={muted}
                 place={{ where: 'Roppongi', time: `${japaneseTime(now)} (${WEATHER_WORDS[weather.kind].en})` }}
                 onWord={setWord}
-                onChat={setChatting}
+                onTalked={() => setTalked((n) => n + 1)}
                 onAiSettings={() => setAiOpen(true)}
                 onSignIn={() => {
                   setSaveReason('ai')
@@ -959,7 +866,7 @@ export default function App() {
               slots={[
                 { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', active: bigMap, onClick: () => setBigMap((b) => !b) },
                 ...(rally.length > 0
-                  ? [{ id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', active: book, badge: `${rally.filter((d) => stamps.has(d.id)).length}/${rally.length}`, onClick: () => setBook((b) => !b) }]
+                  ? [{ id: 'stamps', icon: '🎴', label: 'Stamps', shortcut: 'B', active: book, badge: `${rally.filter((d) => stamps.has(d.id)).length}/${rally.length}`, onClick: toggleBook }]
                   : []),
                 { id: 'furigana', icon: 'あ', label: 'ふりがな', shortcut: 'F', active: furigana, onClick: () => setFurigana((f) => !f) },
                 { id: 'english', icon: 'EN', label: 'English', shortcut: 'T', active: english, onClick: () => setEnglish((v) => !v) },
@@ -1257,19 +1164,3 @@ function tokyoMonth(date: Date) {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', month: 'numeric' }).format(date))
 }
 
-function loadSet(key: string) {
-  try {
-    return new Set<string>(JSON.parse(localStorage.getItem(key) ?? '[]'))
-  } catch {
-    return new Set<string>()
-  }
-}
-
-function saveSet(key: string, set: Set<string>) {
-  try {
-    localStorage.setItem(key, JSON.stringify([...set]))
-  } catch {
-    // Private mode or storage full: keep it for this visit only.
-  }
-  return set
-}

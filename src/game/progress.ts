@@ -5,56 +5,57 @@
 // they save into an account (account.ts), the id is the account's player,
 // and only their signed-in session can use it.
 import { mutationOptions, queryOptions, useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { queryClient } from '../query/client'
 import { getJson, sendJson } from '../query/http'
+import { keptIn, type Field } from '../state/local'
+import { usePlayer } from '../state/player'
 
-// Not 'japango.player': the saved character (avatar.ts) took that name,
-// and overwrote the id with itself. An id still kept there moves over.
-const KEY = 'japango.playerId'
-const OLD_KEY = 'japango.player'
-const UUID = /^[0-9a-f-]{36}$/
+/** This browser's player, following a switch to the account's. */
+const usePlayerId = () => usePlayer((s) => s.id)
 
-export function playerId() {
-  try {
-    let id = localStorage.getItem(KEY)
-    const old = localStorage.getItem(OLD_KEY)
-    if (!id && old && UUID.test(old)) {
-      id = old
-      localStorage.setItem(KEY, id)
-    }
-    if (!id || !UUID.test(id)) {
-      id = crypto.randomUUID()
-      localStorage.setItem(KEY, id)
-    }
-    return id
-  } catch {
-    return null
-  }
+// ---- This browser's copy ----
+
+interface Progress {
+  /** Places found. */
+  found: Set<string>
+  /** Stamps collected. */
+  stamps: Set<string>
 }
 
-/** The account's player id, after signing in (account.ts). Tells the game
- *  to load what that player has saved (japango:player). */
-export function setPlayerId(id: string) {
-  if (!UUID.test(id)) return
-  try {
-    if (localStorage.getItem(KEY) === id) return
-    localStorage.setItem(KEY, id)
-  } catch {
-    return
-  }
-  window.dispatchEvent(new Event('japango:player'))
+const ids = (key: string): Field<Set<string>> => ({
+  key,
+  read: (r) => {
+    try {
+      const v = JSON.parse(r)
+      return Array.isArray(v) ? new Set(v.filter((x) => typeof x === 'string')) : undefined
+    } catch {
+      return undefined
+    }
+  },
+  write: (v) => JSON.stringify([...v]),
+})
+
+/** Places found and stamps collected, kept in this browser. */
+export const useProgress = create<Progress>()(
+  persist(() => ({ found: new Set<string>(), stamps: new Set<string>() }), keptIn<Progress>({ found: ids('japango.found'), stamps: ids('japango.stamps') })),
+)
+
+/** Walked up to a discovery. True when it's a new stamp. */
+export function discover(id: string, stamp: boolean) {
+  const { found, stamps } = useProgress.getState()
+  const newStamp = stamp && !stamps.has(id)
+  if (!found.has(id) || newStamp)
+    useProgress.setState({ found: found.has(id) ? found : new Set(found).add(id), stamps: newStamp ? new Set(stamps).add(id) : stamps })
+  return newStamp
 }
 
-/** This browser's player id, following a switch to the account's. */
-function usePlayerId() {
-  const [id, setId] = useState(playerId)
-  useEffect(() => {
-    const on = () => setId(playerId())
-    window.addEventListener('japango:player', on)
-    return () => window.removeEventListener('japango:player', on)
-  }, [])
-  return id
+/** Progress only grows: the server's copy adds to this one. */
+function mergeSaved(saved: Saved) {
+  const { found, stamps } = useProgress.getState()
+  useProgress.setState({ found: new Set([...found, ...(saved.found ?? [])]), stamps: new Set([...stamps, ...(saved.stamps ?? [])]) })
 }
 
 export interface Saved {
@@ -82,22 +83,20 @@ const saveProgress = (player: string) =>
     onSuccess: (saved) => queryClient.setQueryData(progressQuery(player).queryKey, saved),
   })
 
-/** Merges saved progress in once at start, then saves whenever it grows. */
-export function useProgressSync(found: Set<string>, stamps: Set<string>, merge: (saved: Saved) => void) {
+/** Merges saved progress in once per player, then saves whenever it grows. */
+export function useProgressSync() {
   const player = usePlayerId()
+  const { found, stamps } = useProgress()
   const saved = useQuery({ ...progressQuery(player ?? ''), enabled: !!player })
   const save = useMutation(saveProgress(player ?? ''))
   // Ready once the server's copy is in, or there's none to be had.
   const ready = !!player && (saved.isSuccess || saved.isError)
-  const mergeRef = useRef(merge)
-  mergeRef.current = merge
-
   // Once per player: the guest's at start, the account's after signing in.
   const merged = useRef<string | null>(null)
   useEffect(() => {
     if (!saved.data || merged.current === player) return
     merged.current = player
-    mergeRef.current(saved.data)
+    mergeSaved(saved.data)
   }, [saved.data, player])
 
   const size = found.size + stamps.size

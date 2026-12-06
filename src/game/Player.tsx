@@ -3,11 +3,12 @@ import { useRef } from 'react'
 import { AvatarFigure, emptyRig, type AvatarRig } from './AvatarFigure'
 import type { Avatar } from './avatar'
 import * as THREE from 'three'
-import { CHAT_SIDE_EVENT, autopilot, chatView, input, platformView, view } from './input'
+import { autopilot, chatView, input, platformView, view } from './input'
 import { circleBlocked, groundAt, isBlocked, type GameMap } from './map'
 import { chatCut, seeThroughCone } from './seeThrough'
 import type { Underground } from './station'
 import type { Focus } from './World'
+import { useChat } from '../state/chat'
 
 const WALK_SPEED = 4.5 // m/s
 const RUN_SPEED = 9
@@ -106,7 +107,7 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     }
     if (used !== chatView.used) {
       chatView.used = used
-      window.dispatchEvent(new CustomEvent(CHAT_SIDE_EVENT, { detail: used }))
+      useChat.setState({ side: used < 0 ? -1 : 1 })
     }
     const camY = ground + CHAT_HEIGHT
     // The room the chat boxes leave: beside them when they're docked to a

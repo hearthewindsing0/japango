@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { npcReplyMutation, type Turn } from './ai'
 import { useTalkSettings } from '../state/talk'
+import { setChat, useChat } from '../state/chat'
 import { GameAiError, gameReplyMutation, useAllowance, type Out } from './game-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
@@ -26,13 +27,6 @@ import { hush, speak, useListen } from './speech'
 // if the player says so. Otherwise what you say is matched to the nearest stock reply and they
 // answer with their scripted line (intent.ts), so it's free.
 
-/** Fired to start talking to whoever is near, e.g. from the bubble over
- *  their head. */
-/** Sent when a conversation ends in which the player said something. */
-export const TALKED_EVENT = 'nakanaka:talked'
-
-export const TALK_EVENT = 'japango:talk'
-
 type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'english' | 'bye' | 'live' | 'again'
 
 /** Stock replies, with the kind of answer each gets. */
@@ -55,7 +49,7 @@ interface Heard {
   as?: string
 }
 
-interface Chat {
+export interface Chat {
   person: LifePerson
   group: LifePerson[]
   /** Where each of the group stood when the chat started (they stay put). */
@@ -79,6 +73,8 @@ interface Chat {
   out: Out | null
   /** The player closed that note: don't show it again this chat. */
   quiet: boolean
+  /** They've given a live (unscripted) reply. */
+  live?: boolean
 }
 
 const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
@@ -104,6 +100,29 @@ const AS: Record<string, string> = {
   english: 'asking if they speak English',
 }
 
+/** Starts talking to whoever is near (Space, or the bubble over their head). */
+export function startChat(near: Approachable | null) {
+  if (!near || useChat.getState().chat) return
+  const turn = Math.floor(Math.random() * 3)
+  // Someone who knows you says so.
+  const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)
+  setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
+}
+
+/** Leaves the conversation (Escape, goodbye, opening the stamp book).
+ *  True when it counted as a meeting: the player said something. */
+export function endChat() {
+  const c = useChat.getState().chat
+  if (!c) return false
+  hush()
+  setChat(null)
+  if (!c.log.some((t) => t.who === 'player')) return false
+  // Live replies say how you came across; a friendly scripted chat warms
+  // them a little.
+  meet(c.person.id, { warmth: c.live ? c.warmth : 1, facts: c.facts })
+  return true
+}
+
 export function Approach({
   near,
   dict,
@@ -112,7 +131,7 @@ export function Approach({
   muted,
   place,
   onWord,
-  onChat,
+  onTalked,
   onAiSettings,
   onSignIn,
   onCharge,
@@ -126,8 +145,8 @@ export function Approach({
   /** Where and when, for the AI: e.g. "Roppongi", "9:40 pm, light rain". */
   place: { where: string; time: string }
   onWord: (w: WordPick) => void
-  /** Called with true when a chat starts and false when it ends. */
-  onChat: (on: boolean) => void
+  /** A conversation ended in which the player said something. */
+  onTalked: () => void
   /** Open the AI settings window. */
   onAiSettings: () => void
   /** Open the account window (for more free replies and card payment). */
@@ -135,9 +154,7 @@ export function Approach({
   /** Open the card window, to charge it. */
   onCharge: () => void
 }) {
-  const [chat, setChat] = useState<Chat | null>(null)
-  const chatRef = useRef(chat)
-  chatRef.current = chat
+  const chat = useChat((s) => s.chat)
   const ai = useTalkSettings((s) => s.ownKey)
   const payCard = useTalkSettings((s) => s.payByCard)
   // The game's own AI, for players without one of their own.
@@ -177,29 +194,15 @@ export function Approach({
     }
   }, [!!chat]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = () => {
-    if (!near || chat) return
-    const turn = Math.floor(Math.random() * 3)
-    // Someone who knows you says so.
-    const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)
-    setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
-  }
+  const start = () => startChat(near)
   const end = () => {
-    hush()
-    const c = chatRef.current
-    // A meeting counts once you've said something. Live replies say how
-    // you came across; a friendly scripted chat warms them a little.
-    if (c && c.log.some((t) => t.who === 'player')) {
-      meet(c.person.id, { warmth: live ? c.warmth : 1, facts: c.facts })
-      // A conversation happened (App asks guests to save after each one).
-      window.dispatchEvent(new Event(TALKED_EVENT))
-    }
-    setChat(null)
+    // A conversation happened (App asks guests to save after each one).
+    if (endChat()) onTalked()
   }
 
   /** The player says something: out loud, typed, or a stock reply. */
   const say = async (ja: string, stock?: Step) => {
-    const c = chatRef.current
+    const c = useChat.getState().chat
     if (!c || c.thinking || !ja.trim()) return
     const log: Turn[] = [...c.log, { who: 'player', ja }]
     const turn = c.turn + 1
@@ -231,6 +234,7 @@ export function Approach({
                 facts: [...now.facts, ...r.facts],
                 suggest: r.suggest,
                 out: null,
+                live: true,
               }
             : now,
         )
@@ -272,15 +276,11 @@ export function Approach({
     const onUp = (e: KeyboardEvent) => {
       if (chat && e.code === 'KeyV' && mic.listening) mic.stop()
     }
-    // Tapping the bubble over their head (ApproachMarker.tsx).
-    const onTalk = () => start()
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onUp)
-    window.addEventListener(TALK_EVENT, onTalk)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onUp)
-      window.removeEventListener(TALK_EVENT, onTalk)
     }
   })
 
@@ -296,7 +296,6 @@ export function Approach({
     chatView.people = chat.spots
     chatView.speaker = Math.max(0, chat.group.indexOf(chat.person))
     chatView.on = true
-    onChat(true)
     return () => {
       chatView.on = false
       // They walk on from where they stopped, not from where their day
@@ -307,7 +306,6 @@ export function Approach({
       }
       inputLock.on = false
       if (lifeLive.speaking?.outing === 'player') lifeLive.speaking = null
-      onChat(false)
     }
   }, [chat?.person.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -317,7 +315,8 @@ export function Approach({
   // They say each line out loud.
   const said = chat && !chat.thinking ? chat.line.ja : null
   useEffect(() => {
-    if (said && !muted && chatRef.current) speak(said, chatRef.current.person)
+    const c = useChat.getState().chat
+    if (said && !muted && c) speak(said, c.person)
   }, [said, muted])
   useEffect(() => hush, [])
 

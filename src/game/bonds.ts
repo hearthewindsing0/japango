@@ -15,9 +15,9 @@ import { mutationOptions, onlineManager, queryOptions } from '@tanstack/react-qu
 import { queryClient, runMutation } from '../query/client'
 import { getJson, sendJson } from '../query/http'
 import { addMemories, ago, levelOf, MAX_PUT, STEP, WARMTH, type Bond, type BondBrief } from './bond'
-import { playerId } from './progress'
 import { durable, store } from './store'
 import { playerListener } from './npc-prompt'
+import { playerId } from '../state/player'
 import { registerFor, styleOf, type Register } from './speech-style'
 import type { LifePerson } from './life'
 
@@ -48,17 +48,11 @@ async function load() {
   } catch {
     // Nothing saved, or no IndexedDB.
   }
-  notify()
 }
 
-/** Saves changed bonds (in the background) and tells the UI. */
+/** Saves changed bonds (in the background). */
 function keep(entries: [string, Bond][]) {
   void saved.setMany(entries).catch(() => {})
-  notify()
-}
-
-function notify() {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('japango:bonds'))
 }
 
 export function bondOf(id: string): Bond | undefined {
@@ -186,6 +180,8 @@ const putBonds = mutationOptions({
   retry: 1,
 })
 let flushing = false
+// Back online: send what waited.
+onlineManager.subscribe((online) => online && void flush())
 
 async function queue(ids: string[]) {
   await unsent.setMany(ids.filter((id) => bonds[id]).map((id) => [id, bonds[id].updated])).catch(() => {})
@@ -220,8 +216,6 @@ export async function syncBonds() {
   const player = playerId()
   if (!player) return
   await bondsReady
-  // Back online: send what waited.
-  onlineManager.subscribe((online) => online && void flush())
   try {
     const { people } = await queryClient.fetchQuery(bondsQuery(player))
     if (people) mergeBonds(people)

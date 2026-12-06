@@ -4,6 +4,10 @@
 // Japanese name, so the creator doubles as a little vocabulary lesson and a
 // clothes shop later can reuse the same lists.
 
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { json, keptIn } from '../state/local'
+
 export type Gender = 'man' | 'woman'
 export type Build = 'slim' | 'average' | 'sturdy'
 export type Height = 'short' | 'average' | 'tall'
@@ -208,40 +212,24 @@ export function randomAvatar(a: Avatar, rand = Math.random): Avatar {
   }
 }
 
-const KEY = 'japango.player'
-
-/** The saved character, or null for a new player. */
-export function loadAvatar(): Avatar | null {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return null
-    const a = JSON.parse(raw) as Partial<Avatar>
-    if (a?.v !== 1 || (a.gender !== 'man' && a.gender !== 'woman')) return null
-    // Fill anything added since it was saved.
-    return { ...presetFor(a.gender), ...a } as Avatar
-  } catch {
-    return null
-  }
+/** The saved character, or undefined when what's kept isn't one. */
+function readAvatar(a: unknown): Avatar | undefined {
+  const v = a as Partial<Avatar> | null
+  if (v?.v !== 1 || (v.gender !== 'man' && v.gender !== 'woman')) return undefined
+  // Fill anything added since it was saved.
+  return { ...presetFor(v.gender), ...v } as Avatar
 }
 
-/** Keeps the character in this browser, and (unless it came from there)
- *  in the player's account (account.ts listens for japango:avatar). */
-export function saveAvatar(a: Avatar, { fromAccount = false } = {}) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(a))
-  } catch {
-    // Not saved; they'll make it again next visit.
-  }
-  if (!fromAccount) window.dispatchEvent(new CustomEvent('japango:avatar', { detail: a }))
+/** The player's character (null for a new player), kept in this browser.
+ *  Components read it with useAvatar(s => s.avatar). */
+interface AvatarState {
+  avatar: Avatar | null
 }
+export const useAvatar = create<AvatarState>()(persist(() => ({ avatar: null }), keptIn<AvatarState>({ avatar: json('japango.player', readAvatar) })))
 
-export function forgetAvatar() {
-  try {
-    localStorage.removeItem(KEY)
-  } catch {
-    // ignore
-  }
-}
+export const loadAvatar = () => useAvatar.getState().avatar
+export const saveAvatar = (avatar: Avatar) => useAvatar.setState({ avatar })
+export const forgetAvatar = () => useAvatar.setState({ avatar: null })
 
 /** Overall scale for a height, and how wide the body is for a build. */
 export const HEIGHT_SCALE: Record<Height, number> = { short: 0.92, average: 1, tall: 1.08 }
