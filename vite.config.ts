@@ -54,6 +54,8 @@ export default defineConfig({
         main: resolve(import.meta.dirname, 'index.html'),
         playground: resolve(import.meta.dirname, 'playground/index.html'),
         looks: resolve(import.meta.dirname, 'looks/index.html'),
+        // Landing page concept, previewed at /welcome/ before it moves to /.
+        welcome: resolve(import.meta.dirname, 'welcome/index.html'),
       },
     },
   },
