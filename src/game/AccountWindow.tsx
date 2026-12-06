@@ -61,7 +61,7 @@ export function AccountPanel({ reason, onGuest }: { reason: SaveReason; onGuest?
         <p className="corner-sm bg-matcha px-3 py-2 text-sumi">
           ✅ Saved to your account: <b>{st.email}</b>. Sign in with it on any device to pick up where you left off.
         </p>
-        <p className="text-[0.8em] text-paper-dim">🔒 Your AI key (if you connected one) isn’t part of your account: it stays on this device only.</p>
+        <p className="text-[0.8em] text-paper-dim">🔒 Your own key (if you connected one) isn’t part of your account: it stays on this device only.</p>
         {st.methods.includes('passkey') && (
           <div className="flex flex-col gap-1">
             <Button

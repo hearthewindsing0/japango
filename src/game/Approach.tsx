@@ -480,20 +480,20 @@ export function Approach({
               className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', live ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
               title={
                 ai
-                  ? 'Your AI answers for them. Click for AI settings.'
+                  ? 'They answer anything you say, through your own key. Click for settings.'
                   : gameLive && allowance!.left > 0
-                    ? `The game's AI answers for them: ${allowance!.left} free replies left. Click for AI settings.`
+                    ? `They answer anything you say: ${allowance!.left} free replies left. Click for settings.`
                     : gameLive
-                      ? `The game's AI answers for them, ${yen(allowance!.yen)} a reply from your card. Click for AI settings.`
-                      : 'Connect your own AI so they can answer anything you say.'
+                      ? `They answer anything you say, ${yen(allowance!.yen)} a reply from your card. Click for settings.`
+                      : 'Use your own key so they can answer anything you say.'
               }
             >
-              {ai ? '🤖 AI' : gameLive ? (allowance!.left > 0 ? `🤖 無料 ${allowance!.left}` : `🤖 ${yen(allowance!.yen)}`) : '🤖 Connect AI'}
+              {ai ? '🔑 Own key' : gameLive ? (allowance!.left > 0 ? `💬 無料 ${allowance!.left}` : `💬 ${yen(allowance!.yen)}`) : '🔑 Own key'}
             </button>
           </div>
           {!live && !out && chat.log.length <= 3 && (
             <p className="px-1 text-[0.75em] text-paper-dim">
-              Say or type anything. Without your own AI they understand the questions below; connect one and they answer whatever you say.
+              Say or type anything. For now they understand the questions below; with your own key they answer whatever you say.
             </p>
           )}
           <ChoiceList
@@ -551,7 +551,7 @@ function OutOfFree({
     out === 'low'
       ? { ja: 'カードの残高が足りません', en: `Your card is low. A reply costs ${yen(price)}.` }
       : paused
-        ? { ja: 'AIは明日まで休憩中', en: 'Free AI replies are resting until tomorrow.' }
+        ? { ja: '無料の会話は明日まで休み', en: 'Free conversations are paused until tomorrow.' }
         : held
           ? HELD[held]
           : { ja: '無料の会話はここまで', en: 'That’s all your free conversations.' }
@@ -585,7 +585,7 @@ function OutOfFree({
           </Button>
         )}
         <Button size="sm" variant="secondary" onClick={onOwnAi}>
-          🤖 Use your own AI
+          🔑 Use your own key
         </Button>
       </div>
     </div>

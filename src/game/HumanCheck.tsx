@@ -27,7 +27,7 @@ export function HumanCheck({ inline = false }: { inline?: boolean }) {
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[1.05em]">ちょっと確認させてください</p>
-            <p className="text-[0.85em] text-ink/70">A quick check that you’re a person. It keeps bots from using up the free AI replies.</p>
+            <p className="text-[0.85em] text-ink/70">A quick check that you’re a person. It keeps bots from using up the free conversations.</p>
           </div>
           <button type="button" onClick={cancelHumanCheck} className="shrink-0 px-1 text-ink/50 hover:text-ink" aria-label="Close">
             ✕

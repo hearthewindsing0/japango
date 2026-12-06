@@ -39,7 +39,7 @@ export const AI_REPLY_YEN = 10
  *    antnbee:<size>     a beer at Ant 'n Bee, by glass size
  *  Null for anything else. */
 export function priceOf(item: string): { yen: number; ja: string; en: string } | null {
-  if (item === 'ai:reply') return { yen: AI_REPLY_YEN, ja: 'AI会話', en: 'Live AI reply' }
+  if (item === 'ai:reply') return { yen: AI_REPLY_YEN, ja: '会話', en: 'Conversation reply' }
   const fare = /^fare:([A-Z]{1,2}\d{2})$/.exec(item)
   if (fare) return { yen: FARE_YEN, ja: `乗車 ${fare[1]}`, en: `Subway ride from ${fare[1]}` }
   const beer = /^antnbee:([a-z])$/.exec(item)
