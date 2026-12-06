@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { loadAi, npcReplyMutation, type AiSettings, type Turn } from './ai'
 import { GameAiError, gameReplyMutation, paysByCard, setPaysByCard, useAllowance, type Out } from './game-ai'
-import { FREE_ACCOUNT, type AiAllowance } from './free-ai'
+import type { AiAllowance } from './free-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
@@ -511,10 +511,10 @@ export function Approach({
 
 /** Why free replies are held back (worker/abuse.ts), in the player's words. */
 const HELD: Record<NonNullable<AiAllowance['held']>, { ja: string; en: string }> = {
-  email: { ja: 'いつものメールアドレスでどうぞ', en: 'Free account replies need your usual email address, not a throwaway one.' },
-  network: { ja: '今週の無料分は終わりました', en: 'Accounts on this network have had their free replies this week.' },
-  busy: { ja: 'ただいま混み合っています', en: 'Lots of people are using the free AI right now; it’s back within the hour.' },
-  blocked: { ja: 'AIは明日まで使えません', en: 'AI replies are off from this network until tomorrow.' },
+  email: { ja: 'いつものメールアドレスでどうぞ', en: 'Free conversations need an account with your usual email address, not a throwaway one.' },
+  network: { ja: '今週の無料分は終わりました', en: 'Accounts on this network have had their free conversations this week.' },
+  busy: { ja: 'ただいま混み合っています', en: 'Lots of people are talking right now; free conversations are back within the hour.' },
+  blocked: { ja: '明日までお休みです', en: 'Conversations are off from this network until tomorrow.' },
 }
 
 /** Shown when the game's AI stops answering mid-chat: what happened, and
@@ -554,7 +554,7 @@ function OutOfFree({
         ? { ja: 'AIは明日まで休憩中', en: 'Free AI replies are resting until tomorrow.' }
         : held
           ? HELD[held]
-          : { ja: '無料のAI会話を使い切りました', en: 'Your free AI replies are used up.' }
+          : { ja: '無料の会話はここまで', en: 'That’s all your free conversations.' }
   return (
     <div className="corner-sm flex flex-col gap-2 bg-paper px-3 py-2 text-ink drop-hard-sm">
       <div className="flex items-start justify-between gap-2">
@@ -572,7 +572,7 @@ function OutOfFree({
         {!signedIn ? (
           canSignIn && (
             <Button size="sm" variant="gold" onClick={onSignIn}>
-              Make an account · {FREE_ACCOUNT} more free
+              Create an account to keep talking
             </Button>
           )
         ) : low ? (
