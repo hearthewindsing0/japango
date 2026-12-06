@@ -353,7 +353,7 @@ function lateBy(id: string, now = Date.now()) {
  *  behind their day (and catch up after). */
 export function holdUp(id: string, seconds: number) {
   // Passers-by and talking pairs (streetLive) have no day to keep to.
-  if (/^(crowd|spot):/.test(id)) return
+  if (/^(crowd|spot|room):/.test(id)) return
   const now = Date.now()
   lifeLive.late.set(id, { s: lateBy(id, now) * 60 + seconds, at: now })
 }
@@ -369,6 +369,9 @@ export interface StreetFigure {
   person: () => LifePerson
   /** Figures with the same group stand and talk together. */
   group?: string
+  /** Floor height, for someone below the street (in a walk-in place):
+   *  only talkable while you're down there too. */
+  z?: number
 }
 
 /** Each source of street figures, by key: a function listing them now. */
@@ -386,12 +389,14 @@ export interface Approachable {
   walking: boolean
   /** Where they are now, for the marker over their head. */
   where: () => { x: number; y: number } | null
+  /** Their floor height, when they're below the street. */
+  z?: number
   /** Where each of `group` is now (same order), for the chat camera. */
   spots: () => { x: number; y: number }[]
 }
 
 /** Polls who is close enough to talk to, a few times a second. */
-export function useApproachable(life: Life | null, focus: { current: { x: number; y: number; under?: boolean } }, frozen: boolean): Approachable | null {
+export function useApproachable(life: Life | null, focus: { current: { x: number; y: number; z?: number; under?: boolean } }, frozen: boolean): Approachable | null {
   const [near, setNear] = useState<Approachable | null>(null)
   const stop = useRef(frozen)
   useEffect(() => {
@@ -410,18 +415,19 @@ export function useApproachable(life: Life | null, focus: { current: { x: number
         const d = Math.hypot(w.x - f.x, w.y - f.y)
         if (d < (w.walking ? NEAR : NEAR_GROUP) && d < bd && w.person.approach) [bd, best] = [d, w]
       }
-      // Everyone else on the street: passers-by and talking pairs.
+      // Everyone else on the street: passers-by and talking pairs; below
+      // it, only the people on your floor (in a bar, say).
       let fig: StreetFigure | null = null
       let figs: StreetFigure[] = []
       let figKey = ''
-      if (!f.under)
-        for (const [key, list] of streetLive) {
-          const here = list()
-          for (const w of here) {
-            const d = Math.hypot(w.x - f.x, w.y - f.y)
-            if (d < (w.walking ? NEAR : NEAR_GROUP) && d < bd) [bd, fig, best, figs, figKey] = [d, w, null, here, key]
-          }
+      const level = (w: StreetFigure) => (f.under ? w.z !== undefined && Math.abs(w.z - (f.z ?? 0)) < 1.5 : w.z === undefined)
+      for (const [key, list] of streetLive) {
+        const here = list().filter(level)
+        for (const w of here) {
+          const d = Math.hypot(w.x - f.x, w.y - f.y)
+          if (d < (w.walking ? NEAR : NEAR_GROUP) && d < bd) [bd, fig, best, figs, figKey] = [d, w, null, here, key]
         }
+      }
       let next: Approachable | null = null
       if (best) {
         const b = best
@@ -451,6 +457,7 @@ export function useApproachable(life: Life | null, focus: { current: { x: number
           person: people[mates.indexOf(fig)],
           group: people,
           walking: fig.walking,
+          z: fig.z,
           spots: () => {
             const now = streetLive.get(src)?.() ?? []
             return mates.map((m) => now.find((w) => w.id === m.id) ?? m).map((w) => ({ x: w.x, y: w.y }))

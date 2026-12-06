@@ -34,7 +34,7 @@ export function ApproachMarker({
     const k = Math.min(1, dt * 12)
     s.x += (w.x - s.x) * k
     s.y += (w.y - s.y) * k
-    g.position.set(s.x, groundAt(map, s.x, s.y) + 2.25 + Math.sin(clock.elapsedTime * 3) * 0.06, s.y)
+    g.position.set(s.x, (near?.z ?? groundAt(map, s.x, s.y)) + 2.25 + Math.sin(clock.elapsedTime * 3) * 0.06, s.y)
   })
   if (!near) return null
   return (
