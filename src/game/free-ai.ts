@@ -1,18 +1,17 @@
-// The free live AI replies: how many each player gets a day on the game's
-// own key, before they pay from the KAERU card or bring their own AI.
-// Shared by the game (what to show) and the Worker (what it allows,
-// worker/npc-reply.ts). Henry, 2026-12-05: free tier first; once it's used
-// up, pay from the card or use your own key.
-//
-// The day starts at midnight in Tokyo.
+// The free live AI replies on the game's own key, before players pay from
+// the KAERU card or bring their own AI. Shared by the game (what to show)
+// and the Worker (what it allows, worker/npc-reply.ts). Henry, 2026-12-06:
+// 30 free to start, 100 more once you make an account, then pay as you go
+// (about 1.5¢ and 5¢ of AI).
+// Not a daily allowance: each is given once.
 
-/** Free replies a day for a guest (per player id in the browser). */
-export const FREE_GUEST = 10
-/** ...and for a signed-in player (per account, on every device). */
-export const FREE_ACCOUNT = 30
-/** Free guest replies a day from one network, so clearing the browser's
- *  data doesn't start the day over. */
-export const FREE_PER_IP = 30
+/** Free replies for a guest, once (per player id in the browser). */
+export const FREE_GUEST = 30
+/** More free replies for making an account, once (per account). */
+export const FREE_ACCOUNT = 100
+/** Free guest replies a day from one network (Tokyo day), so clearing the
+ *  browser's data for a new guest only goes so far. */
+export const FREE_PER_IP = 60
 /** Replies a minute from one player, free or paid: a person talking can't
  *  go faster than this, a script can. */
 export const PER_MINUTE = 10
@@ -21,12 +20,13 @@ export const PER_MINUTE = 10
 export interface AiAllowance {
   /** The game has an AI of its own on this server. */
   on: boolean
-  /** Free replies left today, and how many there were. */
+  /** Free replies left, and how many there were (guest: FREE_GUEST;
+   *  account: FREE_ACCOUNT). */
   left: number
   of: number
   signedIn: boolean
-  /** The free ones are paused for everyone until tomorrow (the day's
-   *  budget is spent); paying by card still works. */
+  /** The free ones are paused for everyone until tomorrow, Tokyo time
+   *  (the day's budget is spent); paying by card still works. */
   paused: boolean
   /** Yen a reply costs from the card after the free ones. */
   yen: number

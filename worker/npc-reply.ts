@@ -1,9 +1,10 @@
-// Live AI replies on the game's own key (Henry, 2026-12-05): everyone gets
-// a few free replies a day; after that they pay a little from their KAERU
-// card, or bring their own AI (that one goes straight from the browser,
+// Live AI replies on the game's own key (Henry, 2026-12-06): a guest gets
+// FREE_GUEST free replies, once; making an account gives FREE_ACCOUNT more,
+// once. After that they pay a little from their KAERU card, or bring their
+// own AI (that one goes straight from the browser,
 // src/game/ai.ts, and never comes here).
 //
-//   GET  /api/ai/reply?player=<id>   how many free replies are left today
+//   GET  /api/ai/reply?player=<id>   how many free replies are left
 //   POST /api/ai/reply  { player, pay?: 'card', ...ReplyRequest }
 //        -> { reply, allowance }, or
 //           402 { error: 'free-used', allowance }   none left, not paying
@@ -15,8 +16,10 @@
 // - The prompt is built here from the person's details (npc-prompt.ts),
 //   every field checked and cut to size; the answer must be the reply's
 //   JSON. So this can't be used as a general chatbot.
-// - Free replies a day: FREE_GUEST per guest player id, also FREE_PER_IP
-//   per network for guests; FREE_ACCOUNT per account (src/game/free-ai.ts).
+// - Free replies, once each: FREE_GUEST per guest player id, FREE_ACCOUNT
+//   per account (src/game/free-ai.ts). Guests also share FREE_PER_IP a day
+//   per network, so clearing the browser's data to get a new guest only
+//   goes so far.
 // - All free replies together stop for the day at AI_DAILY_REPLIES
 //   (wrangler.toml vars), and card-paid ones at four times that.
 // - PER_MINUTE replies a minute per player, paid or not.
@@ -27,7 +30,8 @@
 // The key is the Worker secret ANTHROPIC_API_KEY (Deploy copies it from
 // the ANTHROPIC_WORKER_KEY repository secret). Without it, the game shows
 // only the scripted replies and bring-your-own AI, as before.
-// Counters live in D1's usage table, by Tokyo day.
+// Counters live in D1's usage table: the one-time allowances under day
+// 'ever', the rest by Tokyo day.
 
 import Anthropic from '@anthropic-ai/sdk'
 import { FREE_ACCOUNT, FREE_GUEST, FREE_PER_IP, PER_MINUTE, type AiAllowance } from '../src/game/free-ai'
@@ -159,9 +163,13 @@ async function take(db: D1Database, day: string, who: string, limit: number) {
   return !!row
 }
 
+/** A counter: its day ('ever' for the one-time allowances) and who. */
+type Counter = [day: string, who: string]
+const EVER = 'ever'
+
 /** Gives one back (the reply never came). */
-const giveBack = (db: D1Database, day: string, whos: string[]) =>
-  db.batch(whos.map((w) => db.prepare('UPDATE usage SET calls = max(0, calls - 1) WHERE day = ? AND who = ?').bind(day, w)))
+const giveBack = (db: D1Database, counters: Counter[]) =>
+  db.batch(counters.map(([day, who]) => db.prepare('UPDATE usage SET calls = max(0, calls - 1) WHERE day = ? AND who = ?').bind(day, who)))
 
 async function count(db: D1Database, day: string, who: string) {
   return (await db.prepare('SELECT calls FROM usage WHERE day = ? AND who = ?').bind(day, who).first<{ calls: number }>())?.calls ?? 0
@@ -179,7 +187,7 @@ async function allowance(env: AiEnv, req: Request, user: SessionUser | null, pla
   const of = user ? FREE_ACCOUNT : FREE_GUEST
   const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
   const [mine, net, all] = await Promise.all([
-    count(env.DB, day, whoOf(user, player)),
+    count(env.DB, EVER, whoOf(user, player)),
     user ? Promise.resolve(0) : count(env.DB, day, `ai:ip:${ip}`),
     count(env.DB, day, 'ai:free'),
   ])
@@ -193,20 +201,21 @@ async function allowance(env: AiEnv, req: Request, user: SessionUser | null, pla
   return { on: !!env.ANTHROPIC_API_KEY, left, of, signedIn: !!user, paused, yen: AI_REPLY_YEN, balance }
 }
 
-/** Uses one free reply if there's one left: the player's, the network's
- *  (guests) and everyone's for the day. The counters it took, or null. */
+/** Uses one free reply if there's one left: the player's (once ever),
+ *  the network's (guests, a day) and everyone's for the day. The counters
+ *  it took, or null. */
 async function takeFree(env: AiEnv, req: Request, user: SessionUser | null, player: string, day: string) {
   const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
-  const steps: [string, number][] = [[whoOf(user, player), user ? FREE_ACCOUNT : FREE_GUEST]]
-  if (!user) steps.push([`ai:ip:${ip}`, FREE_PER_IP])
-  steps.push(['ai:free', daily(env)])
-  const taken: string[] = []
-  for (const [who, limit] of steps) {
-    if (!(await take(env.DB, day, who, limit))) {
-      if (taken.length) await giveBack(env.DB, day, taken)
+  const steps: [Counter, number][] = [[[EVER, whoOf(user, player)], user ? FREE_ACCOUNT : FREE_GUEST]]
+  if (!user) steps.push([[day, `ai:ip:${ip}`], FREE_PER_IP])
+  steps.push([[day, 'ai:free'], daily(env)])
+  const taken: Counter[] = []
+  for (const [c, limit] of steps) {
+    if (!(await take(env.DB, c[0], c[1], limit))) {
+      if (taken.length) await giveBack(env.DB, taken)
       return null
     }
-    taken.push(who)
+    taken.push(c)
   }
   return taken
 }
@@ -259,7 +268,7 @@ export async function npcReply(req: Request, env: AiEnv, url: URL): Promise<Resp
     if (!(await take(env.DB, day, 'ai:paid', daily(env) * 4))) return json({ error: 'The AI is resting until tomorrow. Try again later.' }, 503)
     const s = await spend(env, card, 'ai:reply')
     if (!s.ok) {
-      await giveBack(env.DB, day, ['ai:paid'])
+      await giveBack(env.DB, [[day, 'ai:paid']])
       return json({ error: 'low', allowance: await allowance(env, req, user, player, day) }, 402)
     }
     paid = { card, yen: s.yen }
@@ -271,9 +280,9 @@ export async function npcReply(req: Request, env: AiEnv, url: URL): Promise<Resp
   } catch (e) {
     console.error('AI reply failed', e instanceof Error ? e.message : e)
     // Nothing delivered, nothing used.
-    if (free) await giveBack(env.DB, day, free)
+    if (free) await giveBack(env.DB, free)
     if (paid) {
-      await giveBack(env.DB, day, ['ai:paid'])
+      await giveBack(env.DB, [[day, 'ai:paid']])
       await refund(env, paid.card, 'ai:reply', paid.yen)
     }
     return json({ error: 'They didn’t catch that. Try again.' }, 502)

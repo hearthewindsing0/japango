@@ -31,8 +31,8 @@ export function AiSettingsPanel() {
       {allowance?.on && !ai && (
         <div className="corner-sm flex flex-col gap-2 bg-matcha/15 px-3 py-2 shadow-[inset_0_0_0_1.5px_var(--color-matcha)]">
           <p>
-            🎁 <b>Free AI replies today: {allowance.left} of {allowance.of}.</b> Everyone on the street answers whatever you say, in character.{' '}
-            {allowance.paused ? 'They’re resting until tomorrow for now. ' : ''}A new day starts at midnight Tokyo time.
+            🎁 <b>Free AI replies left: {allowance.left} of {allowance.of}.</b> Everyone on the street answers whatever you say, in character.{' '}
+            {allowance.paused ? 'They’re resting until midnight Tokyo time. ' : ''}
           </p>
           {allowance.signedIn ? (
             <label className="flex items-center gap-2 text-[0.9em]">
@@ -51,7 +51,7 @@ export function AiSettingsPanel() {
               </span>
             </label>
           ) : (
-            <p className="text-[0.85em] text-paper-dim">Sign in for {FREE_ACCOUNT} a day, and to pay {yen(allowance.yen)} a reply from your card after that.</p>
+            <p className="text-[0.85em] text-paper-dim">Make an account for {FREE_ACCOUNT} more free replies, then pay {yen(allowance.yen)} a reply from your card after that.</p>
           )}
         </div>
       )}

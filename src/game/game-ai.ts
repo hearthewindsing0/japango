@@ -1,6 +1,6 @@
-// The game's own AI (worker/npc-reply.ts): a few free live replies a day,
-// then ¥10 a reply from the KAERU card, for players who haven't brought
-// their own AI (ai.ts). How many are left is a query, ['ai', 'allowance'];
+// The game's own AI (worker/npc-reply.ts): FREE_GUEST free live replies,
+// FREE_ACCOUNT more with an account, then ¥10 a reply from the KAERU card,
+// for players who haven't brought their own AI (ai.ts). How many are left is a query, ['ai', 'allowance'];
 // each reply's answer brings the new count with it.
 
 import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
@@ -18,7 +18,8 @@ export const allowanceQuery = () =>
       getJson<AiAllowance>(`/api/ai/reply?player=${playerId() ?? ''}`, { credentials: 'same-origin', signal })
         // No API here (local dev) or it's down: no game AI.
         .catch((e) => (e instanceof HttpError ? null : Promise.reject(e))),
-    // It changes at midnight in Tokyo, and when signing in or out.
+    // It changes when signing in or out (and the daily pause lifts at
+    // midnight in Tokyo).
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: true,
     retry: 1,

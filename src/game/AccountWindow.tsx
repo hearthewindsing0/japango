@@ -21,7 +21,7 @@ const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   },
   ai: {
     ja: 'アカウントでもっと話そう',
-    en: `With an account you get ${FREE_ACCOUNT} free AI replies a day instead of ${FREE_GUEST}, and can pay for more from your card.`,
+    en: `Your ${FREE_GUEST} free AI replies are used up. Make an account for ${FREE_ACCOUNT} more free, then pay as you go from your card.`,
   },
   topup: {
     ja: 'チャージにはアカウントが必要です',

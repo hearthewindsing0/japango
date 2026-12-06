@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { loadAi, npcReplyMutation, type AiSettings, type Turn } from './ai'
 import { GameAiError, gameReplyMutation, paysByCard, setPaysByCard, useAllowance, type Out } from './game-ai'
+import { FREE_ACCOUNT } from './free-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
@@ -20,9 +21,9 @@ import { hush, speak, useListen } from './speech'
 // (and their group with them) while you talk, and carry on after.
 //
 // With the player's own AI connected (ai.ts), they answer whatever you say,
-// in character. Without it, the game's AI does (game-ai.ts): a few free
-// replies a day, then ¥10 a reply from the KAERU card if the player says
-// so. Otherwise what you say is matched to the nearest stock reply and they
+// in character. Without it, the game's AI does (game-ai.ts): 30 free
+// replies, 100 more with an account, then ¥10 a reply from the KAERU card
+// if the player says so. Otherwise what you say is matched to the nearest stock reply and they
 // answer with their scripted line (intent.ts), so it's free.
 
 /** Fired to start talking to whoever is near, e.g. from the bubble over
@@ -480,7 +481,7 @@ export function Approach({
                 ai
                   ? 'Your AI answers for them. Click for AI settings.'
                   : gameLive && allowance!.left > 0
-                    ? `The game's AI answers for them: ${allowance!.left} free replies left today. Click for AI settings.`
+                    ? `The game's AI answers for them: ${allowance!.left} free replies left. Click for AI settings.`
                     : gameLive
                       ? `The game's AI answers for them, ${yen(allowance!.yen)} a reply from your card. Click for AI settings.`
                       : 'Connect your own AI so they can answer anything you say.'
@@ -540,14 +541,14 @@ function OutOfFree({
       ? { ja: 'カードの残高が足りません', en: `Your card is low. A reply costs ${yen(price)}.` }
       : paused
         ? { ja: 'AIは明日まで休憩中', en: 'Free AI replies are resting until tomorrow.' }
-        : { ja: '今日の無料AI会話はおしまい', en: 'Today’s free AI replies are used up.' }
+        : { ja: '無料のAI会話を使い切りました', en: 'Your free AI replies are used up.' }
   return (
     <div className="corner-sm flex flex-col gap-2 bg-paper px-3 py-2 text-ink drop-hard-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-[1.05em]">{title.ja}</p>
           <p className="text-[0.85em] text-ink/70">
-            {title.en} Until midnight Tokyo time they answer the questions below. To keep talking freely:
+            {title.en} {paused && out !== 'low' ? 'Until midnight Tokyo time t' : 'For now t'}hey answer the questions below. To keep talking freely:
           </p>
         </div>
         <button type="button" onClick={onDismiss} className="shrink-0 px-1 text-ink/50 hover:text-ink" aria-label="Close" title="Keep to the questions below">
@@ -558,7 +559,7 @@ function OutOfFree({
         {!signedIn ? (
           canSignIn && (
             <Button size="sm" variant="gold" onClick={onSignIn}>
-              Sign in · more free, pay by card
+              Make an account · {FREE_ACCOUNT} more free
             </Button>
           )
         ) : low ? (
