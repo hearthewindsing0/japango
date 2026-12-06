@@ -1069,6 +1069,23 @@ export default function App() {
               {creditsBox}
             </div>
           )}
+          {clean && !bigMap && !phoneOpen && (
+            // Tokyo time and the card balance, faint in the top-right corner.
+            <div
+              className="pointer-events-auto absolute top-2.5 right-3 flex items-center gap-2.5 text-[0.8em] text-white/75 tabular-nums [text-shadow:0_0_2px_rgb(0_0_0/0.9),0_1px_3px_rgb(0_0_0/0.7)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span title="Tokyo time">
+                {String(clock.h).padStart(2, '0')}:{String(clock.m).padStart(2, '0')}
+                <span className="ml-1 text-[0.8em] text-white/55">東京</span>
+              </span>
+              {cardSt.status === 'ready' && (
+                <button type="button" className="hover:text-white" title="KAERU card balance (C)" onClick={() => setCardOpen(true)}>
+                  🐸 {yen(cardSt.card.balance)}
+                </button>
+              )}
+            </div>
+          )}
           {clean && !chatting && (
             <div className={cn('absolute top-0 left-1/2 -translate-x-1/2', bigMap && 'hidden')} onClick={(e) => e.stopPropagation()}>
               <PullTab label="Menu (P)" hint={coarse ? 'メニュー' : 'メニュー · P'} onOpen={() => setPhoneOpen(true)} />

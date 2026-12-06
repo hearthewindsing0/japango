@@ -920,6 +920,12 @@ export const STORIES: Story[] = [
         <div className="absolute top-0 left-1/2 -translate-x-1/2">
           <PullTab hint="メニュー · P" onOpen={() => log('menu')} />
         </div>
+        <div className="absolute top-2.5 right-3 flex items-center gap-2.5 text-[0.8em] text-white/75 tabular-nums [text-shadow:0_0_2px_rgb(0_0_0/0.9),0_1px_3px_rgb(0_0_0/0.7)]">
+          <span>
+            22:42<span className="ml-1 text-[0.8em] text-white/55">東京</span>
+          </span>
+          <span>🐸 ¥1,000</span>
+        </div>
         {p.talk && (
           <div className="absolute inset-x-0 bottom-8 flex justify-center px-6">
             <Subtitle speaker={CONVO[1].name} speakerIndex={1} text={CONVO[1].ja} english={CONVO[1].en} showEnglish={p.english} />
