@@ -7,6 +7,28 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Staging (staging.nakanaka.app) and PR previews (*.workers.dev):
+      // keep them out of search results, and label them so nobody mistakes
+      // them for the live game. Nothing changes on nakanaka.app or locally.
+      ;(function () {
+        var h = location.hostname
+        var pr = /^pr-(\d+)-nakanaka-staging\./.exec(h)
+        var stage = pr ? 'PREVIEW #' + pr[1] : h === 'staging.nakanaka.app' || /^nakanaka-staging\./.test(h) ? 'STAGING' : ''
+        if (!stage) return
+        var m = document.createElement('meta')
+        m.name = 'robots'
+        m.content = 'noindex, nofollow'
+        document.head.appendChild(m)
+        document.title = stage + ' · ' + document.title
+        var b = document.createElement('div')
+        b.textContent = stage
+        b.setAttribute('aria-hidden', 'true')
+        b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;' +
+          'padding:2px 10px;border-radius:999px;background:#e0533d;color:#fff;font:600 11px/16px system-ui,sans-serif;letter-spacing:.08em;opacity:.85'
+        document.body.appendChild(b)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

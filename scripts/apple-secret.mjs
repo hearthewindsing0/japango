@@ -26,4 +26,4 @@ const body = b64(JSON.stringify({ iss: team, iat: now, exp, aud: 'https://applei
 // Web Crypto signs ECDSA as raw r|s, which is what a JWT wants.
 const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pk, new TextEncoder().encode(`${head}.${body}`))
 console.log(`${head}.${body}.${b64(sig)}`)
-console.error(`\nGood until ${new Date(exp * 1000).toISOString().slice(0, 10)}. Put it in the APPLE_CLIENT_SECRET repository secret, then run Deploy.`)
+console.error(`\nGood until ${new Date(exp * 1000).toISOString().slice(0, 10)}. Put it in the APPLE_CLIENT_SECRET repository secret, then run Deploy staging and Deploy production.`)
