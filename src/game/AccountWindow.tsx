@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Button } from '../ui'
-import { FREE_ACCOUNT, FREE_GUEST } from './free-ai'
 import { addPasskey, emailLink, neverAsk, setNeverAsk, signInPasskey, signInWith, signOut, useAccount } from './account'
 
 /** Why the window opened by itself: just arrived, or about to charge the card. */
@@ -21,7 +20,7 @@ const INTRO: Record<Exclude<SaveReason, null>, { ja: string; en: string }> = {
   },
   ai: {
     ja: 'アカウントでもっと話そう',
-    en: `Your ${FREE_GUEST} free AI replies are used up. Make an account for ${FREE_ACCOUNT} more free, then pay as you go from your card.`,
+    en: 'Create an account to top up your KAERU card and continue conversations.',
   },
   topup: {
     ja: 'チャージにはアカウントが必要です',

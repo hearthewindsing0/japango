@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
 import { loadAi, npcReplyMutation, type AiSettings, type Turn } from './ai'
 import { GameAiError, gameReplyMutation, paysByCard, setPaysByCard, useAllowance, type Out } from './game-ai'
-import { FREE_ACCOUNT } from './free-ai'
 import { yen } from './shop'
 import { useAccount } from './account'
 import { againLine, bondOf, LEVEL_NAME, levelOf, meet, TONE } from './bonds'
@@ -541,7 +540,7 @@ function OutOfFree({
       ? { ja: 'カードの残高が足りません', en: `Your card is low. A reply costs ${yen(price)}.` }
       : paused
         ? { ja: 'AIは明日まで休憩中', en: 'Free AI replies are resting until tomorrow.' }
-        : { ja: '無料のAI会話を使い切りました', en: 'Your free AI replies are used up.' }
+        : { ja: '無料の会話はここまで', en: 'That’s all your free conversations.' }
   return (
     <div className="corner-sm flex flex-col gap-2 bg-paper px-3 py-2 text-ink drop-hard-sm">
       <div className="flex items-start justify-between gap-2">
@@ -559,7 +558,7 @@ function OutOfFree({
         {!signedIn ? (
           canSignIn && (
             <Button size="sm" variant="gold" onClick={onSignIn}>
-              Make an account · {FREE_ACCOUNT} more free
+              Create an account to keep talking
             </Button>
           )
         ) : low ? (
