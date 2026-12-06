@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Button, ChoiceList, DialogueBox, Furigana, Kbd, cn } from '../ui'
+import { Button, ChoiceList, DialogueBox, Subtitle, Furigana, Kbd, cn } from '../ui'
 import { npcReplyMutation, type Turn } from './ai'
 import { useTalkSettings } from '../state/talk'
 import { setChat, useChat } from '../state/chat'
@@ -140,6 +140,8 @@ export function Approach({
   onAiSettings,
   onSignIn,
   onCharge,
+  quiet = false,
+  compact = false,
 }: {
   near: Approachable | null
   dict: Dict | null
@@ -158,7 +160,15 @@ export function Approach({
   onSignIn: () => void
   /** Open the card window, to charge it. */
   onCharge: () => void
+  /** No "Space: join" prompt: the bubble over their heads is the invite
+   *  (the clean screen). Space and the bubble still start a chat. */
+  quiet?: boolean
+  /** Fewer controls while talking (the clean screen): no explainer, the
+   *  AI button only once it's connected, three replies until you ask for
+   *  more. */
+  compact?: boolean
 }) {
+  const [more, setMore] = useState(false)
   const chat = useChat((s) => s.chat)
   const ai = useTalkSettings((s) => s.ownKey)
   const payCard = useTalkSettings((s) => s.payByCard)
@@ -336,7 +346,7 @@ export function Approach({
   useEffect(() => hush, [])
 
   if (!chat) {
-    if (!near) return null
+    if (!near || quiet) return null
     const p = near.person
     const group = near.group.length > 1
     const level = levelOf(bondOf(p.id))
@@ -373,6 +383,8 @@ export function Approach({
     void say(t)
   }
   const h = chat.heard
+  // Compact: ask for a tip, ask how they are, or say goodbye; "more" for the rest.
+  const shown = compact && !more ? [0, 2, 4] : REPLIES.map((_, i) => i)
   // Already used up when the chat starts: say so up front.
   const out = chat.out ?? (gameOn && !gameLive && !chat.quiet ? 'free-used' : null)
   return (
@@ -396,25 +408,43 @@ export function Approach({
           {!mic.listening && h?.tip && <p className="mt-0.5 border-l-4 border-kin pl-2 text-[0.85em] text-ink/80">💡 {h.tip}</p>}
         </div>
       )}
-      <DialogueBox
-        className="w-full"
-        mode="talk"
-        speaker={`${p.family}${p.name}`}
-        speakerIndex={1}
-        text={chat.thinking ? '……' : jaSegments(chat.line.ja, dict)}
-        english={chat.thinking ? undefined : chat.line.en}
-        showEnglish={english}
-        furigana={furigana}
-        typeSpeed={chat.thinking ? 6 : 28}
-        more={bye}
-        onNext={bye ? end : undefined}
-        onWord={pickWord(onWord)}
-      />
+      {compact ? (
+        <Subtitle
+          speaker={`${p.family}${p.name}`}
+          speakerIndex={1}
+          text={chat.thinking ? '……' : jaSegments(chat.line.ja, dict)}
+          english={chat.thinking ? undefined : chat.line.en}
+          showEnglish={english}
+          furigana={furigana}
+          onWord={pickWord(onWord)}
+        >
+          {bye && (
+            <button type="button" onClick={end} className="mt-2 rounded-full bg-black/30 px-4 py-1 text-[0.85em] text-white/80 backdrop-blur-sm hover:bg-black/50 hover:text-white">
+              またね · Walk on ▸
+            </button>
+          )}
+        </Subtitle>
+      ) : (
+        <DialogueBox
+          className="w-full"
+          mode="talk"
+          speaker={`${p.family}${p.name}`}
+          speakerIndex={1}
+          text={chat.thinking ? '……' : jaSegments(chat.line.ja, dict)}
+          english={chat.thinking ? undefined : chat.line.en}
+          showEnglish={english}
+          furigana={furigana}
+          typeSpeed={chat.thinking ? 6 : 28}
+          more={bye}
+          onNext={bye ? end : undefined}
+          onWord={pickWord(onWord)}
+        />
+      )}
       {chat.suggest && !bye && !chat.thinking && (
         <button
           type="button"
           onClick={() => void say(chat.suggest)}
-          className="corner-sm self-start bg-kin px-3 py-1.5 text-left text-sumi drop-hard-sm"
+          className={cn('self-start px-3 py-1.5 text-left', compact ? 'mx-auto rounded-full bg-black/35 text-white/90 backdrop-blur-sm hover:bg-black/50' : 'corner-sm bg-kin text-sumi drop-hard-sm')}
           title="Say this"
         >
           <span className="font-pixel text-[0.75em]">Try saying</span>{' '}
@@ -445,29 +475,56 @@ export function Approach({
       )}
       {mic.error && !mic.listening && <div className="corner-sm bg-ink-3 px-3 py-1.5 text-sm text-paper">🎤 {mic.error}</div>}
       {!bye && (
-        <div className="corner flex flex-col gap-2 bg-ink/95 p-2 frame">
+        <div className={cn('flex flex-col gap-2 p-2', compact ? 'mx-auto w-[min(30rem,100%)] rounded-2xl bg-black/30 backdrop-blur-sm' : 'corner bg-ink/95 frame')}>
           <div className="flex items-center gap-2">
-            {mic.supported && (
-              <Button
-                size="md"
-                variant={mic.listening ? 'primary' : 'gold'}
-                aria-pressed={mic.listening}
-                disabled={chat.thinking}
-                onClick={() => {
-                  if (mic.listening) mic.stop()
-                  else {
-                    hush()
-                    mic.start()
-                  }
-                }}
-                title="Speak Japanese (hold V)"
-              >
-                🎤 <span className="hidden sm:inline">{mic.listening ? '話し中… tap to stop' : '話す'}</span>
-                {!mic.listening && <Kbd className="hidden text-[0.7em] sm:inline-flex">V</Kbd>}
-              </Button>
-            )}
+            {mic.supported &&
+              (compact ? (
+                <button
+                  type="button"
+                  aria-pressed={mic.listening}
+                  disabled={chat.thinking}
+                  onClick={() => {
+                    if (mic.listening) mic.stop()
+                    else {
+                      hush()
+                      mic.start()
+                    }
+                  }}
+                  title={mic.listening ? 'Listening… tap to stop' : 'Speak Japanese (hold V)'}
+                  aria-label={mic.listening ? 'Stop listening' : 'Speak Japanese'}
+                  className={cn(
+                    'grid size-9 shrink-0 place-items-center rounded-full text-[1em] transition-colors disabled:opacity-40',
+                    mic.listening ? 'animate-pulse bg-shu/80 text-white' : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white',
+                  )}
+                >
+                  🎤
+                </button>
+              ) : (
+                <Button
+                  size="md"
+                  variant={mic.listening ? 'primary' : 'gold'}
+                  aria-pressed={mic.listening}
+                  disabled={chat.thinking}
+                  onClick={() => {
+                    if (mic.listening) mic.stop()
+                    else {
+                      hush()
+                      mic.start()
+                    }
+                  }}
+                  title="Speak Japanese (hold V)"
+                >
+                  🎤 <span className="hidden sm:inline">{mic.listening ? '話し中… tap to stop' : '話す'}</span>
+                  {!mic.listening && <Kbd className="hidden text-[0.7em] sm:inline-flex">V</Kbd>}
+                </Button>
+              ))}
             <input
-              className="corner-sm h-10 min-w-0 flex-1 bg-ink-3 px-3 text-paper placeholder:text-paper-dim/70 outline-none focus:shadow-[inset_0_0_0_2px_var(--color-kin)]"
+              className={cn(
+                'h-10 min-w-0 flex-1 px-3 outline-none',
+                compact
+                  ? 'rounded-full bg-white/8 text-white placeholder:text-white/45 focus:bg-white/12'
+                  : 'corner-sm bg-ink-3 text-paper placeholder:text-paper-dim/70 focus:shadow-[inset_0_0_0_2px_var(--color-kin)]',
+              )}
               value={typed}
               lang="ja"
               placeholder={mic.supported ? 'または日本語で入力… or type' : '日本語で入力… type in Japanese'}
@@ -480,16 +537,16 @@ export function Approach({
                 e.stopPropagation()
               }}
             />
-            <button
+            {(!compact || ai) && <button
               type="button"
               onClick={onAiSettings}
-              className={cn('corner-sm h-10 shrink-0 px-2 text-[0.75em] leading-tight', ai ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper')}
+              className={cn('h-10 shrink-0 px-2 text-[0.75em] leading-tight', compact ? 'rounded-full bg-white/8 text-white/70 hover:text-white' : cn('corner-sm', ai ? 'bg-matcha text-sumi' : 'bg-ink-3 text-paper-dim hover:text-paper'))}
               title={ai ? 'Talking through your own key. Click for settings.' : 'Use your own key, or change how you pay for conversations.'}
             >
               🔑 Own key
-            </button>
+            </button>}
           </div>
-          {!live && !out && chat.log.length <= 3 && (
+          {!live && !out && !compact && chat.log.length <= 3 && (
             <p className="px-1 text-[0.75em] text-paper-dim">
               Say or type anything. For now they understand the questions below; with your own key they answer whatever you say.
             </p>
@@ -498,9 +555,15 @@ export function Approach({
             key={`${chat.step}:${chat.turn}`}
             autoFocus={!typed}
             numbered
-            items={REPLIES.map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
-            onChoose={choose}
+            subtle={compact}
+            items={shown.map((i) => REPLIES[i]).map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
+            onChoose={(i) => choose(shown[i])}
           />
+          {compact && !more && (
+            <button type="button" onClick={() => setMore(true)} className="self-start px-2 text-[0.8em] text-white/50 hover:text-white">
+              もっと · more replies
+            </button>
+          )}
         </div>
       )}
     </div>

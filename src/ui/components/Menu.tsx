@@ -62,12 +62,15 @@ export function ChoiceList({
   onChoose,
   numbered = false,
   autoFocus = false,
+  subtle = false,
   className,
 }: {
   items: MenuItem[]
   onChoose?: (index: number) => void
   numbered?: boolean
   autoFocus?: boolean
+  /** Over the game world: the chosen line gets a soft glass tint, not a paper fill. */
+  subtle?: boolean
   className?: string
 }) {
   const [active, setActive] = useState(() => Math.max(0, items.findIndex((i) => !i.disabled)))
@@ -116,7 +119,7 @@ export function ChoiceList({
           data-disabled={it.disabled ? '' : undefined}
           onPointerEnter={() => !it.disabled && setActive(i)}
           onClick={() => pick(i)}
-          className={cn(itemClass, 'data-[active=true]:bg-paper data-[active=true]:text-ink', it.danger && 'text-shu')}
+          className={cn(itemClass, subtle ? 'text-white/80 data-[active=true]:bg-white/12 data-[active=true]:text-white' : 'data-[active=true]:bg-paper data-[active=true]:text-ink', it.danger && 'text-shu')}
         >
           <Cursor />
           {numbered && <span className="font-arcade text-[0.6em] opacity-60">{i + 1}</span>}
