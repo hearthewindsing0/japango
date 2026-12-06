@@ -34,6 +34,8 @@ jobs:
           curl -sf http://localhost:5173/tiles/roppongi/manifest.json | head -c 200
       - name: Shoot
         run: node /tmp/pw/shoot.mjs ${{ matrix.set }}
+        env:
+          STATION_ONLY: '1'
       - run: tail -50 /tmp/vite.log
         if: always()
       - uses: actions/upload-artifact@v4

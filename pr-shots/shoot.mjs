@@ -75,7 +75,7 @@ await page.goto(`${BASE}/?play&time=13:30&weather=clear`, { waitUntil: 'domconte
 await page.waitForFunction(() => !!window.japango?.focus, null, { timeout: 300000 })
 await sleep(50000)
 
-for (const id of ['starbucks', 'donki', 'nact']) {
+for (const id of process.env.STATION_ONLY ? [] : ['starbucks', 'donki', 'nact']) {
   const p = pois[id]
   if (!p) {
     say('no poi', id)
@@ -141,10 +141,11 @@ if (st) {
       if (riders.length) break
     }
     if (riders[0]) await talkTo(riders[0], 'platform-rider', 1.0, 0.8)
-    // Then wait on the platform for a train, away from the signs.
-    await goUnder(plat.x + 2.5, plat.y + 2.5, plat.z)
-    for (let k = 0; k < (phone ? 4 : 12); k++) {
-      await sleep(20000)
+    // Then wait on the platform (where that rider stood) for a train.
+    const spot = riders[0] ?? plat
+    await goUnder(spot.x, spot.y, spot.z)
+    for (let k = 0; k < (phone ? 8 : 14); k++) {
+      await sleep(15000)
       await shot(`platform-wait-${k}`)
     }
   }
