@@ -1052,7 +1052,7 @@ export default function App() {
                   : tipId === 'word'
                     ? 'Tap an underlined word for its meaning.'
                     : tipId === 'turn'
-                      ? 'Two fingers: pinch to zoom, twist to turn.'
+                      ? 'Pinch to zoom · twist to look around'
                       : coarse
                         ? 'Tap the card at the bottom to read it.'
                         : 'Press Space to read it.'}
