@@ -109,7 +109,7 @@ export default function App() {
   // In development, expose where you are for testing (screenshots, scripts).
   if (import.meta.env.DEV) (window as unknown as { __focus: typeof focus }).__focus = focus
   // For poking at the player from the console while developing.
-  if (import.meta.env.DEV) (window as unknown as { japango: unknown }).japango = { focus, chatView, streetLive }
+  if (import.meta.env.DEV) Object.assign(((window as unknown as { japango: object }).japango ??= {}), { focus, chatView, streetLive })
   const [bigMap, setBigMap] = useState(false)
   const labelLayer = useRef<HTMLDivElement>(null)
 
@@ -390,6 +390,10 @@ export default function App() {
     if (u) u.onGate = tapGate
     return u
   }, [map, landmarkDoors])
+  // In development, the walk-in places and stations too (for test scripts).
+  useEffect(() => {
+    if (import.meta.env.DEV) Object.assign(((window as unknown as { japango: object }).japango ??= {}), { ug })
+  }, [ug])
   useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted, credits: soundCredits })
   // Walking up to someone to talk (Space), which pauses listening in.
   const chatting = useChat((s) => !!s.chat)
@@ -831,7 +835,7 @@ export default function App() {
                 furigana={furigana}
                 english={english}
                 muted={muted}
-                place={{ where: inside ? `${inside.nameEn} (${inside.kindEn}, ${inside.floorEn}) in Roppongi` : 'Roppongi', time: `${japaneseTime(now)} (${WEATHER_WORDS[weather.kind].en})` }}
+                place={{ where: inside ? `${inside.nameEn} (${inside.kindEn}, ${inside.floorEn}) in Roppongi` : station ? `${station.nameEn} Station (${station.line.en}, underground) in Roppongi` : 'Roppongi', time: `${japaneseTime(now)} (${WEATHER_WORDS[weather.kind].en})` }}
                 onWord={showWord}
                 onTalked={askAfterTalking}
                 onAiSettings={() => setAiOpen(true)}

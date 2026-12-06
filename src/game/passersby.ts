@@ -281,38 +281,227 @@ export const BAR_STAFF: Bank = {
   ],
 }
 
-/** Regulars at Ant 'n Bee keep their own manner, but recommend the beer. */
-const BAR_GUEST_RECOMMEND = {
-  polite: [
-    L('ここのIPA、おいしいですよ。ぜひ飲んでみてください。', 'The IPA here is great. You should try it.'),
-    L('黒板のビール、毎週ちょっとずつ変わるんですよ。', 'The beers on the blackboard change a little every week.'),
-    L('ハーフサイズで飲み比べするのが好きなんです。', 'I like trying a few in half sizes.'),
+/** Staff at the other places you can walk into, and on the trains. */
+export const BARISTA: Bank = {
+  greet: [
+    L('こんにちは！ご注文はお決まりですか？', 'Hello! Have you decided what to order?'),
+    L('いらっしゃいませ。店内でお召し上がりですか？', 'Welcome. Will you be having it here?'),
+    L('こんにちは。今日はどうされますか？', 'Hi. What can I get you today?'),
   ],
-  casual: [
-    L('ここのIPA、マジでうまいよ。飲んでみて！', 'The IPA here is really good. Try it!'),
-    L('迷ったら、バーテンさんにおすすめ聞くといいよ。', 'If you can’t decide, ask the bartender for a pick.'),
-    L('黒ビールもいいよ。けっこう飲みやすい。', 'The dark beer’s good too. Pretty easy to drink.'),
+  recommend: [
+    L('今の季節限定のラテ、人気ですよ。', 'The seasonal latte is popular right now.'),
+    L('甘いのがお好きなら、キャラメルマキアートがおすすめです。', 'If you like sweet drinks, I’d recommend the caramel macchiato.'),
+    L('ドリップコーヒーなら、すぐお出しできますよ。', 'A drip coffee I can give you right away.'),
   ],
+  directions: [
+    L('お手洗いは店の奥にございます。', 'The restroom is at the back of the store.'),
+    L('お受け取りは、あちらのランプの下でお待ちください。', 'Please wait for your drink under the lamp over there.'),
+    L('ミッドタウンのお庭なら、テラスから出てすぐです。', 'Midtown’s garden is right outside, out past the terrace.'),
+  ],
+  topic: [
+    L('おかげさまで、お昼はすごく混むんです。', 'Thanks for asking. It gets really busy at lunch.'),
+    L('元気です！今日はテラス席も気持ちいいですよ。', 'I’m good! The terrace seats are nice today too.'),
+  ],
+  bye: [
+    L('ありがとうございました。いってらっしゃいませ。', 'Thank you. Have a nice day.'),
+    L('またお待ちしております！', 'We look forward to seeing you again!'),
+  ],
+}
+
+export const CLERK: Bank = {
+  greet: [
+    L('いらっしゃいませー！何かお探しですか？', 'Welcome! Looking for something?'),
+    L('いらっしゃいませ。免税もできますよ。', 'Welcome. We can do tax-free too.'),
+    L('はい、いらっしゃいませ！', 'Yes, welcome!'),
+  ],
+  recommend: [
+    L('お土産なら、入り口のお菓子コーナーが人気です。', 'For souvenirs, the sweets corner by the entrance is popular.'),
+    L('日本のお菓子のまとめ買い、お得ですよ。', 'Buying Japanese snacks in bulk is a good deal.'),
+    L('化粧品は奥の方にございます。', 'Cosmetics are toward the back.'),
+  ],
+  directions: [
+    L('レジは奥の左側です。', 'The registers are at the back on the left.'),
+    L('上の階へは、奥のエスカレーターをご利用ください。', 'For upstairs, please use the escalator at the back.'),
+    L('すみません、それは二階の売り場になります。', 'Sorry, that’s on the second floor.'),
+  ],
+  topic: [
+    L('夜はもっと混みますよ。二十四時間営業なので。', 'It gets busier at night. We’re open 24 hours.'),
+    L('元気です！品出しでちょっとバタバタしてます。', 'I’m good! A bit hectic stocking shelves.'),
+  ],
+  bye: [
+    L('ありがとうございました！またお越しくださいませ。', 'Thank you! Please come again.'),
+    L('ごゆっくりどうぞー。', 'Take your time.'),
+  ],
+}
+
+export const MUSEUM_STAFF: Bank = {
+  greet: [
+    L('こんにちは。ご案内いたしましょうか？', 'Hello. May I help you find something?'),
+    L('いらっしゃいませ。チケットはこちらでございます。', 'Welcome. Tickets are here.'),
+  ],
+  recommend: [
+    L('今の企画展、とても好評でございます。', 'The current special exhibition is very well received.'),
+    L('三階のブラッスリーからの眺め、おすすめです。', 'I recommend the view from the brasserie on the third floor.'),
+    L('このアトリウムは、写真を撮っていただいて大丈夫ですよ。', 'You’re welcome to take photos in this atrium.'),
+  ],
+  directions: [
+    L('展示室へは、あちらのエスカレーターからどうぞ。', 'For the galleries, please take that escalator.'),
+    L('コインロッカーは奥にございます。', 'The coin lockers are at the back.'),
+    L('六本木駅へは、正面の出口から歩いて五分ほどです。', 'Roppongi Station is about five minutes’ walk from the main entrance.'),
+  ],
+  topic: [
+    L('おかげさまで。週末は大変混み合います。', 'Fine, thank you. Weekends are very crowded.'),
+    L('元気です。今日は光がきれいですね。', 'I’m well. The light is beautiful today.'),
+  ],
+  bye: [
+    L('どうぞごゆっくりご覧ください。', 'Please take your time and enjoy.'),
+    L('ありがとうございました。お気をつけて。', 'Thank you. Take care.'),
+  ],
+}
+
+export const GUARD: Bank = {
+  greet: [
+    L('こんにちは。', 'Hello.'),
+    L('はい、どうされましたか？', 'Yes, can I help you?'),
+  ],
+  recommend: [L('案内カウンターで聞いていただくと、詳しくわかりますよ。', 'The information counter can tell you more.')],
+  directions: [
+    L('出口はこちらの正面でございます。', 'The exit is right here at the front.'),
+    L('お手洗いは、エスカレーターの横です。', 'The restrooms are beside the escalator.'),
+  ],
+  topic: [L('はい、おかげさまで。', 'Yes, fine, thank you.')],
+  bye: [L('お気をつけて。', 'Take care.')],
+}
+
+export const STATION_STAFF: Bank = {
+  greet: [
+    L('はい、どうされましたか？', 'Yes, what can I do for you?'),
+    L('こんにちは。お困りですか？', 'Hello. Is something wrong?'),
+  ],
+  recommend: [
+    L('ICカードなら、改札をそのまま通れますよ。', 'With an IC card you can go straight through the gates.'),
+    L('混雑する時間は、ホームの端の方が空いてますよ。', 'At rush hour, the ends of the platform are emptier.'),
+  ],
+  directions: [
+    L('どちら方面ですか？ のりばは、上の案内をご覧ください。', 'Which direction are you going? Check the signs above for the platform.'),
+    L('お出口は、階段を上がって右手でございます。', 'The exit is up the stairs on your right.'),
+    L('乗り換えは、案内表示に沿ってお進みください。', 'For transfers, please follow the signs.'),
+    L('次の電車は、まもなく参ります。', 'The next train will be here shortly.'),
+  ],
+  topic: [
+    L('おかげさまで。今日は電車も時間通りです。', 'Fine, thank you. The trains are on time today.'),
+    L('はい、朝は本当に混みますね。', 'Yes, mornings are really crowded.'),
+  ],
+  bye: [
+    L('お気をつけていってらっしゃいませ。', 'Have a safe trip.'),
+    L('黄色い線の内側でお待ちください。', 'Please wait behind the yellow line.'),
+  ],
+}
+
+/** Customers keep their own manner, but talk about the place they're in. */
+const GUEST_RECOMMEND: Record<'bar' | 'cafe' | 'shop' | 'museum' | 'train', { polite: ApproachLine[]; casual: ApproachLine[] }> = {
+  bar: {
+    polite: [
+      L('ここのIPA、おいしいですよ。ぜひ飲んでみてください。', 'The IPA here is great. You should try it.'),
+      L('黒板のビール、毎週ちょっとずつ変わるんですよ。', 'The beers on the blackboard change a little every week.'),
+      L('ハーフサイズで飲み比べするのが好きなんです。', 'I like trying a few in half sizes.'),
+    ],
+    casual: [
+      L('ここのIPA、マジでうまいよ。飲んでみて！', 'The IPA here is really good. Try it!'),
+      L('迷ったら、バーテンさんにおすすめ聞くといいよ。', 'If you can’t decide, ask the bartender for a pick.'),
+      L('黒ビールもいいよ。けっこう飲みやすい。', 'The dark beer’s good too. Pretty easy to drink.'),
+    ],
+  },
+  cafe: {
+    polite: [
+      L('ここ、テラス席が気持ちいいですよ。', 'The terrace seats here are lovely.'),
+      L('私はいつも抹茶ラテなんです。', 'I always get the matcha latte.'),
+    ],
+    casual: [
+      L('ここのフラペチーノ、季節限定のやつがおすすめ！', 'Get the seasonal Frappuccino here!'),
+      L('ミッドタウンの芝生でコーヒー飲むの、最高だよ。', 'Having coffee on the Midtown lawn is the best.'),
+    ],
+  },
+  shop: {
+    polite: [
+      L('お土産なら、ここが一番安いと思いますよ。', 'For souvenirs, I think this is the cheapest place.'),
+      L('キットカットの日本限定の味、おすすめです。', 'I recommend the Japan-only KitKat flavors.'),
+    ],
+    casual: [
+      L('ドンキ、なんでもあるよね。迷子になりそう。', 'Donki has everything. I could get lost.'),
+      L('あの黄色い値札、手書きなんだよ。面白いよね。', 'Those yellow price cards are handwritten. Fun, right?'),
+    ],
+  },
+  museum: {
+    polite: [
+      L('この建物、黒川紀章の設計なんですよ。', 'Kisho Kurokawa designed this building.'),
+      L('円すいの上のカフェ、一度行ってみてください。', 'Try the café on top of the cone some time.'),
+    ],
+    casual: [
+      L('ここ、写真映えするよね。ガラスの壁がきれい。', 'This place is so photogenic. The glass wall is beautiful.'),
+      L('展示も見たけど、建物だけでも来る価値あるよ。', 'I saw the exhibition, but the building alone is worth it.'),
+    ],
+  },
+  train: {
+    polite: [
+      L('この時間は、前の方の車両が空いてますよ。', 'At this time, the front cars are emptier.'),
+      L('大江戸線は深いので、ホームまで結構歩きますよ。', 'The Oedo Line is deep, so it’s quite a walk to the platform.'),
+    ],
+    casual: [
+      L('日比谷線なら、銀座まですぐだよ。', 'On the Hibiya Line, Ginza is close.'),
+      L('終電、けっこう早いから気をつけてね。', 'The last train is pretty early, so be careful.'),
+    ],
+  },
+}
+
+/** Who someone in a place is: their job there, or what they're there for. */
+export type Role = 'bartender' | 'barista' | 'clerk' | 'museumStaff' | 'guard' | 'stationStaff' | 'barGuest' | 'cafeGuest' | 'shopper' | 'visitor' | 'rider'
+
+const STAFF: Partial<Record<Role, { job: string; bank: Bank; topics: string[]; knows: string[] }>> = {
+  bartender: { job: "bartender at Ant 'n Bee (a basement craft beer bar)", bank: BAR_STAFF, topics: ['Japanese craft beer', 'what’s on tap today'], knows: ['the beer list', 'where the restroom is', 'the way to the station'] },
+  barista: { job: 'barista at the Starbucks in Tokyo Midtown', bank: BARISTA, topics: ['coffee', 'the seasonal drinks'], knows: ['the menu', 'where to pick up drinks', 'Midtown'] },
+  clerk: { job: 'clerk at Don Quijote Roppongi (a discount store open 24 hours)', bank: CLERK, topics: ['what sells well', 'souvenirs'], knows: ['where things are in the store', 'tax-free shopping'] },
+  museumStaff: { job: 'staff at the National Art Center, Tokyo (ticket and information counters)', bank: MUSEUM_STAFF, topics: ['the exhibitions', 'the building'], knows: ['tickets', 'the galleries', 'the lockers', 'the cafés'] },
+  guard: { job: 'security guard at the National Art Center, Tokyo', bank: GUARD, topics: [], knows: ['the exits', 'the restrooms'] },
+  stationStaff: { job: 'station attendant (駅員) at Roppongi Station', bank: STATION_STAFF, topics: ['the trains', 'the station'], knows: ['the platforms', 'the exits', 'transfers', 'IC cards and tickets'] },
+}
+const GUEST: Partial<Record<Role, { where: string; about: keyof typeof GUEST_RECOMMEND }>> = {
+  barGuest: { where: "a regular at Ant 'n Bee", about: 'bar' },
+  cafeGuest: { where: 'having coffee at the Starbucks in Midtown', about: 'cafe' },
+  shopper: { where: 'shopping at Don Quijote', about: 'shop' },
+  visitor: { where: 'visiting the National Art Center', about: 'museum' },
+  rider: { where: 'waiting for a train at Roppongi Station', about: 'train' },
+}
+
+/** Someone in a place you can walk into, or at the station: staff, who use
+ *  shop keigo and know the place, or a customer, who keeps their own
+ *  manner but talks about where they are. */
+export function roomPerson(id: string, seed: number, look: Look, role: Role, female?: boolean, who?: { name: string; family?: string; nameEn: string; age: number; occupation: string }, job?: string): LifePerson {
+  let p = passerby(id, seed, look, female)
+  if (who) p = { ...p, name: who.name, family: who.family ?? '', nameEn: who.nameEn, age: who.age, occupation: who.occupation }
+  const a = p.approach!
+  const staff = STAFF[role]
+  if (staff)
+    return {
+      ...p,
+      age: 22 + (seed % 30),
+      occupation: job ?? staff.job,
+      style: { ...p.style!, register: 'keigo' },
+      approach: { ...a, openness: 'polite-brief', register: 'keigo', topics: staff.topics, knows: staff.knows, lines: staff.bank },
+    }
+  const g = GUEST[role]!
+  const recs = GUEST_RECOMMEND[g.about]
+  return {
+    ...p,
+    occupation: `${p.occupation}, ${g.where}`,
+    approach: { ...a, openness: a.openness === 'busy' && role !== 'rider' ? 'polite-brief' : a.openness, lines: { ...a.lines, recommend: a.register === 'casual' ? recs.casual : recs.polite } },
+  }
 }
 
 /** Someone in Ant 'n Bee: the bartender, or one of the regulars. */
 export function barPerson(id: string, seed: number, look: Look, staff: boolean, female?: boolean): LifePerson {
-  const p = passerby(id, seed, look, female)
-  const a = p.approach!
-  if (staff)
-    return {
-      ...p,
-      age: 24 + (seed % 14),
-      occupation: "bartender at Ant 'n Bee (a basement craft beer bar)",
-      style: { ...p.style!, register: 'keigo' },
-      approach: { ...a, openness: 'chatty', register: 'keigo', topics: ['Japanese craft beer', 'what’s on tap today'], knows: ['the beer list', 'where the restroom is', 'the way to the station'], lines: BAR_STAFF },
-    }
-  const casual = a.register === 'casual'
-  return {
-    ...p,
-    occupation: `${p.occupation}, a regular at Ant 'n Bee`,
-    approach: { ...a, openness: a.openness === 'busy' ? 'polite-brief' : a.openness, topics: ['Japanese craft beer'], lines: { ...a.lines, recommend: casual ? BAR_GUEST_RECOMMEND.casual : BAR_GUEST_RECOMMEND.polite } },
-  }
+  const p = roomPerson(id, seed, look, staff ? 'bartender' : 'barGuest', female)
+  return staff ? { ...p, approach: { ...p.approach!, openness: 'chatty' } } : p
 }
 
 /** The stock banks, and which voices can say each (by voiceFor's rules:
@@ -329,8 +518,15 @@ export const BANKS: { bank: Bank; voices: (v: Voice, name: string) => boolean }[
   { bank: SUSU, voices: (v, n) => !v.female && !v.older && n !== '青山龍星' },
   { bank: ELDER, voices: (v) => !!v.female && !!v.older },
   { bank: BAR_STAFF, voices: (v) => !v.older },
-  { bank: { recommend: BAR_GUEST_RECOMMEND.polite } as Bank, voices: () => true },
-  { bank: { recommend: BAR_GUEST_RECOMMEND.casual } as Bank, voices: (v, n) => !v.older && n !== '青山龍星' },
+  { bank: BARISTA, voices: (v) => !v.older },
+  { bank: CLERK, voices: () => true },
+  { bank: MUSEUM_STAFF, voices: () => true },
+  { bank: GUARD, voices: () => true },
+  { bank: STATION_STAFF, voices: () => true },
+  ...Object.values(GUEST_RECOMMEND).flatMap((r) => [
+    { bank: { recommend: r.polite } as Bank, voices: () => true },
+    { bank: { recommend: r.casual } as Bank, voices: (v: Voice, n: string) => !v.older && n !== '青山龍星' },
+  ]),
 ]
 
 /** The stock lines that fit a speech style. */
