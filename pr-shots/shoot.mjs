@@ -54,7 +54,7 @@ for (const s of talk.spots) {
   await street(s.x + 6, s.y + 6)
   await sleep(40000)
   const pair = await J((key) => (window.japango.streetLive.get(key)?.() ?? []).map((f) => ({ x: f.x, y: f.y })), `spot:${s.id}`)
-  say(s.id, 'pair', JSON.stringify(pair))
+  say(s.id, 'pair', JSON.stringify(pair), pair[0] ? `${Math.round(Math.hypot(pair[0].x - s.x, pair[0].y - s.y))} m from the spot point` : 'none')
   if (pair.length === 2) {
     const mx = (pair[0].x + pair[1].x) / 2
     const my = (pair[0].y + pair[1].y) / 2
@@ -62,7 +62,7 @@ for (const s of talk.spots) {
     const dx = pair[1].x - pair[0].x
     const dy = pair[1].y - pair[0].y
     const len = Math.hypot(dx, dy) || 1
-    await street(mx - (dy / len) * 3, my + (dx / len) * 3)
+    await street(mx - (dy / len) * 4.5, my + (dx / len) * 4.5)
   }
   await sleep(25000)
   await shot(`${s.id}-a`)

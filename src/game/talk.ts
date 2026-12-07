@@ -103,11 +103,18 @@ export const talkLive = {
 const PAUSE: Record<Pause, number> = { none: 0.08, short: 0.25, normal: 0.5, long: 1.2 }
 /** How far before the end of a line someone cutting in starts. */
 const OVERLAP = 0.35
+/** When to try again to place a spot that had no room (ms, performance.now). */
+const retryAt = new Map<string, number>()
 const BETWEEN = 7 // seconds between conversations
 const START = 30 // meters: they start talking when you're this close
 const STOP = 45 // and stop at the end of a line once you're this far
 const HEAR = 12 // full subtitles inside this
 const FADE = 22 // no subtitles beyond this
+
+/** How far from a spot's point to look for pavement: a spot found from a
+ *  landmark or a latitude and longitude can sit inside a building or a big
+ *  plaza's footprint. */
+const SEARCH = 40
 
 /** Finds pavement near a spot with room for two people to stand and talk. */
 export function placeAt(map: GameMap, spot: Spot): Place | null {
@@ -127,7 +134,7 @@ export function placeAt(map: GameMap, spot: Spot): Place | null {
     return true
   }
   let best: { x: number; y: number; a: number; d: number } | null = null
-  for (let r = 0; r <= 14; r += 0.5) {
+  for (let r = 0; r <= SEARCH; r += 0.5) {
     for (let k = 0; k < Math.max(1, Math.round(r * 6)); k++) {
       const t = (k / Math.max(1, Math.round(r * 6))) * Math.PI * 2
       const x = spot.x + Math.cos(t) * r
@@ -351,10 +358,14 @@ export function useTalk(inputs: Inputs): Caption | null {
       }
 
       // Work out where people stand at spots that just came into reach.
+      // A spot with no room nearby is tried again only every few seconds
+      // (more tiles may have loaded), not every frame.
       for (const s of talk.spots) {
         if (talkLive.places.has(s.id) || Math.hypot(s.x - f.x, s.y - f.y) > 120) continue
+        if ((retryAt.get(s.id) ?? 0) > now) continue
         const p = placeAt(map, s)
         if (p) talkLive.places.set(s.id, p)
+        else retryAt.set(s.id, now + 5000)
       }
       const distTo = (s: Spot) => {
         const p = talkLive.places.get(s.id)
