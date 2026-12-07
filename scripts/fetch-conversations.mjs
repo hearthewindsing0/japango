@@ -27,6 +27,7 @@
 // Scenes already written are kept; --redo writes them all again.
 // --preview writes the scenes to public/talk/<area>.preview.json instead,
 // leaving the live ones alone, so they can be compared before and after.
+// --parallel=N writes N scenes at a time (default 4).
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { AREA } from './area.mjs'
@@ -247,15 +248,15 @@ const byId = new Map(PREVIEW ? [] : old.conversations.map((c) => [c.id, c]))
 if (ONLY) for (const id of ONLY) if (!SCENES.some((s) => s.id === id)) throw new Error(`No scene called ${id}`)
 
 const report = []
-for (const scene of SCENES) {
-  if (ONLY && !ONLY.includes(scene.id)) continue
+/** Writes one scene into byId, unless it is kept. */
+async function one(scene) {
   let conv = byId.get(scene.id)
   if (!conv || REDO || ONLY || PREVIEW) {
     console.log(`Writing ${scene.id}…`)
     const w = await write(scene)
     if (!w) {
       console.warn(`  ${scene.id}: skipped`)
-      continue
+      return
     }
     const { c, q, rounds, draft } = w
     // New words mean new clips.
@@ -279,6 +280,16 @@ for (const scene of SCENES) {
     report.push(`${scene.id}: ${rounds} rewrite${rounds === 1 ? '' : 's'}, weakest line ${q?.lines?.length ? weakest(q) : '?'}/5, natural ${q?.natural ?? '?'}/5`)
   }
 }
+
+// A few scenes at a time: each is several calls in a row.
+const todo = SCENES.filter((s) => !ONLY || ONLY.includes(s.id))
+const PARALLEL = Number(arg('parallel') ?? 4)
+let next = 0
+await Promise.all(
+  Array.from({ length: PARALLEL }, async () => {
+    while (next < todo.length) await one(todo[next++])
+  }),
+)
 
 // Keep the scene order, and drop conversations whose scene is gone.
 const conversations = SCENES.map((s) => byId.get(s.id)).filter(Boolean)
