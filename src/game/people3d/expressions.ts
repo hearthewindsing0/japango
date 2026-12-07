@@ -63,7 +63,7 @@ export const EXPRESSION_NAMES: Record<Expression, { ja: string; yomi?: string; e
 }
 
 /** Animation clips in the model. */
-export type Clip = 'Idle' | 'Walk' | 'Talk' | 'Nod' | 'Bow' | 'Wave' | 'Laugh' | 'Think' | 'Scratch' | 'Shrug'
+export type Clip = 'Idle' | 'Walk' | 'Talk' | 'Nod' | 'Bow' | 'Wave' | 'Laugh' | 'Think' | 'Scratch' | 'Shrug' | (string & {})
 
 /** One-shot gestures (play once, then back to idle or talk). */
 export const GESTURES: { clip: Clip; ja: string; yomi?: string; en: string }[] = [
