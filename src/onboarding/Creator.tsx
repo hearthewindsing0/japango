@@ -271,15 +271,6 @@ export function Creator({ initial, scale, width, height, onDone, onBack }: { ini
         <Turntable avatar={a} shot={step === 'name' ? 'full' : tabInfo.shot} wave={step === 'name'} />
       </div>
       <UiRoot scale={scale} className="pointer-events-none absolute top-0 left-0" style={{ width, height }}>
-        {/* Title over the stage. */}
-        <div className="absolute top-4 flex justify-center" style={{ left: 0, width: wide ? width - panelW : width }}>
-          <div className="corner-sm bg-ink/85 px-4 py-2 text-center drop-hard">
-            <div className="font-pixel text-2xl leading-tight" lang="ja">
-              {step === 'look' ? 'キャラクターをつくろう' : 'よろしくね！'}
-            </div>
-            <div className="text-sm text-paper-dim">{step === 'look' ? 'Make your character · drag to spin' : 'Nice to meet you!'}</div>
-          </div>
-        </div>
         <div className="pointer-events-auto absolute right-0 bottom-0 flex flex-col p-3" style={{ width: panelW, height: wide ? height : height - stageH }}>
           <div className="min-h-0 flex-1 [&>[data-slot=panel]]:h-full">
             <Panel className="flex h-full min-h-0 flex-col gap-0 p-0">

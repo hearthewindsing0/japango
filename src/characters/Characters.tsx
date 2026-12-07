@@ -7,6 +7,7 @@ import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
 import { Person3D } from '../game/people3d/Person3D'
 import { Button, UiRoot } from '../ui'
+import { registerTools } from './webmcp'
 
 // /characters/: the character playground. Plays with the modeled people
 // (public/characters/base.glb, built in Blender by
@@ -27,7 +28,7 @@ function seeded(seed: number) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32)
 }
 
-interface Settings {
+export interface Settings {
   avatar: Avatar
   shape: { feminine: number; sturdy: number; slim: number } | null
   head: number
@@ -223,6 +224,33 @@ export function Characters() {
   }
   const [copied, setCopied] = useState(false)
 
+  // WebMCP tools for agents (src/characters/webmcp.ts) read and write
+  // through refs so they always see the latest state.
+  const live = useRef({ s, info })
+  live.current = { s, info }
+  useEffect(
+    () =>
+      registerTools({
+        get: () => live.current.s,
+        set: (p) => setS((o) => ({ ...o, ...p })),
+        reset: () => setS(DEFAULTS),
+        play,
+        info: () => live.current.info,
+        snapshot: (size) => {
+          const c = document.querySelector('canvas')
+          if (!c) return null
+          const k = Math.min(1, size / c.width)
+          const out = document.createElement('canvas')
+          out.width = Math.round(c.width * k)
+          out.height = Math.round(c.height * k)
+          out.getContext('2d')?.drawImage(c, 0, 0, out.width, out.height)
+          return out.toDataURL('image/png')
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+
   const showUi = params.get('ui') !== '0'
   const panel = showUi && window.innerWidth > 900 ? 400 : 0
   const hs = HEIGHT_SCALE[s.avatar.height]
@@ -269,6 +297,7 @@ export function Characters() {
             <div>
               <div style={{ fontSize: 20, fontWeight: 800 }}>Character playground</div>
               <div style={{ fontSize: 14, opacity: 0.8, lineHeight: 1.5 }}>Change anything below and it updates live. Drag to orbit, scroll to zoom.</div>
+              {('modelContext' in document || 'modelContext' in navigator) && <div style={{ fontSize: 13, opacity: 0.7, marginTop: 4 }}>AI agents in this browser can design here too (WebMCP tools are on).</div>}
             </div>
 
             <Section title="Model · モデル">
