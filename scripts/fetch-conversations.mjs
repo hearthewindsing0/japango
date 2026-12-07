@@ -210,7 +210,7 @@ function check(c, scene) {
   if (!(c.lines?.length >= 6 && c.lines.length <= 18)) return `${c.lines?.length} lines`
   for (const l of c.lines) {
     if (l.speaker !== 0 && l.speaker !== 1) return 'line with an unknown speaker'
-    if (!/[぀-ヿ一-鿿]/.test(l.ja) || /[a-zA-Z]{3,}/.test(l.ja.replace(/ALMOND|AFURI|Hub|LINE/g, ''))) return `odd line "${l.ja}"`
+    if (!/[぀-ヿ一-鿿]/.test(l.ja) || /[a-zA-Z]{3,}/.test(l.ja.replace(/ALMOND|AFURI|Hub|LINE|LDK|SNS|ATM|ETC|USJ|NHK|JR/g, ''))) return `odd line "${l.ja}"`
     if (l.ja.length > 50) return `long line "${l.ja}"`
   }
   // Each speaker mostly in the register their relationship calls for
