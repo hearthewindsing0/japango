@@ -17,6 +17,10 @@ on:
         description: Write the first circles again instead of adding new ones
         type: boolean
         default: false
+      talks_only:
+        description: Only rewrite what the people already written say to each other (Claude Opus with the native-ear check); keeps who they are and their days
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -89,7 +93,7 @@ jobs:
               done
             ) &
           fi
-          bun scripts/life/write-life.mjs --circles=${{ inputs.circles }} ${{ inputs.redo && '--redo' || '' }}
+          bun scripts/life/write-life.mjs --circles=${{ inputs.circles }} ${{ inputs.redo && '--redo' || '' }} ${{ inputs.talks_only && '--talks-only' || '' }}
       # Keep the circles that were written even if a later one failed.
       - name: Check their days and work out their walks
         if: ${{ !cancelled() }}

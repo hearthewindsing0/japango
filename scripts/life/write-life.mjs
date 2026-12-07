@@ -7,14 +7,18 @@
 //      leave home to the time they're back,
 //   3. what they say when they meet (ending with where each of them goes
 //      next, which is where the plan sends them) and the scene at the place
-//      they went to, for the player who follows them.
+//      they went to, for the player who follows them. These are written by
+//      Claude Opus the way the talking-spot scenes are (real-speech rules
+//      and examples, then the native-ear critic and rewrites, realism.mjs).
 // scripts/life/plan.mjs then checks every person's day makes sense, works
 // out each walk on the map and writes the files the game reads.
 //
 // Writes data/life/<area>/circles/<id>.json, one file per circle, so a run
 // can add circles without touching the ones already written.
 //
-// Usage: bun scripts/life/write-life.mjs [--circles=N] [--redo]
+// Usage: bun scripts/life/write-life.mjs [--circles=N] [--redo] [--talks-only]
+// --talks-only writes only what people say (pass 3) again, for the circles
+// already written, keeping who they are and their days.
 // Signs in like fetch-conversations.mjs (workload identity federation, or
 // ANTHROPIC_API_KEY).
 import Anthropic from '@anthropic-ai/sdk'
@@ -24,11 +28,14 @@ import { AREA_ID } from '../area.mjs'
 import { VOICES } from '../voices.mjs'
 import { checkCircle, fixMeets, PLACE_KINDS_SOCIAL } from './plan.mjs'
 import { habits, listenerFrom, REGISTER_GUIDE, REGISTER_TEXT, registerFor, STYLE_SCHEMA } from '../../src/game/speech-style.ts'
+import { EXEMPLARS, SPOKEN_RULES } from '../../src/game/spoken-japanese.ts'
+import { MODEL as TALK_MODEL, ask as askOpus, qaOf, refine, summary } from '../realism.mjs'
 
 const MODEL = 'claude-haiku-5-5'
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
 const CIRCLES = +arg('circles', 1)
 const REDO = process.argv.includes('--redo')
+const TALKS_ONLY = process.argv.includes('--talks-only')
 const env = process.env
 const federated = env.ANTHROPIC_FEDERATION_RULE_ID && env.ANTHROPIC_ORGANIZATION_ID && (env.ANTHROPIC_IDENTITY_TOKEN_FILE || env.ANTHROPIC_IDENTITY_TOKEN)
 if (!federated && !env.ANTHROPIC_API_KEY) throw new Error('Set up workload identity federation (see .github/workflows/conversations.yml) or ANTHROPIC_API_KEY')
@@ -257,7 +264,7 @@ const TALK_SCHEMA = {
   },
 }
 
-const TALK_RULES = `Write the way people really talk in Japan today, mostly JLPT N4-N3 vocabulary and grammar in short spoken sentences, but let each person sound like themself: the register they use with this listener, their dialect, slang, sentence endings, fillers and what they call themselves. Each line under 40 Japanese characters, Japanese only in "ja" (no romaji, furigana or brackets), a natural English translation in "en". Use real places by name when it fits. Only the people listed speak: no lines for staff, waiters or passers-by (their "key" must be one of the listed keys).`
+const TALK_RULES = `Write the way people really talk in Tokyo today, so a Japanese listener would never guess it was written (don't simplify for learners; the game has furigana and translations, but stay in everyday words), and let each person sound like themself: the register they use with this listener, their dialect, slang, sentence endings, fillers, backchannels and what they call themselves. Each line under 40 Japanese characters, Japanese only in "ja" (no romaji, furigana or brackets), a natural English translation in "en". Use real places by name when it fits. Only the people listed speak: no lines for staff, waiters or passers-by (their "key" must be one of the listed keys).`
 
 function checkTalk(out, o, keys) {
   const p = []
@@ -268,6 +275,77 @@ function checkTalk(out, o, keys) {
   }
   for (const k of keys) if (!out.lines.some((l) => l.key === k)) p.push(`${k} never speaks`)
   return p
+}
+
+/** How the talks are written: the real-speech rules and examples. */
+const TALK_SYSTEM = `${STYLE}
+
+${REGISTER_GUIDE}
+
+${SPOKEN_RULES}
+
+${EXEMPLARS}`
+
+/** Lines numbered for the critic, the meeting then the scene inside. */
+const talkTranscript = (t) =>
+  [...t.lines.map((l) => ['', l]), ...t.there.map((l) => ['(inside) ', l])].map(([w, l], i) => `${i}. ${w}${l.key}: ${l.ja}  — ${l.en}`).join('\n')
+
+/** What a circle says at each meeting, written and refined by Opus. */
+async function writeTalks(id, cast, outings, report) {
+  const talks = {}
+  for (const o of outings.filter((o) => o.people.length > 1)) {
+    const okeys = new Set(o.people)
+    const goes = o.to.map((t) => `${t.key} → ${t.place} (${label(byId.get(t.place) ?? { id: t.place, kind: '?' })})`).join('; ')
+    const together = new Set(o.to.map((t) => t.place)).size === 1 && PLACE_KINDS_SOCIAL.includes(byId.get(o.to[0].place)?.kind)
+    const brief = `${cast.people
+      .filter((x) => okeys.has(x.key))
+      .map((x) => {
+        // How they talk to each of the others here, from what they are to them.
+        const to = cast.people
+          .filter((y) => okeys.has(y.key) && y.key !== x.key)
+          .map((y) => {
+            const is = x.relations.find((r) => r.key === y.key)?.is ?? ''
+            const l = listenerFrom(is, x.age, y.age)
+            return `to ${y.key} (${is || 'acquaintance'}): ${x.style ? REGISTER_TEXT[registerFor(x.style, l)].split(':')[0] : l}`
+          })
+          .join('; ')
+        return `- ${x.key}: ${x.family}${x.name}, ${x.age}, ${x.occupation}. ${x.personality}. Mood: ${x.mood}. Talks: ${x.speech}${x.style ? ` ${habits(x.style)}` : ''} Register ${to}.`
+      })
+      .join('\n')}
+
+At ${o.at} they meet outside ${label(byId.get(o.meet) ?? { id: o.meet, kind: '?' })}. ${o.talk}`
+    const task = `Write what they say when they meet. It must end with them deciding where each goes next, which is: ${goes}. ${together ? `Then write "there": 4 to 8 lines they say once inside, for a player who follows them in.` : 'Leave "there" empty.'}
+
+${TALK_RULES}`
+    const tag = `${id} ${o.key}`
+    const attempt = async (prompt, what) => {
+      let feedback = ''
+      for (let i = 0; i < 3; i++) {
+        const out = await askOpus(TALK_SYSTEM, prompt + feedback, TALK_SCHEMA, { label: `${tag} ${what}` })
+        if (out === null) return null
+        const problems = out ? checkTalk(out, o, okeys) : ['unreadable reply']
+        if (!problems.length) return out
+        console.warn(`  ${tag} ${what}: ${problems.slice(0, 4).join('; ')}, trying again`)
+        feedback = `\n\nYour last answer had these problems; fix them:\n- ${problems.slice(0, 20).join('\n- ')}`
+      }
+      return null
+    }
+    const r = await refine({
+      label: tag,
+      brief,
+      transcript: talkTranscript,
+      draft: () => attempt(`${brief}\n${task}`, 'draft'),
+      rewrite: (t, notes) =>
+        attempt(
+          `${brief}\n${task}\n\nYour draft:\n${JSON.stringify(t)}\n\n${notes}\n(Lines are numbered across "lines" then "there".) Rewrite so every line sounds like real speech: fix each flagged line, keep what works, keep the same decision and destinations. Return the whole thing.`,
+          'rewrite',
+        ),
+    })
+    if (!r) continue
+    talks[o.key] = { ...r.c, qa: qaOf(r.q, r.rounds) }
+    report.push(`${tag}: ${r.rounds} rewrite${r.rounds === 1 ? '' : 's'}, natural ${r.q?.natural ?? '?'}/5`)
+  }
+  return talks
 }
 
 // ---- Run ----
@@ -285,6 +363,20 @@ const SEEDS = [
   'coworkers at an embassy and a foreign company in Roppongi Hills',
   'old school friends in their forties who meet once a month',
 ]
+
+const report = []
+if (TALKS_ONLY) {
+  // What people say, again, for every circle already written.
+  for (const f of have) {
+    const circle = JSON.parse(await readFile(`${dir}/${f}`, 'utf8'))
+    console.log(`Circle ${circle.id}: talks only`)
+    const talks = await writeTalks(circle.id, circle, circle.outings, report)
+    // Keep an old talk where a new one couldn't be written.
+    await writeFile(`${dir}/${f}`, JSON.stringify({ ...circle, talkModel: TALK_MODEL, talks: { ...circle.talks, ...talks } }, null, 1))
+  }
+  await summary('Talks', report)
+  process.exit(0)
+}
 
 let n = 0
 for (let i = 0; n < CIRCLES; i++) {
@@ -344,39 +436,9 @@ Rules, which are checked:
   )
   if (!day) continue
 
-  const talks = {}
-  for (const o of day.outings.filter((o) => o.people.length > 1)) {
-    const okeys = new Set(o.people)
-    const goes = o.to.map((t) => `${t.key} → ${t.place} (${label(byId.get(t.place) ?? { id: t.place, kind: '?' })})`).join('; ')
-    const together = new Set(o.to.map((t) => t.place)).size === 1 && PLACE_KINDS_SOCIAL.includes(byId.get(o.to[0].place)?.kind)
-    talks[o.key] = await ask(
-      STYLE,
-      `${cast.people
-        .filter((x) => okeys.has(x.key))
-        .map((x) => {
-          // How they talk to each of the others here, from what they are to them.
-          const to = cast.people
-            .filter((y) => okeys.has(y.key) && y.key !== x.key)
-            .map((y) => {
-              const is = x.relations.find((r) => r.key === y.key)?.is ?? ''
-              const l = listenerFrom(is, x.age, y.age)
-              return `to ${y.key} (${is || 'acquaintance'}): ${x.style ? REGISTER_TEXT[registerFor(x.style, l)].split(':')[0] : l}`
-            })
-            .join('; ')
-          return `- ${x.key}: ${x.family}${x.name}, ${x.age}, ${x.occupation}. ${x.personality}. Mood: ${x.mood}. Talks: ${x.speech}${x.style ? ` ${habits(x.style)}` : ''} Register ${to}.`
-        })
-        .join('\n')}
+  const talks = await writeTalks(id, cast, day.outings, report)
 
-At ${o.at} they meet outside ${label(byId.get(o.meet) ?? { id: o.meet, kind: '?' })}. ${o.talk}
-Write what they say when they meet. It must end with them deciding where each goes next, which is: ${goes}. ${together ? `Then write "there": 4 to 8 lines they say once inside, for a player who follows them in.` : 'Leave "there" empty.'}
-
-${TALK_RULES}`,
-      TALK_SCHEMA,
-      (out) => checkTalk(out, o, okeys),
-      `${id} ${o.key}`,
-    )
-  }
-
-  await writeFile(file, JSON.stringify({ id, seed, model: MODEL, ...cast, outings: day.outings, talks }, null, 1))
+  await writeFile(file, JSON.stringify({ id, seed, model: MODEL, talkModel: TALK_MODEL, ...cast, outings: day.outings, talks }, null, 1))
   console.log(`  saved ${file}: ${cast.people.length} people, ${day.outings.length} outings`)
 }
+await summary('Life', report)
