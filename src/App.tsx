@@ -158,7 +158,7 @@ export default function App() {
   }
   // The KAERU IC card window.
   const [cardOpen, setCardOpen] = useState(false)
-  // The clean screen (clean.ts, ?ui=clean): one phone menu instead of the
+  // The clean screen (clean.ts; the default, ?ui=classic for the old one): one phone menu instead of the
   // hotbar, and the sign or discovery you've chosen to read.
   const [clean, setClean] = useCleanUi()
   const cleanRef = useRef(clean)

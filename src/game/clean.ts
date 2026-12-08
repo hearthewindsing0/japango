@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 
-// The clean screen (?ui=clean): a preview of a HUD that stays out of the
+// The clean screen, the default HUD: it stays out of the
 // way. Nothing is on screen while you walk; where you are shows as a banner
 // that fades; signs and discoveries wait to be read; overheard talk shows
 // when you stop to listen; everything else lives in one phone menu.
-// ?ui=clean or ?ui=classic picks one and remembers it in this browser.
+// ?ui=classic (or the link in the menu) brings back the old screen with the
+// hotbar and minimap; ?ui=clean returns. The choice is remembered in this
+// browser.
 
 const KEY = 'nakanaka.ui'
 
@@ -12,9 +14,9 @@ function initial(): boolean {
   try {
     const q = new URLSearchParams(location.search).get('ui')
     if (q === 'clean' || q === 'classic') localStorage.setItem(KEY, q)
-    return localStorage.getItem(KEY) === 'clean'
+    return localStorage.getItem(KEY) !== 'classic'
   } catch {
-    return false
+    return true
   }
 }
 
