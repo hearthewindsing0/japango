@@ -353,7 +353,7 @@ function lateBy(id: string, now = Date.now()) {
  *  behind their day (and catch up after). */
 export function holdUp(id: string, seconds: number) {
   // Passers-by and talking pairs (streetLive) have no day to keep to.
-  if (/^(crowd|spot|room):/.test(id)) return
+  if (/^(crowd|spot|room|rider|staff):/.test(id)) return
   const now = Date.now()
   lifeLive.late.set(id, { s: lateBy(id, now) * 60 + seconds, at: now })
 }

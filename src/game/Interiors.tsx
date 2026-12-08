@@ -1,10 +1,12 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { PARTS, hasPart, paintOf, type Look } from './character'
+import type { Look } from './character'
 import type { Interior } from './interior'
 import { DonkiRoom } from './interiors/DonkiRoom'
+import { castOf } from './interiors/casts'
 import { NactRoom } from './interiors/NactRoom'
+import { Person, RoomPeople } from './interiors/RoomPeople'
 import { StarbucksRoom } from './interiors/StarbucksRoom'
 import { ANTNBEE, BARTENDER, CHAIRS, COUNTER, DEPTH, ROOM, SOLID, STAIR_A, STAIR_BOTTOM, STAIR_TOP, STAIR_W, STOOLS, toLocal, toMap } from './interiors/antnbee'
 import { lifeLive, streetLive, type LifePerson } from './life'
@@ -207,21 +209,6 @@ const GUESTS: { look: Look; at: [number, number]; face: number; female: boolean;
   { look: { shirt: '#6d214f', pants: '#3a3f4b', skin: '#f6d3b3', hair: '#8a6a4a', bag: '#000', backpack: false, longHair: false, height: 1.0 }, at: [1.0, 9.6], face: Math.PI, female: false },
   { look: { shirt: '#cc8e35', pants: '#1e3a5f', skin: '#e8b98e', hair: '#2a211c', bag: '#000', backpack: false, longHair: false, height: 1.0 }, at: [3.55, 8.2], face: Math.PI / 2, female: false },
 ]
-
-/** One person, standing still: same build as everyone else. */
-function Person({ look, position, face, refCb }: { look: Look; position: [number, number, number]; face: number; refCb?: (g: THREE.Group | null) => void }) {
-  const parts = useMemo(() => PARTS.filter((p) => hasPart(look, p.name, false)).map((spec) => ({ spec, geo: spec.make(0.8) })), [look])
-  useEffect(() => () => parts.forEach((p) => p.geo.dispose()), [parts])
-  return (
-    <group position={position} rotation-y={face} scale={look.height} ref={refCb}>
-      {parts.map(({ spec, geo }) => (
-        <mesh key={spec.name} geometry={geo}>
-          {spec.paint === 'eyes' ? <meshBasicMaterial color={paintOf(look, spec.paint)} /> : <meshLambertMaterial color={paintOf(look, spec.paint)} />}
-        </mesh>
-      ))}
-    </group>
-  )
-}
 
 /** A box in local (a, b) meters, from height y0 up h. */
 function B({ a, b, ha, hb, y0 = 0, h, color, mat }: { a: number; b: number; ha: number; hb: number; y0?: number; h: number; color?: string; mat?: THREE.Material }) {
@@ -615,6 +602,12 @@ function AntNBeeFront({ glow }: { glow: boolean }) {
   )
 }
 
+/** The staff and customers in a place (casts.ts), all talkable. */
+function PlacePeople({ it, focus }: { it: Interior; focus: React.RefObject<Focus> }) {
+  const cast = useMemo(() => castOf(it), [it])
+  return <RoomPeople src={`room:${it.id}`} figures={cast} focus={focus} />
+}
+
 /** The walk-in places. `under`: the player is below the street. */
 export function Interiors({ interiors, focus, under, night, glasses }: { interiors: Interior[]; focus: React.RefObject<Focus>; under: boolean; night: boolean; glasses: Glass[] }) {
   return (
@@ -622,17 +615,29 @@ export function Interiors({ interiors, focus, under, night, glasses }: { interio
       {interiors.map((it) => {
         const len = Math.hypot(it.place.ux, it.place.uy) || 1
         const ry = Math.atan2(-it.place.uy / len, it.place.ux / len)
-        if (it.id === 'nact') return under ? <NactRoom key={it.id} it={it} /> : null
+        if (it.id === 'nact')
+          return under ? (
+            <group key={it.id}>
+              <NactRoom it={it} />
+              <PlacePeople it={it} focus={focus} />
+            </group>
+          ) : null
         if (it.id === 'starbucks')
           return under ? (
-            <group key={it.id} position={[it.place.x, it.z, it.place.y]} rotation-y={ry}>
-              <StarbucksRoom it={it} />
+            <group key={it.id}>
+              <group position={[it.place.x, it.z, it.place.y]} rotation-y={ry}>
+                <StarbucksRoom it={it} />
+              </group>
+              <PlacePeople it={it} focus={focus} />
             </group>
           ) : null
         if (it.id === 'donki')
           return under ? (
-            <group key={it.id} position={[it.place.x, it.z, it.place.y]} rotation-y={ry}>
-              <DonkiRoom it={it} />
+            <group key={it.id}>
+              <group position={[it.place.x, it.z, it.place.y]} rotation-y={ry}>
+                <DonkiRoom it={it} />
+              </group>
+              <PlacePeople it={it} focus={focus} />
             </group>
           ) : null
         if (it.id !== 'antnbee') return null

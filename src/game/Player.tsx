@@ -103,21 +103,30 @@ export function Player({ avatar, map, ug, focus, distance, onMove }: Props) {
     // Below the street (in a bar): over the floor, clear of the furniture
     // and of everyone else's heads.
     const under = focus.current.under && ug ? ug : null
+    // On a crowded platform there may be no spot clear of everyone: then
+    // only the walls and furniture count.
     const others = under ? [...streetLive.values()].flatMap((l) => l()).filter((w) => w.z !== undefined && Math.abs(w.z - ground) < 1.5) : []
-    const free = (x: number, y: number) => (under ? !!under.standCircle(x, y, ground, 0.35) && others.every((w) => Math.hypot(w.x - x, w.y - y) > 0.6) : !circleBlocked(map, x, y, 0.25))
-    let cx = px - fx * 1.2
-    let cy = py - fy * 1.2
+    let crowd = true
+    const free = (x: number, y: number) =>
+      under ? !!under.standCircle(x, y, ground, 0.35) && (!crowd || others.every((w) => Math.hypot(w.x - x, w.y - y) > 0.6)) : !circleBlocked(map, x, y, 0.25)
+    // If nowhere's clear, still off to one side, so your head doesn't
+    // hide theirs.
+    let cx = px - fx * 1.6 + rx * chatView.side * lat
+    let cy = py - fy * 1.6 + ry * chatView.side * lat
     let used = chatView.side
     // Back off less before trying the other shoulder.
-    find: for (let b = CHAT_BACK; b >= 1.2; b -= 0.25) {
-      for (const side of [chatView.side, -chatView.side]) {
-        const x = px - fx * b + rx * side * lat
-        const y = py - fy * b + ry * side * lat
-        if (free(x, y) && free((x + px) / 2, (y + py) / 2)) {
-          cx = x
-          cy = y
-          used = side
-          break find
+    find: for (const strict of under && others.length ? [true, false] : [true]) {
+      crowd = strict
+      for (let b = CHAT_BACK; b >= 1.2; b -= 0.25) {
+        for (const side of [chatView.side, -chatView.side]) {
+          const x = px - fx * b + rx * side * lat
+          const y = py - fy * b + ry * side * lat
+          if (free(x, y) && free((x + px) / 2, (y + py) / 2)) {
+            cx = x
+            cy = y
+            used = side
+            break find
+          }
         }
       }
     }

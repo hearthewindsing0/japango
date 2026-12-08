@@ -114,7 +114,7 @@ export function gateBoxes(g: Station['gates'][number]) {
   return out
 }
 
-function inPoly(p: Flat, x: number, y: number) {
+export function inPoly(p: Flat, x: number, y: number) {
   let hit = false
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
     const yi = p[i + 1]

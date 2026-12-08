@@ -2,10 +2,13 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { crowdAttributes, crowdGeometry, crowdMaterial, packColor } from './character'
-import { dayTracks, trackAt, type RiderSource, type Track } from './riders'
+import { dayTracks, hash, trackAt, type RiderSource, type Track } from './riders'
 import { platformFrames, type Station } from './station'
 import { holidayLike, tokyoNow, type Timetable } from './trains'
 import type { Focus } from './World'
+import { lifeLive, streetLive, type StreetFigure } from './life'
+import { roomPerson } from './passersby'
+import type { LifePerson } from './life'
 
 // The people on a station's platforms (see riders.ts): one instanced mesh,
 // the same build as the people on the street, each in their own clothes.
@@ -36,15 +39,40 @@ export function Riders({ station, src, timetable, offset, focus, show }: { stati
   const mesh = useRef<THREE.InstancedMesh>(null)
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), s: new THREE.Vector3() }), [])
   const shown = useRef<string[]>([])
+  // Everyone on the platform is someone you can talk to: those near you,
+  // as of the last frame. Whoever you're talking to stops where they are
+  // (and misses their train, if it comes).
+  const near = useRef<StreetFigure[]>([])
+  const held = useRef(new Map<string, { x: number; y: number; z: number }>())
+  const people = useRef(new Map<string, LifePerson>())
+  useEffect(() => {
+    const key = `rider:${station.id}`
+    streetLive.set(key, () => near.current)
+    return () => {
+      streetLive.delete(key)
+    }
+  }, [station])
+  const personOf = (who: string) => {
+    let p = people.current.get(who)
+    if (!p) {
+      const r = src.riders.get(who)!
+      const [family, ...given] = r.name.split(/\s+/)
+      p = roomPerson(`rider:${who}`, hash(who), r.look, 'rider', r.look.longHair, { family: given.length ? family : '', name: given.length ? given.join('') : r.name, nameEn: r.nameEn, age: r.age, occupation: r.occupation })
+      people.current.set(who, p)
+    }
+    return p
+  }
 
   useFrame(() => {
     const m = mesh.current
     if (!m) return
     const pz = focus.current.z ?? 0
     // Only while you're down in this station.
-    const near = show && Math.hypot(focus.current.x - station.x, focus.current.y - station.y) < 260
-    if (!near) {
+    const nearList = near.current
+    const close = show && Math.hypot(focus.current.x - station.x, focus.current.y - station.y) < 260
+    if (!close) {
       m.count = 0
+      if (nearList.length) near.current = []
       return
     }
     const now = Date.now() + offset
@@ -53,6 +81,7 @@ export function Riders({ station, src, timetable, offset, focus, show }: { stati
     const tracks = day.current.tracks
     let n = 0
     const ids = shown.current
+    const list: StreetFigure[] = []
     // Tracks are sorted by start; none lasts more than about 12 minutes.
     let lo = 0
     let hi = tracks.length
@@ -64,7 +93,16 @@ export function Riders({ station, src, timetable, offset, focus, show }: { stati
     for (let i = lo; i < tracks.length && n < MAX; i++) {
       const tr = tracks[i]
       if (tr.t[0] > sec) break
-      const at = trackAt(tr, sec)
+      const id = `rider:${tr.who}`
+      const talking = lifeLive.paused.has(id)
+      let at = trackAt(tr, sec)
+      // Talking: they stay put and face you.
+      if (talking) {
+        const h = held.current.get(id) ?? (at && { x: at.x, y: at.y, z: at.z })
+        if (!h) continue
+        held.current.set(id, h)
+        at = { ...h, hx: focus.current.x - h.x, hy: focus.current.y - h.y, moving: false }
+      } else held.current.delete(id)
       if (!at) continue
       // Hidden on the floors above you, like the station itself.
       if (at.z > pz + 1.2) continue
@@ -83,13 +121,19 @@ export function Riders({ station, src, timetable, offset, focus, show }: { stati
       tmp.s.setScalar(who.look.height ?? 1)
       tmp.m.compose(tmp.p, tmp.q, tmp.s)
       m.setMatrixAt(n, tmp.m)
+      if (Math.abs(at.z - pz) < 1.5 && Math.abs(at.x - focus.current.x) < 8 && Math.abs(at.y - focus.current.y) < 8) {
+        const who = tr.who
+        list.push({ id, x: at.x, y: at.y, z: at.z, walking: at.moving, person: () => personOf(who) })
+      }
       attrs.iPose.setXYZW(n, at.moving ? Math.sin(phase) * 0.45 : 0, who.look.backpack ? 1 : 0, who.look.longHair ? 1 : 0, 0)
       n++
     }
     m.count = n
+    near.current = list
     m.instanceMatrix.needsUpdate = true
     attrs.iPose.needsUpdate = true
   })
 
   return <instancedMesh ref={mesh} args={[geo, mat, MAX]} frustumCulled={false} />
 }
+

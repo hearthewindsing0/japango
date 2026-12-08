@@ -6,6 +6,9 @@ import { doorOpenings, gateBoxes, platformFrames, type Station, type StationFloo
 import type { Focus } from './World'
 import { platformView, view } from './input'
 import { Riders } from './PlatformRiders'
+import { crowdAttributes, crowdGeometry, crowdMaterial, packColor, randomLook } from './character'
+import { RoomPeople } from './interiors/RoomPeople'
+import type { Figure } from './interiors/people'
 import type { RiderSource } from './riders'
 import { patternedMaterial } from './patterns'
 import { clockText, departures, nextDepartures, tokyoNow, type Timetable } from './trains'
@@ -355,7 +358,7 @@ function Trains({ station, show, focus, clock }: { station: Station; show: boole
   const groups = useRef<(THREE.Group | null)[]>([])
   const bodyMat = useMemo(() => new THREE.MeshLambertMaterial({ color: '#d7dbe0' }), [])
   const stripeMat = useMemo(() => new THREE.MeshLambertMaterial({ color: station.line.colour }), [station])
-  const winMat = useMemo(() => new THREE.MeshLambertMaterial({ color: '#33414f' }), [])
+  const winMat = useMemo(() => new THREE.MeshLambertMaterial({ color: '#33414f', transparent: true, opacity: 0.4, depthWrite: false }), [])
   // Each track's train only shows between the track's ends.
   const clips = useMemo(
     () =>
@@ -464,12 +467,18 @@ function Trains({ station, show, focus, clock }: { station: Station; show: boole
         return (
           <group key={i} ref={(el) => void (groups.current[i] = el)} visible={false}>
             {doors[i] && <instancedMesh ref={(el) => void (doorMeshes.current[i] = el)} args={[doorGeo, mats[i].door, doors[i].at.length * 3]} frustumCulled={false} />}
+            <TrainFolk cars={cars} carLen={carLen} half={t.half} clip={clips[i]} />
             {Array.from({ length: cars }, (_, c) => {
               const x = -t.half + carLen * (c + 0.5)
               return (
                 <group key={c} position={[x, 0, 0]}>
-                  <mesh material={mats[i].body} position={[0, 1.7, 0]}>
-                    <boxGeometry args={[carLen - 0.5, 3.0, 2.8]} />
+                  {/* Body below and above the windows, so the people inside
+                      show through them. */}
+                  <mesh material={mats[i].body} position={[0, 1.025, 0]}>
+                    <boxGeometry args={[carLen - 0.5, 1.65, 2.8]} />
+                  </mesh>
+                  <mesh material={mats[i].body} position={[0, 2.925, 0]}>
+                    <boxGeometry args={[carLen - 0.5, 0.55, 2.8]} />
                   </mesh>
                   <mesh material={mats[i].stripe} position={[0, 1.15, 0]}>
                     <boxGeometry args={[carLen - 0.45, 0.25, 2.84]} />
@@ -485,6 +494,131 @@ function Trains({ station, show, focus, clock }: { station: Station; show: boole
       })}
     </>
   )
+}
+
+
+function seq(seed: number) {
+  let s = seed >>> 0 || 1
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296)
+}
+function seedOf(s: string) {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+/** Station staff (駅員): one by each row of ticket gates, at the end
+ *  where the window is, and one on each platform watching the trains.
+ *  You can talk to them. */
+function StationStaff({ station, ug, focus }: { station: Station; ug: Underground; focus: React.RefObject<Focus> }) {
+  const figures = useMemo(() => {
+    const out: Figure[] = []
+    const job = `station attendant (駅員) at ${station.nameEn} Station, ${station.line.en} (${station.line.operatorEn})`
+    const add = (key: string, x: number, y: number, z: number, fx: number, fy: number) => {
+      const at = ug.standCircle(x, y, z, 0.3)
+      if (!at || out.some((f) => Math.hypot(f.x - x, f.y - y) < 4)) return
+      const r = seq(seedOf(`${station.id}:${key}`))
+      const female = r() < 0.4
+      const look = { ...randomLook(r), shirt: '#2f3e5c', pants: '#1b1f27', bag: '#2f3e5c', backpack: false, longHair: female }
+      out.push({ key, x, y, z: at.z, fx, fy, look, role: 'stationStaff', female, job })
+    }
+    station.gates.forEach((g, i) => {
+      if (g.solid) return
+      // Just past the end of the row (where the window is), facing across
+      // it; a little to one side if a wall's in the way.
+      const before = out.length
+      for (const d of [0.9, 1.5, 2.3])
+        for (const side of [1, -1])
+          for (const off of [0, 1.0, -1.0]) {
+            if (out.length > before) break
+            const x = g.x + g.ax * side * (g.w / 2 + d) - g.ay * off
+            const y = g.y + g.ay * side * (g.w / 2 + d) + g.ax * off
+            add(`gate-${i}`, x, y, g.z, -g.ay, g.ax)
+          }
+    })
+    platformFrames(station).forEach((f) => {
+      // Toward one end, a little back from the edge, facing the track.
+      for (const along of [0.55, -0.55, 0.3]) {
+        const before = out.length
+        const d = f.edge + Math.min(1.4, f.width * 0.45)
+        add(`platform-${f.i}`, f.mx + f.ux * f.half * along + f.nx * d, f.my + f.uy * f.half * along + f.ny * d, f.z, -f.nx, -f.ny)
+        if (out.length > before) break
+      }
+    })
+    return out
+  }, [station, ug])
+  return <RoomPeople src={`staff:${station.id}`} figures={figures} focus={focus} />
+}
+
+/** People riding the train: standing and sitting along each car, seen
+ *  through the windows and the open doors, with the driver up front and
+ *  the conductor at the back. Same build as everyone else. */
+function TrainFolk({ cars, carLen, half, clip }: { cars: number; carLen: number; half: number; clip: THREE.Plane[] }) {
+  const PER = 7
+  const mat = useMemo(() => crowdMaterial(clip), [clip])
+  const { geo, n } = useMemo(() => {
+    const g = crowdGeometry(0.5)
+    const n = cars * PER + 2
+    const a = crowdAttributes(n)
+    g.setAttribute('iColorsA', a.iColorsA)
+    g.setAttribute('iColorsB', a.iColorsB)
+    g.setAttribute('iPose', a.iPose)
+    const r = seq(seedOf(`train:${cars}:${half}`))
+    const put = (k: number, shirt: string, pants: string, skin: string, hair: string, bag: string, back: boolean, long: boolean) => {
+      a.iColorsA.setXYZ(k, packColor(pants), packColor(shirt), packColor(skin))
+      a.iColorsB.setXYZ(k, packColor(hair), packColor(bag), 0)
+      a.iPose.setXYZW(k, 0, back ? 1 : 0, long ? 1 : 0, 0)
+    }
+    for (let k = 0; k < cars * PER; k++) {
+      const l = randomLook(r)
+      put(k, l.shirt, l.pants, l.skin, l.hair, l.bag, l.backpack, l.longHair)
+    }
+    // Crew: navy uniform.
+    for (const k of [cars * PER, cars * PER + 1]) put(k, '#22305a', '#1b1f27', '#eec19a', '#1a1412', '#22305a', false, false)
+    return { geo: g, n }
+  }, [cars, half])
+  useEffect(
+    () => () => {
+      geo.dispose()
+      mat.dispose()
+    },
+    [geo, mat],
+  )
+  const mesh = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const m = mesh.current
+    if (!m) return
+    const r = seq(seedOf(`seats:${cars}:${half}`))
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    const p = new THREE.Vector3()
+    const sc = new THREE.Vector3()
+    const mx = new THREE.Matrix4()
+    let k = 0
+    for (let c = 0; c < cars; c++) {
+      const x0 = -half + carLen * c
+      for (let j = 0; j < PER; j++) {
+        // Along the bench seats on either side, or standing in the aisle.
+        const sitting = j < 4
+        const side = j % 2 ? 1 : -1
+        const x = x0 + 1.2 + r() * (carLen - 2.4)
+        const z = sitting ? side * 1.0 : (r() - 0.5) * 0.9
+        p.set(x, sitting ? 0.75 : 1.1, z)
+        q.setFromAxisAngle(up, sitting ? (side > 0 ? Math.PI : 0) : r() * Math.PI * 2)
+        sc.setScalar(0.94 + r() * 0.1)
+        m.setMatrixAt(k++, mx.compose(p, q, sc))
+      }
+    }
+    // Driver at the front (trains run toward +x), conductor at the back.
+    for (const end of [1, -1]) {
+      p.set(end * (half - 0.9), 1.1, 0)
+      q.setFromAxisAngle(up, end > 0 ? Math.PI / 2 : -Math.PI / 2)
+      sc.setScalar(1)
+      m.setMatrixAt(k++, mx.compose(p, q, sc))
+    }
+    m.instanceMatrix.needsUpdate = true
+  }, [cars, carLen, half])
+  return <instancedMesh ref={mesh} args={[geo, mat, n]} frustumCulled={false} />
 }
 
 /** Hanging signs. They turn to face the camera and lean back a little,
@@ -1027,6 +1161,7 @@ export function Stations({ ug, focus, under, clock, riders }: { ug: Underground;
       {ug.stations.map((s) => (
         <Trains key={s.id} station={s} show={under} focus={focus} clock={clock} />
       ))}
+      {under && ug.stations.map((s) => <StationStaff key={s.id} station={s} ug={ug} focus={focus} />)}
       {riders &&
         ug.stations.map((s) => <Riders key={s.id} station={s} src={riders} timetable={clock.timetable} offset={clock.offset} focus={focus} show={under} />)}
       {!under && <ExitHoods stations={ug.stations} />}
