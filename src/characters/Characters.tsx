@@ -6,7 +6,7 @@ import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
 import { AVATAR_SCALE, AvatarFigure } from '../game/AvatarFigure'
 import { Person3D } from '../game/people3d/Person3D'
-import { MODEL_STYLES, type ModelStyle } from '../game/people3d/styles'
+import { BODY_TYPES, MODEL_STYLES, type ModelStyle } from '../game/people3d/styles'
 import { Button, UiRoot } from '../ui'
 import { registerTools } from './webmcp'
 
@@ -18,7 +18,7 @@ import { registerTools } from './webmcp'
 //  - in `bun run dev`, saving man.glb / woman.glb (e.g. Ctrl+S in Blender with
 //    scripts/characters/blender_autoexport.py) reloads the model here.
 // Settings stay in localStorage. URL: ?ui=0 hides the panel,
-// ?shot=face|torso|styles, ?style=<MODEL_STYLES id>, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
+// ?shot=face|torso|styles|bodies, ?style=<MODEL_STYLES id>, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
 
 const params = new URLSearchParams(location.search)
 const KEY = 'nakanaka.playground'
@@ -42,7 +42,7 @@ export interface Settings {
   clip: string
   speed: number
   scrub: number | null
-  shot: 'full' | 'face' | 'torso' | 'styles'
+  shot: 'full' | 'face' | 'torso' | 'styles' | 'bodies'
   /** MODEL_STYLES id: which kind of model, from blocky toy to realistic. */
   modelStyle: string
   spin: boolean
@@ -81,7 +81,7 @@ function initial(): Settings {
   const expr = params.get('expr') as Expression | null
   if (expr && expr in EXPRESSIONS) s = { ...s, expression: expr, face: null }
   const shot = params.get('shot')
-  if (shot === 'face' || shot === 'torso' || shot === 'styles') s = { ...s, shot }
+  if (shot === 'face' || shot === 'torso' || shot === 'styles' || shot === 'bodies') s = { ...s, shot }
   const ms = params.get('style')
   if (ms && MODEL_STYLES.some((m) => m.id === ms)) s = { ...s, modelStyle: ms }
   if (params.get('talk') === '1') s = { ...s, talking: true }
@@ -163,6 +163,46 @@ function Lineup({ s, target }: { s: Settings; target: [number, number, number] }
   )
 }
 
+/** One row, so no body hides another. */
+const row = (i: number): [number, number, number] => [(i - 4.5) * 0.52, 0, 0]
+
+/** The 10 candidate body types (chibi anime heads), side by side. */
+function BodyLineup({ s, target }: { s: Settings; target: [number, number, number] }) {
+  const [labels, setLabels] = useState(false)
+  useEffect(() => setLabels(true), [])
+  const g = s.avatar.gender
+  const url = g === 'woman' ? '/characters/chibi-woman.glb' : '/characters/chibi-man.glb'
+  const types = BODY_TYPES[g]
+  return (
+    <>
+      <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
+      <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
+      <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
+      {types.map((t, i) => {
+        const k = t.legs
+        // Longer legs push the feet down; lift the person to stand on the floor.
+        const lift = 0.875 * 1.1 * (k - 1)
+        const [x, y, z] = row(i)
+        return (
+          <group key={t.en} position={[x, y + lift, z]}>
+            <Suspense fallback={null}>
+              <Person3D url={url} avatar={s.avatar} parts={['HeadMesh', 'Face', 'Hair_' + s.avatar.hair, 'Body_b' + i, 'Shoes']} bones={{ LeftUpLeg: [1, k, 1], RightUpLeg: [1, k, 1], LeftLeg: [1, k, 1], RightLeg: [1, k, 1] }} expression={s.expression} castShadow={false} />
+            </Suspense>
+          </group>
+        )
+      })}
+      {labels && <Html />}
+      {labels &&
+        types.map((t, i) => (
+          <Html key={'l' + t.en} position={[row(i)[0], 2.0, 0]} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap', fontSize: 13, color: '#3a3330', background: '#fffaf0cc', padding: '1px 6px', borderRadius: 6 }}>
+            <b>{i + 1}</b> {t.en}
+          </Html>
+        ))}
+      <OrbitControls makeDefault target={target} />
+    </>
+  )
+}
+
 function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: string | null; gesture: Clip | null; gestureKey: number; onInfo: (i: Info) => void }) {
   const gap = 0
   const m = styleOf(s.modelStyle)
@@ -186,6 +226,7 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
   }
   const target: [number, number, number] = s.shot === 'face' ? [gap, faceY(m, s.avatar), 0] : s.shot === 'torso' ? [gap, 1.15, 0] : s.shot === 'styles' ? [0, 1.15 * hs, 0.25] : [0, 1.0, 0]
   if (s.shot === 'styles') return <Lineup s={s} target={target} />
+  if (s.shot === 'bodies') return <BodyLineup s={s} target={[0, 1.0, 0]} />
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
@@ -304,7 +345,9 @@ export function Characters() {
       ? { position: [gx + 1.2, 1.3, 2.2] as [number, number, number], fov: 30 }
       : s.shot === 'face'
         ? { position: [gx, faceY(style, s.avatar) + 0.02, style.id === 'toy' ? 2.4 : 1.2] as [number, number, number], fov: 30 }
-        : s.shot === 'styles'
+        : s.shot === 'bodies'
+          ? { position: [0, 1.15, 7.6] as [number, number, number], fov: 21 }
+          : s.shot === 'styles'
           ? { position: [0, 1.3 * hs, 6.2] as [number, number, number], fov: 30 }
         : { position: [0, 1.45, 5.6] as [number, number, number], fov: 32 }
   const gestureClips = new Set(GESTURES.map((g) => g.clip as string))
@@ -462,9 +505,9 @@ export function Characters() {
             </Section>
 
             <Section title="View">
-              {(['full', 'face', 'torso', 'styles'] as const).map((v) => (
+              {(['full', 'face', 'torso', 'styles', 'bodies'] as const).map((v) => (
                 <Button key={v} size="sm" aria-pressed={s.shot === v} onClick={() => set({ shot: v })}>
-                  {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : v === 'torso' ? 'Torso' : 'All 10 styles'}
+                  {({ full: 'Full body', face: 'Face', torso: 'Torso', styles: 'All 10 styles', bodies: 'All body types' } as const)[v]}
                 </Button>
               ))}
               <Button size="sm" aria-pressed={s.spin} onClick={() => set({ spin: !s.spin })}>

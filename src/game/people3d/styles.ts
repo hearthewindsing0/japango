@@ -36,3 +36,33 @@ export const MODEL_STYLES: ModelStyle[] = [
   { id: 'semi', ja: 'セミリアル', en: 'Semi-real', note: 'Real proportions and faces, plain matte shading.', file: by('real-man', 'real-woman'), shading: 'lambert', outline: 0 },
   { id: 'real', ja: 'リアル', en: 'Realistic', note: 'Real proportions with skin, cloth and eye shading.', file: by('real-man', 'real-woman'), shading: 'physical', outline: 0 },
 ]
+
+/** Candidate body types (build_base.py BODY_TYPES, same order), built into
+ *  the chibi anime models as Body_b0..Body_b9 with `--bodies`. `legs` is a
+ *  leg length (bone size along the leg). */
+export const BODY_TYPES: Record<Gender, { en: string; legs: number }[]> = {
+  woman: [
+    { en: 'Petite', legs: 0.94 },
+    { en: 'Slim model', legs: 1.07 },
+    { en: 'Hourglass', legs: 1 },
+    { en: 'Athletic', legs: 1.02 },
+    { en: 'Curvy', legs: 1 },
+    { en: 'Pear', legs: 0.98 },
+    { en: 'Tall elegant', legs: 1.12 },
+    { en: 'Soft round', legs: 0.95 },
+    { en: 'Classic anime', legs: 1.08 },
+    { en: 'Chibi doll', legs: 0.86 },
+  ],
+  man: [
+    { en: 'Lean', legs: 1 },
+    { en: 'Athletic V', legs: 1.03 },
+    { en: 'Muscular hero', legs: 1.03 },
+    { en: 'Stocky', legs: 0.93 },
+    { en: 'Tall slim', legs: 1.12 },
+    { en: 'Dad bod', legs: 0.97 },
+    { en: 'Bishounen', legs: 1.08 },
+    { en: 'Heavyweight', legs: 0.98 },
+    { en: 'Swimmer', legs: 1.02 },
+    { en: 'Chibi buddy', legs: 0.86 },
+  ],
+}

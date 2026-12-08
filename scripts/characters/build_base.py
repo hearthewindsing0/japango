@@ -497,6 +497,149 @@ def body_variant(name, material, keys=None, **kw):
     return ob
 
 
+# ---------------------------------------------------------------- body types
+# `--bodies` adds Body_b0..Body_b9 to the model: candidate body types for
+# the playground's "All body types" view. Each is the body as one fused,
+# smooth surface (tubes unioned by a voxel remesh) instead of tubes that
+# poke through each other, with simple sportswear on it so the shape
+# reads. Lengths (legs) are bone sizes at runtime (src/characters).
+
+BODY_BASE = dict(sh=1.0, chest=1.0, bust=0.0, pecs=0.0, waist=1.0, hips=1.0, butt=0.0, belly=0.0, thigh=1.0, calf=1.0, arm=1.0, fore=1.0, neck=1.0, delt=0.0, hand=1.0)
+BODY_TYPES = {
+    'female': [
+        ('Petite', dict(sh=0.92, chest=0.94, bust=0.6, waist=0.95, hips=0.98, thigh=0.95, calf=0.95, arm=0.9, fore=0.9, neck=0.95, hand=0.9)),
+        ('Slim model', dict(sh=0.95, chest=0.92, bust=0.5, waist=0.86, hips=0.95, thigh=0.88, calf=0.9, arm=0.85, fore=0.85, neck=0.92)),
+        ('Hourglass', dict(bust=1.4, waist=0.82, hips=1.12, butt=0.6, thigh=1.05)),
+        ('Athletic', dict(sh=1.06, chest=1.02, bust=0.7, waist=0.92, hips=1.0, butt=0.5, thigh=1.08, calf=1.06, arm=1.05, delt=0.5)),
+        ('Curvy', dict(bust=1.6, waist=0.95, hips=1.2, butt=0.9, thigh=1.18, calf=1.08, arm=1.08, belly=0.2)),
+        ('Pear', dict(sh=0.9, chest=0.92, bust=0.6, waist=0.9, hips=1.2, butt=0.8, thigh=1.15)),
+        ('Tall elegant', dict(sh=0.96, bust=0.9, waist=0.85, hips=1.02, thigh=0.95, calf=0.92, arm=0.88, fore=0.88, neck=0.92)),
+        ('Soft round', dict(sh=0.98, chest=1.08, bust=1.2, waist=1.12, hips=1.12, belly=0.7, butt=0.5, thigh=1.16, calf=1.1, arm=1.15, fore=1.1, neck=1.08)),
+        ('Classic anime', dict(sh=0.9, chest=0.9, bust=1.0, waist=0.78, hips=1.08, thigh=0.95, calf=0.84, arm=0.8, fore=0.8, neck=0.85, hand=0.85)),
+        ('Chibi doll', dict(sh=0.94, chest=1.04, bust=0.3, waist=1.05, hips=1.0, belly=0.3, thigh=1.05, calf=1.05, arm=1.0, fore=1.0, hand=0.95)),
+    ],
+    'male': [
+        ('Lean', dict(sh=0.95, chest=0.92, waist=0.92, hips=0.95, thigh=0.9, calf=0.92, arm=0.88, fore=0.9, neck=0.92)),
+        ('Athletic V', dict(sh=1.12, chest=1.05, pecs=0.6, waist=0.88, hips=0.95, thigh=1.05, calf=1.04, arm=1.08, fore=1.05, delt=0.6)),
+        ('Muscular hero', dict(sh=1.22, chest=1.15, pecs=1.2, waist=0.95, hips=1.0, butt=0.3, thigh=1.18, calf=1.15, arm=1.3, fore=1.2, neck=1.2, delt=1.0)),
+        ('Stocky', dict(sh=1.1, chest=1.12, waist=1.1, hips=1.08, belly=0.3, thigh=1.15, calf=1.12, arm=1.15, fore=1.12, neck=1.15)),
+        ('Tall slim', dict(sh=0.98, chest=0.94, waist=0.9, hips=0.94, thigh=0.9, calf=0.9, arm=0.9, fore=0.9)),
+        ('Dad bod', dict(sh=1.02, chest=1.08, pecs=0.2, waist=1.18, hips=1.08, belly=1.0, thigh=1.08, calf=1.02, arm=1.05, fore=1.02, neck=1.1)),
+        ('Bishounen', dict(sh=0.92, chest=0.9, waist=0.85, hips=0.92, thigh=0.88, calf=0.86, arm=0.82, fore=0.82, neck=0.86, hand=0.9)),
+        ('Heavyweight', dict(sh=1.2, chest=1.22, pecs=0.6, waist=1.28, hips=1.18, belly=1.2, butt=0.4, thigh=1.3, calf=1.22, arm=1.35, fore=1.25, neck=1.3, delt=0.6, hand=1.1)),
+        ('Swimmer', dict(sh=1.2, chest=1.04, pecs=0.4, waist=0.85, hips=0.92, thigh=1.0, calf=0.96, arm=1.02, fore=1.0, delt=0.8)),
+        ('Chibi buddy', dict(sh=1.0, chest=1.08, waist=1.08, hips=1.04, belly=0.4, thigh=1.08, calf=1.08, arm=1.05, fore=1.05)),
+    ],
+}
+
+
+def body_type_tubes(fem, q):
+    """Tubes for one body type (q = BODY_BASE overrides), hands excluded."""
+    tubes = []
+    torso = [
+        (0.835, 0.135 * q['hips'] + 0.03 * fem, 0.1 + 0.012 * q['butt'], 0.004 * q['butt']),
+        (0.9, 0.143 * q['hips'] + 0.034 * fem, 0.106 + 0.02 * q['butt'], 0.012 * q['butt']),
+        (1.0, 0.134 * q['waist'] - 0.024 * fem, 0.09 * q['waist'] + 0.035 * q['belly'], -0.025 * q['belly']),
+        (1.08, 0.148 * q['chest'] * q['waist'] ** 0.4 - 0.026 * fem, 0.096 * q['chest'] + 0.02 * q['belly'], -0.012 * q['belly']),
+        (1.17, 0.172 * q['sh'] * q['chest'] ** 0.5 - 0.038 * fem, 0.104 * q['chest'], -0.004),
+        (1.235, 0.176 * q['sh'] - 0.046 * fem, 0.094 * q['chest'], 0.004),
+        (1.29, 0.11 * q['sh'] - 0.012 * fem, 0.074, 0.008),
+    ]
+    tv, tf = tube([((0, dy, z), rx, ry) for z, rx, ry, dy in torso], seg=32, sub=6, cap0=0.5, cap1=0.3)
+    for v in tv:
+        if v.y < 0.03:
+            front = smoothstep(0.03, -0.06, v.y)
+            if fem and q['bust']:
+                dz = v.z - 1.15
+                dz = dz / (0.06 if dz > 0 else 0.044)
+                dx = (abs(v.x) - 0.064) / 0.058
+                v.y -= q['bust'] * 0.036 * front * math.exp(-(dx * dx + dz * dz))
+            if q['pecs']:
+                dz = (v.z - 1.175) / 0.05
+                dx = (abs(v.x) - 0.07) / 0.07
+                v.y -= q['pecs'] * 0.014 * front * math.exp(-(dx * dx + dz * dz))
+    tubes.append((tv, tf))
+    k = q['neck']
+    tubes.append(tube([((0, 0.008, 1.26), (0.062 - 0.012 * fem) * k, (0.058 - 0.008 * fem) * k), ((0, 0.01, 1.35), (0.054 - 0.012 * fem) * k, (0.052 - 0.01 * fem) * k), ((0, 0.012, 1.44), 0.048 * k, 0.048 * k)], seg=16, sub=3, cap0=0.3, cap1=0.3))
+    for side in (1, -1):
+        sh, el, wr, tip = arm_points(side)
+        a, f = q['arm'], q['fore']
+        d = 1 - 0.14 * fem
+        tubes.append(tube([
+            (Vector((0.13 * side, 0.004, 1.245)), 0.066 * a * d, 0.064 * a * d),
+            (sh, (0.064 + 0.012 * q['delt']) * a * d, (0.062 + 0.01 * q['delt']) * a * d),
+            (sh + (el - sh) * 0.45, 0.054 * a * d, 0.056 * a * d),
+            (el, 0.044 * a * d, 0.045 * a * d),
+            (el + (wr - el) * 0.35, 0.046 * f * d, 0.042 * f * d),
+            (wr, 0.031 * f * d, 0.027 * f * d),
+        ], seg=18, sub=4, cap0=0.4, cap1=0.5))
+        hip, knee, ankle, ball, toe = leg_points(side)
+        t, c = q['thigh'], q['calf']
+        tubes.append(tube([
+            (hip + Vector((-0.02 * side, 0, 0.0)), (0.082 + 0.012 * fem) * t, (0.088 + 0.01 * fem) * t),
+            (hip + Vector((-0.006 * side, -0.004, -0.06)), (0.086 + 0.014 * fem) * t, (0.09 + 0.008 * fem) * t),
+            ((hip + knee) / 2 + Vector((0, -0.008, 0)), (0.074 + 0.006 * fem) * t, (0.078 + 0.004 * fem) * t),
+            (knee + Vector((0, 0, 0.03)), 0.056 * c, 0.058 * c),
+            (knee + (ankle - knee) * 0.3 + Vector((0, 0.012, 0)), (0.058 - 0.004 * fem) * c, (0.064 - 0.004 * fem) * c),
+            (knee + (ankle - knee) * 0.75, (0.042 - 0.003 * fem) * c, (0.044 - 0.003 * fem) * c),
+            (ankle + Vector((0, 0, 0.02)), 0.036 * c ** 0.5, 0.038 * c ** 0.5),
+        ], seg=20, sub=4, cap0=0.3, cap1=0.6))
+    return tubes
+
+
+def body_type(name, fem, q, skin, top, bottom):
+    q = {**BODY_BASE, **q}
+    verts, faces = [], []
+    for vs, fs in body_type_tubes(fem, q):
+        o = len(verts)
+        verts += vs
+        faces += [tuple(i + o for i in f) for f in fs]
+    ob = mesh_object(name, verts, faces, skin)
+    # One surface: union the tubes, smooth the joins, thin it out.
+    rm = ob.modifiers.new('remesh', 'REMESH')
+    rm.mode = 'VOXEL'
+    rm.voxel_size = 0.0065
+    sm = ob.modifiers.new('smooth', 'SMOOTH')
+    sm.factor = 0.6
+    sm.iterations = 8
+    dc = ob.modifiers.new('decimate', 'DECIMATE')
+    dc.ratio = 0.16
+    ob = bake(ob, name)
+    # Hands stay separate (the remesh would melt the thumbs).
+    hv, hf = body_parts(fem=fem, parts=('hands',))
+    hands = mesh_object('hands', [v * 1 for v in hv], hf, skin)
+    if q['hand'] != 1.0:
+        for side in (1, -1):
+            wr = arm_points(side)[2]
+            for v in hands.data.vertices:
+                if (v.co.x > 0) == (side > 0):
+                    v.co = wr + (v.co - wr) * q['hand']
+    # Clean hem lines for the sportswear: cut the surface at each edge.
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for z in (0.7, 0.97) + ((1.07, 1.215) if fem else ()):
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob = join([ob, hands], name)
+    # Sportswear so the shape reads: shorts, and a top for women.
+    ob.data.materials.append(top)
+    ob.data.materials.append(bottom)
+    ti, bi = len(ob.data.materials) - 2, len(ob.data.materials) - 1
+    for p in ob.data.polygons:
+        c = p.center
+        if abs(c.x) > 0.2:  # arms
+            continue
+        if 0.7 < c.z < 0.97:
+            p.material_index = bi
+        elif fem and 1.07 < c.z < 1.215:
+            p.material_index = ti
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    return ob
+
+
 # ---------------------------------------------------------------- head & face
 
 
@@ -1539,6 +1682,13 @@ def main():
             skin_to(ob, rig, fixed={'Spine2': 1.0})
         else:
             skin_to(ob, rig, allow=[b for b in BODY_BONES if b not in ('Head',)], sigma=0.03 if name.startswith('Top') else 0.018)
+    if GENDER and '--bodies' in argv:
+        fem = 1.0 if GENDER == 'female' else 0.0
+        top, bottom = mat('top', '#e5484d', 0.85), mat('bottom', '#2b3445', 0.85)
+        for i, (label, q) in enumerate(BODY_TYPES[GENDER]):
+            ob = body_type(f'Body_b{i}', fem, q, skin, top, bottom)
+            skin_to(ob, rig, allow=[b for b in BODY_BONES if b != 'Head'])
+            print('  body type', i, label, len(ob.data.vertices), 'verts')
     extras = make_extras()
     for name, ob in extras.items():
         if name != 'Backpack':
