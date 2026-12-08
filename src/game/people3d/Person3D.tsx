@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { HEIGHT_SCALE, type Avatar } from '../avatar'
+import type { Shading } from './styles'
 import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type FaceKey } from './expressions'
 
 // A modeled person: one rigged body from public/characters/base.glb with
@@ -46,6 +47,9 @@ export interface PersonProps {
    *  [x, y, z] scales along the bone's own axes (y runs along the bone). */
   bones?: Record<string, number | [number, number, number]>
   timeScale?: number
+  /** How it is drawn (styles.ts): shading and an ink outline in meters. */
+  shading?: Shading
+  outline?: number
   /** Told what the loaded model has (clip names, face keys, parts). */
   onInfo?: (info: { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }) => void
   /** Read every frame instead of the props above, for people the game
@@ -122,14 +126,57 @@ function paintFor(a: Avatar): Record<string, string> {
 /** Face features are unlit decals; the rest takes light like the diorama. */
 const DECALS = new Set(['eye', 'sclera', 'iris', 'pupil', 'eyeShine', 'brow', 'mouth', 'tongue', 'blush', 'sweat'])
 
-function makeMaterial(name: string, color: string): THREE.Material {
+/** Three flat tones for cel shading. */
+let toonRamp: THREE.DataTexture | null = null
+function ramp() {
+  if (!toonRamp) {
+    toonRamp = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 185, 185, 185, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat)
+    toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter
+    toonRamp.needsUpdate = true
+  }
+  return toonRamp
+}
+
+const EYES = new Set(['sclera', 'iris', 'pupil', 'teeth'])
+
+function makeMaterial(name: string, color: string, shading: Shading = 'lambert'): THREE.Material {
+  const lit = shading === 'standard' || shading === 'physical'
+  if (lit && EYES.has(name)) return new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 })
   if (DECALS.has(name)) {
     const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     if (name === 'blush') Object.assign(m, { transparent: true, opacity: 0.75, depthWrite: false })
     if (name === 'sweat') Object.assign(m, { transparent: true, opacity: 0.9 })
     return m
   }
+  if (shading === 'toon') return new THREE.MeshToonMaterial({ color, gradientMap: ramp() })
+  if (shading === 'standard') return new THREE.MeshStandardMaterial({ color, roughness: name === 'hair' ? 0.55 : 0.75 })
+  if (shading === 'physical') {
+    if (name === 'skin' || name === 'lips') return new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ff9a7a') })
+    if (name === 'hair') return new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, sheen: 0.6, sheenRoughness: 0.35, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.4) })
+    return new THREE.MeshPhysicalMaterial({ color, roughness: 0.85, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25) })
+  }
   return new THREE.MeshLambertMaterial({ color })
+}
+
+/** Ink outline: the mesh again, pushed out along its normals and drawn
+ *  back faces only (the inverted hull trick). Shares skeleton and morphs. */
+function outlineOf(mesh: THREE.Mesh, thickness: number): THREE.Mesh {
+  const mat = new THREE.MeshBasicMaterial({ color: '#241c18', side: THREE.BackSide })
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position) + normalize(normal) * ${thickness.toFixed(5)};`)
+  }
+  mat.customProgramCacheKey = () => 'outline' + thickness
+  const sk = mesh as THREE.SkinnedMesh
+  const o = sk.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat)
+  if (sk.isSkinnedMesh) (o as THREE.SkinnedMesh).bind(sk.skeleton, sk.bindMatrix)
+  o.position.copy(mesh.position)
+  o.quaternion.copy(mesh.quaternion)
+  o.scale.copy(mesh.scale)
+  o.morphTargetInfluences = mesh.morphTargetInfluences
+  o.morphTargetDictionary = mesh.morphTargetDictionary
+  o.frustumCulled = false
+  o.name = mesh.name + '_ink'
+  return o
 }
 
 /** Vowels of a kana line, for lip shapes. */
@@ -157,7 +204,7 @@ const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dre
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, onInfo }: PersonProps) {
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'lambert', outline = 0, onInfo }: PersonProps) {
   const gltf = useGLTF(url ?? MODEL_FOR[avatar.gender] ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
   const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {
@@ -200,13 +247,23 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     const paint = { ...paintFor(avatar), ...paintOver }
     const made = new Map<string, THREE.Material>()
     const mat = (name: string) => {
-      if (!made.has(name)) made.set(name, makeMaterial(name, paint[name] ?? '#ff00ff'))
+      if (!made.has(name)) made.set(name, makeMaterial(name, paint[name] ?? '#ff00ff', shading))
       return made.get(name)!
     }
     for (const { mesh, part, mats } of meshes) {
       mesh.visible = on.has(part)
       mesh.material = mats.length > 1 ? mats.map(mat) : mat(mats[0])
       mesh.castShadow = castShadow && part !== 'Face'
+    }
+    // Ink outlines on everything shown but the face decals.
+    const inks: THREE.Mesh[] = []
+    if (outline > 0) {
+      for (const { mesh, part, mats } of meshes) {
+        if (!mesh.visible || part === 'Face' || mats.every((n) => DECALS.has(n) || EYES.has(n))) continue
+        const o = outlineOf(mesh, outline / PERSON_SCALE)
+        mesh.parent?.add(o)
+        inks.push(o)
+      }
     }
     // Build: body shape keys on the body and the clothes over it.
     const fem = avatar.gender === 'woman' ? 1 : 0
@@ -217,9 +274,15 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
       if (d.sturdy !== undefined) w[d.sturdy] = shape?.sturdy ?? (avatar.build === 'sturdy' ? 1 : 0)
       if (d.slim !== undefined) w[d.slim] = shape?.slim ?? (avatar.build === 'slim' ? 1 : 0)
     }
-    return () => made.forEach((m) => m.dispose())
+    return () => {
+      made.forEach((m) => m.dispose())
+      for (const o of inks) {
+        o.removeFromParent()
+        ;(o.material as THREE.Material).dispose()
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim])
+  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim, shading, outline])
 
   // Body animation: idle/talk/walk loops, one-shot gestures on top.
   const state = useRef({ base: '' as Clip | '', gesture: null as THREE.AnimationAction | null })

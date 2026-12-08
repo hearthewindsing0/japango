@@ -1,10 +1,12 @@
-import { ContactShadows, OrbitControls } from '@react-three/drei'
+import { ContactShadows, Html, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_SCALE, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar, type Choice } from '../game/avatar'
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
-import { MODEL_FOR, Person3D } from '../game/people3d/Person3D'
+import { AVATAR_SCALE, AvatarFigure } from '../game/AvatarFigure'
+import { Person3D } from '../game/people3d/Person3D'
+import { MODEL_STYLES, type ModelStyle } from '../game/people3d/styles'
 import { Button, UiRoot } from '../ui'
 import { registerTools } from './webmcp'
 
@@ -16,7 +18,7 @@ import { registerTools } from './webmcp'
 //  - in `bun run dev`, saving man.glb / woman.glb (e.g. Ctrl+S in Blender with
 //    scripts/characters/blender_autoexport.py) reloads the model here.
 // Settings stay in localStorage. URL: ?ui=0 hides the panel,
-// ?shot=face|torso, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
+// ?shot=face|torso|styles, ?style=<MODEL_STYLES id>, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
 
 const params = new URLSearchParams(location.search)
 const KEY = 'nakanaka.playground'
@@ -40,7 +42,9 @@ export interface Settings {
   clip: string
   speed: number
   scrub: number | null
-  shot: 'full' | 'face' | 'torso'
+  shot: 'full' | 'face' | 'torso' | 'styles'
+  /** MODEL_STYLES id: which kind of model, from blocky toy to realistic. */
+  modelStyle: string
   spin: boolean
 }
 
@@ -59,6 +63,7 @@ const DEFAULTS: Settings = {
   speed: 1,
   scrub: null,
   shot: 'full',
+  modelStyle: 'anime',
   spin: false,
 }
 
@@ -76,7 +81,9 @@ function initial(): Settings {
   const expr = params.get('expr') as Expression | null
   if (expr && expr in EXPRESSIONS) s = { ...s, expression: expr, face: null }
   const shot = params.get('shot')
-  if (shot === 'face' || shot === 'torso') s = { ...s, shot }
+  if (shot === 'face' || shot === 'torso' || shot === 'styles') s = { ...s, shot }
+  const ms = params.get('style')
+  if (ms && MODEL_STYLES.some((m) => m.id === ms)) s = { ...s, modelStyle: ms }
   if (params.get('talk') === '1') s = { ...s, talking: true }
   if (params.get('walk') === '1') s = { ...s, clip: 'Walk' }
   return s
@@ -95,8 +102,70 @@ function Spin({ on, children }: { on: boolean; children: React.ReactNode }) {
 
 type Info = { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }
 
-function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: string; gesture: Clip | null; gestureKey: number; onInfo: (i: Info) => void }) {
+/** Where the face is, per model style (for the face camera). */
+export function faceY(m: ModelStyle, a: Avatar) {
+  const hs = HEIGHT_SCALE[a.height]
+  const woman = a.gender === 'woman'
+  const y: Record<string, number> = { toy: 1.45, chibi: 1.66, 'chibi-anime': 1.66, anime: 1.63, 'anime-cel': 1.63, 'anime-tall': 1.58 }
+  if (m.id.startsWith('real') || m.id === 'film' || m.id === 'semi') return (woman ? 1.58 : 1.71) * hs + (m.id === 'film' ? 0.02 : 0)
+  return (y[m.id] ?? 1.63) * hs
+}
+
+export const styleOf = (id: string) => MODEL_STYLES.find((m) => m.id === id) ?? MODEL_STYLES[3]
+
+/** One person in a model style: the toy figure or a Person3D. */
+function StyledPerson({ m, s, url, ...rest }: { m: ModelStyle; s: Settings; url: string | null } & Partial<React.ComponentProps<typeof Person3D>>) {
+  if (!url) return (
+    <group scale={AVATAR_SCALE * 0.8}>
+      <AvatarFigure avatar={s.avatar} />
+    </group>
+  )
+  const bones = { ...(rest.bones ?? {}) } as Record<string, number | [number, number, number]>
+  for (const [k, v] of Object.entries(m.bones ?? {})) bones[k] = (typeof bones[k] === 'number' ? (bones[k] as number) : 1) * v
+  return <Person3D url={url} avatar={s.avatar} expression={s.expression} face={s.face ?? undefined} talking={s.talking} say={s.say} {...rest} bones={bones} shading={m.shading} outline={m.outline} />
+}
+
+/** Back row stands higher, front row lower and closer. */
+const spot = (i: number): [number, number, number] => [((i % 5) - 2) * 0.62, -Math.floor(i / 5) * 0.75, Math.floor(i / 5) * 0.5]
+
+/** Every model style side by side, like a class photo, to pick a direction. */
+function Lineup({ s, target }: { s: Settings; target: [number, number, number] }) {
+  // Labels mount after the first frame: an Html made in the very first
+  // render can miss the canvas's container and never show.
+  const [labels, setLabels] = useState(false)
+  useEffect(() => setLabels(true), [])
+  return (
+    <>
+      <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
+      <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
+      <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
+      {MODEL_STYLES.map((m, i) => {
+        const url = m.file ? m.file(s.avatar.gender) : null
+        return (
+          <group key={m.id} position={spot(i)}>
+            <Suspense fallback={null}>
+              <StyledPerson m={m} s={s} url={url} castShadow={false} />
+            </Suspense>
+          </group>
+        )
+      })}
+      {/* The first Html in this scene never shows up (seen in headless
+          Chromium); an empty one takes that spot. */}
+      {labels && <Html />}
+      {labels &&
+        MODEL_STYLES.map((m, i) => (
+          <Html key={'l' + m.id} position={[spot(i)[0], spot(i)[1] + 1.95, spot(i)[2]]} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap', fontSize: 13, color: '#3a3330', background: '#fffaf0cc', padding: '1px 6px', borderRadius: 6 }}>
+            <b>{i + 1}</b> {m.en}
+          </Html>
+        ))}
+      <OrbitControls makeDefault target={target} />
+    </>
+  )
+}
+
+function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: string | null; gesture: Clip | null; gestureKey: number; onInfo: (i: Info) => void }) {
   const gap = 0
+  const m = styleOf(s.modelStyle)
   const hs = HEIGHT_SCALE[s.avatar.height]
   const pose = params.get('pose')
   const freeze = pose ? { clip: pose as Clip, t: Number(params.get('t') ?? 0.5) } : s.scrub !== null ? { clip: s.clip as Clip, t: s.scrub } : undefined
@@ -115,7 +184,8 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
     'LeftLeg': arm(s.legs),
     'RightLeg': arm(s.legs),
   }
-  const target: [number, number, number] = s.shot === 'face' ? [gap, 1.51 * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : [0, 1.0, 0]
+  const target: [number, number, number] = s.shot === 'face' ? [gap, faceY(m, s.avatar), 0] : s.shot === 'torso' ? [gap, 1.15, 0] : s.shot === 'styles' ? [0, 1.15 * hs, 0.25] : [0, 1.0, 0]
+  if (s.shot === 'styles') return <Lineup s={s} target={target} />
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
@@ -126,13 +196,12 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
       <group position={[gap, 0, 0]}>
         <Spin on={s.spin}>
           <Suspense fallback={null}>
-            <Person3D
+            <StyledPerson
               key={url + (freeze ? ':f' : '')}
+              m={m}
+              s={s}
               url={url}
               freeze={freeze}
-              avatar={s.avatar}
-              expression={s.expression}
-              face={s.face ?? undefined}
               shape={s.shape ?? undefined}
               bones={bones}
               timeScale={s.speed}
@@ -178,8 +247,9 @@ export function Characters() {
     hot.on('characters:changed', on)
     return () => hot.off?.('characters:changed', on)
   }, [])
-  const file = MODEL_FOR[s.avatar.gender]
-  const url = dropped?.url ?? (version ? `${file}?v=${version}` : file)
+  const style = styleOf(s.modelStyle)
+  const file = style.file ? style.file(s.avatar.gender) : null
+  const url = dropped?.url ?? (file ? (version ? `${file}?v=${version}` : file) : null)
   const load = (f: File | undefined) => {
     if (!f || !/\.(glb|gltf)$/i.test(f.name)) return
     if (dropped) URL.revokeObjectURL(dropped.url)
@@ -233,7 +303,9 @@ export function Characters() {
     s.shot === 'torso'
       ? { position: [gx + 1.2, 1.3, 2.2] as [number, number, number], fov: 30 }
       : s.shot === 'face'
-        ? { position: [gx, 1.53 * hs, 1.2] as [number, number, number], fov: 30 }
+        ? { position: [gx, faceY(style, s.avatar) + 0.02, style.id === 'toy' ? 2.4 : 1.2] as [number, number, number], fov: 30 }
+        : s.shot === 'styles'
+          ? { position: [0, 1.3 * hs, 6.2] as [number, number, number], fov: 30 }
         : { position: [0, 1.45, 5.6] as [number, number, number], fov: 32 }
   const gestureClips = new Set(GESTURES.map((g) => g.clip as string))
   const loops = info.clips.filter((c) => !gestureClips.has(c))
@@ -255,7 +327,7 @@ export function Characters() {
       }}
     >
       <div style={{ position: 'absolute', top: 0, bottom: 0, right: 0, left: panel }}>
-        <Canvas key={s.shot + s.avatar.gender} shadows dpr={[1, 2]} camera={cam} gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping }}>
+        <Canvas key={s.shot + s.avatar.gender + style.id} shadows dpr={[1, 2]} camera={cam} gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping }}>
           <color attach="background" args={['#efe6d6']} />
           <Stage s={s} url={url} gesture={gesture} gestureKey={gestureKey} onInfo={setInfo} />
         </Canvas>
@@ -276,7 +348,7 @@ export function Characters() {
 
             <Section title="Model · モデル">
               <div style={{ fontSize: 13, lineHeight: 1.5, opacity: 0.9, width: '100%' }}>
-                {dropped ? <>Showing <b>{dropped.name}</b> (dropped file).</> : <>Showing <b>{file.split('/').pop()}</b>{import.meta.hot ? ', reloads when the file changes' : ''}.</>}
+                {dropped ? <>Showing <b>{dropped.name}</b> (dropped file).</> : <>Showing <b>{file ? file.split('/').pop() : 'the toy figure (no model file)'}</b>{import.meta.hot ? ', reloads when the file changes' : ''}.</>}
                 {reloadedAt && !dropped && <> Reloaded {reloadedAt}.</>}
                 <br />
                 {info.clips.length} clips · {info.faceKeys.length} face keys · {info.parts.length} parts · {info.bones.length} bones
@@ -295,6 +367,8 @@ export function Characters() {
             </Section>
 
             <Section title="Look · 見た目">
+              <Pick label="Style" choices={MODEL_STYLES.map((m, i) => ({ v: m.id, ja: `${i + 1} ${m.ja}`, en: m.en }))} value={style.id} onChange={(v) => set({ modelStyle: v })} />
+              <div style={{ fontSize: 12, opacity: 0.75, marginTop: -4 }}>{style.note}</div>
               <Pick label="Gender" choices={GENDERS} value={s.avatar.gender} onChange={(v) => set({ avatar: presetFor(v, { ...s.avatar, gender: v }) })} />
               <Pick label="Hair" choices={HAIRS} value={s.avatar.hair} onChange={(v) => setAvatar({ hair: v })} />
               <Pick label="Outfit" choices={OUTFITS} value={s.avatar.outfit} onChange={(v) => setAvatar({ outfit: v })} />
@@ -388,9 +462,9 @@ export function Characters() {
             </Section>
 
             <Section title="View">
-              {(['full', 'face', 'torso'] as const).map((v) => (
+              {(['full', 'face', 'torso', 'styles'] as const).map((v) => (
                 <Button key={v} size="sm" aria-pressed={s.shot === v} onClick={() => set({ shot: v })}>
-                  {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : 'Torso'}
+                  {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : v === 'torso' ? 'Torso' : 'All 10 styles'}
                 </Button>
               ))}
               <Button size="sm" aria-pressed={s.spin} onClick={() => set({ spin: !s.spin })}>

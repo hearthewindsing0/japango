@@ -1,5 +1,6 @@
 import { BUILDS, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar } from '../game/avatar'
 import { EXPRESSIONS, GESTURES, type Clip, type Expression } from '../game/people3d/expressions'
+import { MODEL_STYLES } from '../game/people3d/styles'
 import type { Settings } from './Characters'
 
 // WebMCP: the playground's controls as tools, so an AI agent in the browser
@@ -225,17 +226,19 @@ export function tools(api: PlaygroundApi): Tool[] {
     },
     {
       name: 'set_view',
-      description: 'Camera and stage: shot full|face|torso, turntable spins the character.',
+      description: 'Camera and stage: shot full|face|torso|styles, model style (blocky toy to realistic), turntable spins the character.',
       inputSchema: {
         type: 'object',
         properties: {
-          shot: { type: 'string', enum: ['full', 'face', 'torso'] },
+          shot: { type: 'string', enum: ['full', 'face', 'torso', 'styles'], description: 'styles = all 10 model styles side by side' },
+          modelStyle: { type: 'string', enum: MODEL_STYLES.map((m) => m.id), description: 'Kind of model, from blocky toy to realistic: ' + MODEL_STYLES.map((m) => `${m.id} (${m.note})`).join('; ') },
           turntable: { type: 'boolean' },
         },
       },
       execute: async (input) => {
         const p: Partial<Settings> = {}
-        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso') p.shot = input.shot
+        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso' || input.shot === 'styles') p.shot = input.shot
+        if (typeof input.modelStyle === 'string' && MODEL_STYLES.some((m) => m.id === input.modelStyle)) p.modelStyle = input.modelStyle
         if (typeof input.turntable === 'boolean') p.spin = input.turntable
         api.set(p)
         return { ok: true, view: describe(api).view }

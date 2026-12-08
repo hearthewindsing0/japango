@@ -46,6 +46,12 @@ WOMAN = GENDER == 'female'
 MAN = GENDER == 'male'
 # Anime proportions: a smaller head than the chibi base (about 6.5 heads).
 HEAD_SCALE = 0.84 if GENDER else 1.0
+# Overrides, for the style range (see src/game/people3d/styles.ts):
+# `--head 1.0 --out chibi-woman.glb` keeps the chibi head with anime faces.
+if '--head' in argv:
+    HEAD_SCALE = float(argv[argv.index('--head') + 1])
+if '--out' in argv:
+    OUT = os.path.join(ROOT, 'public', 'characters', argv[argv.index('--out') + 1])
 
 FPS = 30
 
