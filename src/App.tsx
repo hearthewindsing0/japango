@@ -28,7 +28,7 @@ import { Underground, type Station } from './game/station'
 import { Stations, boardRows, liveNote } from './game/Stations'
 import { useLiveTrains, useTimetable, type Timetable } from './game/trains'
 import { useRiders } from './game/riders'
-import { buildInteriors, type InteriorPlace } from './game/interior'
+import { buildInteriors, type Interior, type InteriorPlace } from './game/interior'
 import { donkiDoor } from './game/landmarks/DonQuijote'
 import { nactDoor } from './game/landmarks/Nact'
 import { starbucksDoor } from './game/landmarks/Midtown'
@@ -55,6 +55,7 @@ import { useStill } from './game/clean'
 import { Compass } from './game/Compass'
 import { PhoneMenu } from './game/PhoneMenu'
 import { PeoplePanel } from './game/PeopleWindow'
+import { StoryPeople } from './game/story/StoryPeople'
 import { PHONE_SHOP, PhoneShopPanel } from './game/PhoneShop'
 import { unreadTotal, usePhone } from './state/phone'
 import { Thumbstick } from './game/Thumbstick'
@@ -79,6 +80,9 @@ const VIA = { google: 'Google', apple: 'Apple', email: 'email link', passkey: 'p
 /** Onboarding, then the game: the title over the turning city, the
  *  character creator, walking up out of the station, then playing. */
 type Phase = 'title' | 'create' | 'arrive' | 'play'
+
+/** No walk-in places (yet): one array, so it doesn't change each render. */
+const NO_INTERIORS: Interior[] = []
 
 export default function App() {
   const [map, setMap] = useState<GameMap | null>(null)
@@ -647,6 +651,7 @@ export default function App() {
         {!under && <Discoveries map={map} tiles={tiles} found={found} />}
         <Toy>
           {ug && <Stations ug={ug} focus={focus} under={under} clock={trainClock} riders={riders} />}
+          {map && <StoryPeople map={map} interiors={ug?.interiors ?? NO_INTERIORS} focus={focus} />}
           {ug && ug.interiors.length > 0 && <Interiors interiors={ug.interiors} focus={focus} under={under} night={sky.night > 0.5} glasses={glasses} />}
         </Toy>
         {talk && !under && <Talkers talk={talk} voices={voices} rain={sky.rain > 0.2} />}

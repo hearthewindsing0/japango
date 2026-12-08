@@ -21,6 +21,7 @@ import { chatFace } from './people3d/mode'
 import { hush, speak, useListen } from './speech'
 import { useBag } from '../state/bag'
 import { styleOf } from './speech-style'
+import { ARCS, arcOf, finishBeat, liveBeat, storyCtx } from './story/engine'
 
 // Walking up to someone: a "Join the conversation" prompt (Space, or tap
 // it), then they greet you and you talk back. Say it out loud (hold V, or
@@ -114,6 +115,11 @@ export interface Chat {
   live?: boolean
   /** You swapped numbers this chat. */
   contact?: boolean
+  /** A story beat being played (story/engine.ts): which, and where in its
+   *  talk you are, with the sum of your choices' tone so far. */
+  story?: { arc: string; beat: string; node: string; tone: number }
+  /** A beat was played to its end (it already counted as a meeting). */
+  storyDone?: boolean
 }
 
 const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
@@ -145,8 +151,49 @@ export function startChat(near: Approachable | null) {
   talkHintSeen()
   const turn = Math.floor(Math.random() * 3)
   // Someone who knows you says so.
+  // Someone in a story, at their beat: the beat's talk instead.
+  const arc = arcOf(near.person.id)
+  const beat = arc && liveBeat(arc)
+  if (arc && beat) {
+    const node = typeof beat.start === 'string' ? beat.start : beat.start(storyCtx(arc))
+    const say = beat.nodes[node].say
+    setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line: say, turn, log: [{ who: 'npc', ja: say.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false, story: { arc: arc.id, beat: beat.id, node, tone: 0 } })
+    return
+  }
   const line = againLine(near.person, turn) ?? lineFor(near.person, 'greet', turn)
   setChat({ person: near.person, group: near.group, spots: near.spots(), step: 'greet', line, turn, log: [{ who: 'npc', ja: line.ja }], heard: null, thinking: false, error: null, warmth: 0, facts: [], suggest: '', out: null, quiet: false })
+}
+
+/** The reply choices in a story beat, right now. */
+function storyChoices(c: Chat) {
+  const arc = c.story && ARCS.find((a) => a.id === c.story!.arc)
+  const beat = arc?.beats[c.story!.beat]
+  const node = beat?.nodes[c.story!.node]
+  if (!arc || !beat || !node) return null
+  const ctx = storyCtx(arc)
+  return { arc, beat, choices: node.choices.filter((ch) => !ch.if || ch.if(ctx)) }
+}
+
+/** The player picks a reply in a story beat: on to the next line, or the
+ *  beat ends and its outcome happens. */
+function storyChoose(i: number) {
+  const c = useChat.getState().chat
+  const s = c && storyChoices(c)
+  const ch = s?.choices[i]
+  if (!c || !c.story || !s || !ch) return
+  const { arc, beat } = s
+  const log: Turn[] = [...c.log, { who: 'player', ja: ch.ja }]
+  const turn = c.turn + 1
+  const tone = c.story.tone + (ch.tone ?? 0)
+  const next = beat.nodes[ch.to]
+  if (next) {
+    setChat({ ...c, line: next.say, turn, log: [...log, { who: 'npc', ja: next.say.ja }], heard: { ja: ch.ja }, story: { ...c.story, node: ch.to, tone } })
+    return
+  }
+  const p = c.person
+  finishBeat(arc, beat, ch.to, tone, { name: `${p.family}${p.name}`, nameEn: p.nameEn, job: p.occupation, age: p.age })
+  const line = beat.outcomes[ch.to]?.say ?? lineFor(p, 'bye', turn)
+  setChat({ ...c, line, step: 'bye', turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja: ch.ja }, story: undefined, storyDone: true })
 }
 
 /** Leaves the conversation (Escape, goodbye).
@@ -157,6 +204,8 @@ export function endChat() {
   hush()
   setChat(null)
   if (!c.log.some((t) => t.who === 'player')) return false
+  // A finished beat has already counted (finishBeat).
+  if (c.storyDone) return true
   // Live replies say how you came across; a friendly scripted chat warms
   // them a little.
   meet(c.person.id, {
@@ -433,6 +482,7 @@ export function Approach({
   }
   const h = chat.heard
   // Compact: ask for a tip, ask how they are, or say goodbye; "more" for the rest.
+  const story = chat.story ? storyChoices(chat) : null
   const shown = compact && !more ? [0, 2, 4, ...(replies.length > REPLIES.length ? [REPLIES.length] : [])] : replies.map((_, i) => i)
   // Already used up when the chat starts: say so up front.
   const out = chat.out ?? (gameOn && !gameLive && !chat.quiet ? 'free-used' : null)
@@ -600,15 +650,26 @@ export function Approach({
               Say or type anything. For now they understand the questions below; with your own key they answer whatever you say.
             </p>
           )}
-          <ChoiceList
-            key={`${chat.step}:${chat.turn}`}
-            autoFocus={!typed}
-            numbered
-            subtle={compact}
-            items={shown.map((i) => replies[i]).map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
-            onChoose={(i) => choose(shown[i])}
-          />
-          {compact && !more && (
+          {story ? (
+            <ChoiceList
+              key={`story:${chat.story!.node}:${chat.turn}`}
+              autoFocus={!typed}
+              numbered
+              subtle={compact}
+              items={story.choices.map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
+              onChoose={storyChoose}
+            />
+          ) : (
+            <ChoiceList
+              key={`${chat.step}:${chat.turn}`}
+              autoFocus={!typed}
+              numbered
+              subtle={compact}
+              items={shown.map((i) => replies[i]).map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
+              onChoose={(i) => choose(shown[i])}
+            />
+          )}
+          {compact && !more && !story && (
             <button type="button" onClick={() => setMore(true)} className="self-start px-2 text-[0.8em] text-white/50 hover:text-white">
               もっと · more replies
             </button>
