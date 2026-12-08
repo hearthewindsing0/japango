@@ -1304,4 +1304,5 @@ def main():
     print('wrote', OUT, os.path.getsize(OUT) // 1024, 'KB')
 
 
-main()
+if __name__ == '__main__':
+    main()

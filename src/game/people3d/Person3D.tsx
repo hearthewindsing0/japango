@@ -14,6 +14,8 @@ import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type Face
 // materials and its animation mixer.
 
 export const MODEL_URL = '/characters/base.glb'
+/** Realistic people (scripts/characters/build_human.py), one rig per body. */
+export const MODEL_FOR = { man: '/characters/man.glb', woman: '/characters/woman.glb' } as const
 
 /** Drawn a little bigger than life, like the toys (character.ts TOY_SCALE). */
 export const PERSON_SCALE = 1.1
@@ -103,7 +105,11 @@ function paintFor(a: Avatar): Record<string, string> {
     trim: mix(a.top, '#ffffff', 0.7),
     shoes: a.outfit === 'tee' || a.outfit === 'hoodie' ? '#ece8df' : skirted ? (a.bottom === a.top ? '#3a3330' : shade(a.bottom, 0.6)) : '#3a3330',
     frame: '#2a2320',
-    eye: '#2b211d',
+    eye: '#120d0b',
+    iris: '#3b2a20',
+    sclera: '#f1ede4',
+    teeth: '#ece6d8',
+    lips: mix(a.skin, '#b8645c', 0.35),
     eyeShine: '#ffffff',
     mouth: '#6e3434',
     tongue: '#e27b7b',
@@ -151,7 +157,7 @@ const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dre
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
 export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, onInfo }: PersonProps) {
-  const gltf = useGLTF(url ?? MODEL_URL)
+  const gltf = useGLTF(url ?? MODEL_FOR[avatar.gender] ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
   const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {
     const root = cloneSkinned(gltf.scene) as THREE.Group
