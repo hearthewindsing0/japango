@@ -379,12 +379,14 @@ def body_parts(fem=0.0, sturdy=0.0, slim=0.0, parts=('torso', 'arms', 'legs', 'n
 
     if 'torso' in parts:
         prof = [
-            (hem, 0.158 + 0.02 * fem, 0.104 + 0.008 * fem, 0.0),
-            (0.92, 0.152 + 0.022 * fem, 0.106 + 0.01 * fem, 0.0),
-            (1.03, 0.13 - 0.016 * fem, 0.092 - 0.004 * fem, 0.0),
-            (1.13, 0.146 - 0.01 * fem, 0.1 + 0.016 * fem, -0.006 - 0.008 * fem),
-            (1.21, 0.156 - 0.018 * fem, 0.098 + 0.004 * fem, 0.0),
-            (1.27, 0.14 - 0.016 * fem, 0.086, 0.006),
+            # Men: narrow hips, straight waist, broad chest and shoulders
+            # (a V). fem=1 gives the hourglass the women had before.
+            (hem, 0.142 + 0.036 * fem, 0.104 + 0.008 * fem, 0.0),
+            (0.92, 0.142 + 0.032 * fem, 0.106 + 0.01 * fem, 0.0),
+            (1.03, 0.15 - 0.036 * fem, 0.096 - 0.008 * fem, 0.0),
+            (1.13, 0.172 - 0.036 * fem, 0.106 + 0.01 * fem, -0.006 - 0.008 * fem),
+            (1.21, 0.186 - 0.048 * fem, 0.104 - 0.002 * fem, 0.0),
+            (1.27, 0.172 - 0.048 * fem, 0.09 - 0.004 * fem, 0.006),
         ]
         ctrl = []
         for z, rx, ry, dy in prof:
@@ -393,25 +395,25 @@ def body_parts(fem=0.0, sturdy=0.0, slim=0.0, parts=('torso', 'arms', 'legs', 'n
             x_, y_ = r(rx, ry, core)
             ctrl.append(((0, dy, z), x_, y_))
         if hem > 0.84:
-            ctrl[0] = ((0, 0, hem), *r(0.155 + 0.02 * fem, 0.104, core))
+            ctrl[0] = ((0, 0, hem), *r(0.144 + 0.034 * fem, 0.104, core))
         # Shoulder line to the neck: a soft dome.
-        top = [((0, 0.008, 1.305), *r(0.085, 0.07, core))]
+        top = [((0, 0.008, 1.305), *r(0.1 - 0.015 * fem, 0.076 - 0.006 * fem, core))]
         if top_to == 'collar':
-            top = [((0, 0.008, 1.3), *r(0.09, 0.074))]
+            top = [((0, 0.008, 1.3), *r(0.104 - 0.014 * fem, 0.08 - 0.006 * fem))]
         tubes.append(tube(ctrl + top, seg=24, sub=5, cap0=0.06 if pad else 0.5, cap1=0.25))
     if 'pelvis' in parts:
-        tubes.append(tube([((0, 0, 0.84), *r(0.15 + 0.02 * fem, 0.102 + 0.008 * fem)), ((0, 0, 0.92), *r(0.148 + 0.022 * fem, 0.104 + 0.01 * fem)), ((0, 0, 1.0), *r(0.134 - 0.006 * fem, 0.095))], seg=24, sub=4, cap0=0.45, cap1=0.15))
+        tubes.append(tube([((0, 0, 0.84), *r(0.138 + 0.032 * fem, 0.102 + 0.008 * fem)), ((0, 0, 0.92), *r(0.138 + 0.032 * fem, 0.104 + 0.01 * fem)), ((0, 0, 1.0), *r(0.146 - 0.018 * fem, 0.097 - 0.002 * fem))], seg=24, sub=4, cap0=0.45, cap1=0.15))
     if 'neck' in parts:
-        tubes.append(tube([((0, 0.008, 1.27), 0.052, 0.052), ((0, 0.01, 1.35), 0.048 - 0.004 * fem, 0.048 - 0.004 * fem), ((0, 0.012, 1.43), 0.045 - 0.004 * fem, 0.045 - 0.004 * fem)], seg=14, sub=3, cap0=0.3, cap1=0.3))
+        tubes.append(tube([((0, 0.008, 1.27), 0.058 - 0.006 * fem, 0.056 - 0.004 * fem), ((0, 0.01, 1.35), 0.053 - 0.009 * fem, 0.052 - 0.008 * fem), ((0, 0.012, 1.43), 0.049 - 0.008 * fem, 0.049 - 0.008 * fem)], seg=14, sub=3, cap0=0.3, cap1=0.3))
     if 'arms' in parts:
         for side in (1, -1):
             sh, el, wr, tip = arm_points(side)
             s0 = Vector((0.125 * side, 0.004, 1.252))
-            ctrl = [(s0, *r(0.066, 0.066, core)), (sh, *r(0.066 - 0.008 * fem, 0.064 - 0.008 * fem, 0.5 + 0.5 * core)), ((sh + el) / 2, *r(0.056 - 0.007 * fem, 0.055 - 0.006 * fem))]
+            ctrl = [(s0, *r(0.072 - 0.006 * fem, 0.07 - 0.004 * fem, core)), (sh, *r(0.072 - 0.014 * fem, 0.068 - 0.012 * fem, 0.5 + 0.5 * core)), ((sh + el) / 2, *r(0.06 - 0.011 * fem, 0.058 - 0.009 * fem))]
             if arm_to == 'sleeve':
                 tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.12))
                 continue
-            ctrl += [(el, *r(0.047 - 0.005 * fem, 0.046 - 0.005 * fem)), (el + (wr - el) * 0.45, *r(0.044 - 0.005 * fem, 0.041 - 0.005 * fem))]
+            ctrl += [(el, *r(0.049 - 0.007 * fem, 0.048 - 0.007 * fem)), (el + (wr - el) * 0.45, *r(0.047 - 0.008 * fem, 0.043 - 0.007 * fem))]
             if arm_to == 'cuff':
                 ctrl.append((wr - (wr - el).normalized() * 0.02, *r(0.036 - 0.004 * fem, 0.034 - 0.004 * fem)))
                 tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.15))
@@ -774,9 +776,10 @@ def make_hair(styles=None):
     out = {}
 
     def short(n):
-        return hairline_mix(n, fringe_line(n, 0.37, 0.07, 6), lerp(-0.45, -0.05, smoothstep(-0.2, 0.25, -n.y)))
+        # A men's cut: fringe off the brow, sides above the ears, short back.
+        return hairline_mix(n, fringe_line(n, 0.44, 0.05, 6), lerp(-0.34, 0.16, smoothstep(-0.25, 0.2, -n.y)))
 
-    out['short'] = hair_shell('Hair_short', hair, short, lambda n: 0.016 + 0.012 * max(0, n.z))
+    out['short'] = hair_shell('Hair_short', hair, short, lambda n: 0.01 + 0.02 * max(0, n.z))
     out['buzz'] = hair_shell('Hair_buzz', hair, lambda n: hairline_mix(n, 0.5, lerp(-0.4, 0.1, smoothstep(-0.2, 0.3, -n.y))), 0.005)
 
     def spiky_t(n):
@@ -788,9 +791,9 @@ def make_hair(styles=None):
     out['spiky'] = hair_shell('Hair_spiky', hair, short, spiky_t)
 
     def side(n):
-        return hairline_mix(n, 0.38 + 0.24 * n.x / 0.8 + 0.04 * abs(math.sin(math.atan2(n.x, -n.y) * 3)), lerp(-0.45, -0.05, smoothstep(-0.2, 0.25, -n.y)))
+        return hairline_mix(n, 0.38 + 0.24 * n.x / 0.8 + 0.04 * abs(math.sin(math.atan2(n.x, -n.y) * 3)), lerp(-0.34, 0.16, smoothstep(-0.25, 0.2, -n.y)))
 
-    out['side'] = hair_shell('Hair_side', hair, side, lambda n: 0.018 + 0.018 * max(0, n.z) + 0.012 * max(0, -n.x) * max(0, n.z))
+    out['side'] = hair_shell('Hair_side', hair, side, lambda n: 0.012 + 0.022 * max(0, n.z) + 0.012 * max(0, -n.x) * max(0, n.z))
 
     def bob(n):
         return hairline_mix(n, fringe_line(n, 0.31, 0.05, 7), -0.78, 0.5, 0.62)
@@ -837,28 +840,70 @@ def make_clothes(rig):
     out['Pants'] = body_variant('Pants', bottom, pad=0.006, parts=('legs', 'pelvis'))
     out['Shorts'] = body_variant('Shorts', bottom, pad=0.006, parts=('legs', 'pelvis'), leg_to='knee')
 
-    # Skirt and dress: a flared cone from the waist, weighted to hips + thighs.
-    def skirt(name, material, z0, z1, r0, r1):
-        verts, faces = [], []
-        seg, rings = 40, 8
+    # Skirt and dress: fitted to the body from the waist over the hips (so
+    # it follows the feminine/sturdy/slim keys), then draping down and
+    # flaring out from the widest point of the hips.
+    def skirt_rings(z0, z1, flare, fem=0.0, sturdy=0.0, slim=0.0, rings=14, seg=40, pad=0.01):
+        """Per ring, per angle: the body's outline there (its support in that
+        direction, so thighs never poke through), kept from shrinking below
+        the hips (cloth hangs), plus a flare that grows toward the hem."""
+        # Outline of a top (tee padding), so the skirt sits over it: tucked in.
+        vs, _ = body_parts(fem, sturdy, slim, parts=('torso', 'legs', 'pelvis'), pad=0.008)
+        dirs = [(math.cos(2 * math.pi * i / seg), math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+        out_r = []
+        prev = [0.0] * seg
+        widest, hip_z = 0.0, None
         for r in range(rings + 1):
-            t = r / rings
-            z = lerp(z0, z1, t)
-            rad = lerp(r0, r1, t**0.8)
-            for s in range(seg):
-                a = 2 * math.pi * s / seg
-                verts.append((math.cos(a) * rad, math.sin(a) * rad * 0.78, z))
-        for r in range(rings):
-            for s in range(seg):
-                a, b = r * seg + s, r * seg + (s + 1) % seg
-                faces.append((a, b, b + seg, a + seg))
-        ob = mesh_object(name, verts, faces, material)
-        sol = ob.modifiers.new('sol', 'SOLIDIFY')
-        sol.thickness = 0.008
-        return bake(ob, name)
+            z = lerp(z0, z1, (r / rings) ** 1.15)
+            band = [v for v in vs if abs(v[2] - z) < 0.014]
+            sup = [max((v[0] * dx + v[1] * dy for v in band), default=0.0) for dx, dy in dirs]
+            if sup[0] >= widest:
+                widest, hip_z = sup[0], z
+            # Below the widest point of the hips the cloth only hangs down.
+            cur = [max(a, b) for a, b in zip(sup, prev)] if hip_z is not None and z < hip_z else sup
+            prev = cur
+            drop = 0.0 if hip_z is None else max(0.0, hip_z - z)
+            k = flare * smoothstep(0.0, 1.0, drop / max(0.01, hip_z - z1)) if hip_z is not None else 0.0
+            out_r.append((z, [c + pad + k for c in cur]))
+        return out_r, dirs
 
-    out['Skirt'] = skirt('Skirt', bottom, 0.97, 0.6, 0.165, 0.23)
-    out['Dress_skirt'] = skirt('Dress_skirt', top, 0.93, 0.52, 0.17, 0.245)
+    def skirt(name, material, z0, z1, flare, seg=40, thick=0.008):
+        def geo(**kw):
+            rs, dirs = skirt_rings(z0, z1, flare, seg=seg, **kw)
+            verts = []
+            for layer in (0, 1):
+                for z, rad in rs:
+                    for (dx, dy), rr in zip(dirs, rad):
+                        verts.append((dx * (rr - thick * layer), dy * (rr - thick * layer), z))
+            return verts
+
+        n = 0
+        faces = []
+        rings = len(skirt_rings(z0, z1, flare, seg=seg)[0])
+        lay = rings * seg
+        for r in range(rings - 1):
+            for i in range(seg):
+                a, b = r * seg + i, r * seg + (i + 1) % seg
+                faces.append((a, b, b + seg, a + seg))
+                faces.append((lay + a + seg, lay + b + seg, lay + b, lay + a))
+        for r in (0, rings - 1):
+            for i in range(seg):
+                a, b = r * seg + i, r * seg + (i + 1) % seg
+                faces.append((a, lay + a, lay + b, b) if r else (b, lay + b, lay + a, a))
+        ob = mesh_object(name, geo(), faces, material)
+        ob.shape_key_add(name='Basis', from_mix=False)
+        for key, args in BUILD_KEYS.items():
+            sk = ob.shape_key_add(name=key, from_mix=False)
+            sk.value = 0.0
+            for i, v in enumerate(geo(**args)):
+                sk.data[i].co = v
+        for p in ob.data.polygons:
+            p.use_smooth = True
+        ob.data.update()
+        return ob
+
+    out['Skirt'] = skirt('Skirt', bottom, 1.0, 0.6, 0.06)
+    out['Dress_skirt'] = skirt('Dress_skirt', top, 0.95, 0.52, 0.075)
 
     # Hood (on the upper back), collar, shirt placket, hoodie strings.
     out['Hood'] = ellipsoid('Hood', (0, 0.1, 1.29), (0.13, 0.065, 0.065), top, 24, 14, shape=lambda n: 1 + 0.2 * max(0, n.z))
@@ -1220,7 +1265,7 @@ def main():
             def w(co):
                 side = 'Left' if co.x > 0 else 'Right'
                 k = smoothstep(0.95, 0.62, co.z) * min(1, abs(co.x) / 0.08)
-                return {'Hips': 1 - k * 0.6, side + 'UpLeg': k * 0.6}
+                return {'Hips': 1 - k * 0.7, side + 'UpLeg': k * 0.7}
 
             skin_to(ob, rig, fixed=w)
         elif name == 'Shoes':
