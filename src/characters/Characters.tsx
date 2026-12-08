@@ -6,7 +6,7 @@ import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
 import { AVATAR_SCALE, AvatarFigure } from '../game/AvatarFigure'
 import { Person3D } from '../game/people3d/Person3D'
-import { BODY_TYPES, MODEL_STYLES, type ModelStyle } from '../game/people3d/styles'
+import { BODY_TYPES, MATERIAL_LOOKS, MODEL_STYLES, type ModelStyle } from '../game/people3d/styles'
 import { Button, UiRoot } from '../ui'
 import { registerTools } from './webmcp'
 
@@ -18,7 +18,7 @@ import { registerTools } from './webmcp'
 //  - in `bun run dev`, saving man.glb / woman.glb (e.g. Ctrl+S in Blender with
 //    scripts/characters/blender_autoexport.py) reloads the model here.
 // Settings stay in localStorage. URL: ?ui=0 hides the panel,
-// ?shot=face|torso|styles|bodies, ?style=<MODEL_STYLES id>, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
+// ?shot=face|torso|styles|bodies|looks, ?style=<MODEL_STYLES id>, ?material=<MATERIAL_LOOKS id>, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
 
 const params = new URLSearchParams(location.search)
 const KEY = 'nakanaka.playground'
@@ -42,7 +42,9 @@ export interface Settings {
   clip: string
   speed: number
   scrub: number | null
-  shot: 'full' | 'face' | 'torso' | 'styles' | 'bodies'
+  shot: 'full' | 'face' | 'torso' | 'styles' | 'bodies' | 'looks'
+  /** MATERIAL_LOOKS id: how skin, hair and clothes are shaded ('matte' = the style's own). */
+  material: string
   /** MODEL_STYLES id: which kind of model, from blocky toy to realistic. */
   modelStyle: string
   spin: boolean
@@ -64,6 +66,7 @@ const DEFAULTS: Settings = {
   scrub: null,
   shot: 'full',
   modelStyle: 'anime',
+  material: 'matte',
   spin: false,
 }
 
@@ -81,7 +84,9 @@ function initial(): Settings {
   const expr = params.get('expr') as Expression | null
   if (expr && expr in EXPRESSIONS) s = { ...s, expression: expr, face: null }
   const shot = params.get('shot')
-  if (shot === 'face' || shot === 'torso' || shot === 'styles' || shot === 'bodies') s = { ...s, shot }
+  if (shot === 'face' || shot === 'torso' || shot === 'styles' || shot === 'bodies' || shot === 'looks') s = { ...s, shot }
+  const mat = params.get('material')
+  if (mat && MATERIAL_LOOKS.some((l) => l.id === mat)) s = { ...s, material: mat }
   const ms = params.get('style')
   if (ms && MODEL_STYLES.some((m) => m.id === ms)) s = { ...s, modelStyle: ms }
   if (params.get('talk') === '1') s = { ...s, talking: true }
@@ -122,7 +127,9 @@ function StyledPerson({ m, s, url, ...rest }: { m: ModelStyle; s: Settings; url:
   )
   const bones = { ...(rest.bones ?? {}) } as Record<string, number | [number, number, number]>
   for (const [k, v] of Object.entries(m.bones ?? {})) bones[k] = (typeof bones[k] === 'number' ? (bones[k] as number) : 1) * v
-  return <Person3D url={url} avatar={s.avatar} expression={s.expression} face={s.face ?? undefined} talking={s.talking} say={s.say} {...rest} bones={bones} shading={m.shading} outline={m.outline} />
+  const look = MATERIAL_LOOKS.find((l) => l.id === s.material)
+  const drawn = look && look.id !== 'matte' ? { shading: 'anime' as const, outline: look.line, anime: look } : { shading: m.shading, outline: m.outline }
+  return <Person3D url={url} avatar={s.avatar} expression={s.expression} face={s.face ?? undefined} talking={s.talking} say={s.say} {...rest} bones={bones} {...drawn} />
 }
 
 /** Back row stands higher, front row lower and closer. */
@@ -203,6 +210,43 @@ function BodyLineup({ s, target }: { s: Settings; target: [number, number, numbe
   )
 }
 
+/** Body types picked for comparing materials: Hourglass and Athletic V. */
+const LOOK_BODY = { woman: 2, man: 1 } as const
+const lookSpot = (i: number): [number, number, number] => [(i - (MATERIAL_LOOKS.length - 1) / 2) * 0.62, 0, 0]
+
+/** One chibi anime person in every material look, side by side. */
+function LooksLineup({ s, target }: { s: Settings; target: [number, number, number] }) {
+  const [labels, setLabels] = useState(false)
+  useEffect(() => setLabels(true), [])
+  const g = s.avatar.gender
+  const url = g === 'woman' ? '/characters/chibi-woman.glb' : '/characters/chibi-man.glb'
+  const b = LOOK_BODY[g]
+  const k = BODY_TYPES[g][b].legs
+  const lift = 0.875 * 1.1 * (k - 1)
+  return (
+    <>
+      <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
+      <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
+      <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
+      {MATERIAL_LOOKS.map((l, i) => (
+        <group key={l.id} position={[lookSpot(i)[0], lift, 0]}>
+          <Suspense fallback={null}>
+            <Person3D url={url} avatar={s.avatar} parts={['HeadMesh', 'Face', 'Hair_' + s.avatar.hair, 'Body_b' + b, 'Shoes']} bones={{ LeftUpLeg: [1, k, 1], RightUpLeg: [1, k, 1], LeftLeg: [1, k, 1], RightLeg: [1, k, 1] }} expression={s.expression} castShadow={false} {...(l.id === 'matte' ? {} : { shading: 'anime' as const, outline: l.line, anime: l })} />
+          </Suspense>
+        </group>
+      ))}
+      {labels && <Html />}
+      {labels &&
+        MATERIAL_LOOKS.map((l, i) => (
+          <Html key={'l' + l.id} position={[lookSpot(i)[0], 2.0, 0]} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap', fontSize: 13, color: '#3a3330', background: '#fffaf0cc', padding: '1px 6px', borderRadius: 6 }}>
+            <b>{String.fromCharCode(65 + i)}</b> {l.en}
+          </Html>
+        ))}
+      <OrbitControls makeDefault target={target} />
+    </>
+  )
+}
+
 function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: string | null; gesture: Clip | null; gestureKey: number; onInfo: (i: Info) => void }) {
   const gap = 0
   const m = styleOf(s.modelStyle)
@@ -227,6 +271,7 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
   const target: [number, number, number] = s.shot === 'face' ? [gap, faceY(m, s.avatar), 0] : s.shot === 'torso' ? [gap, 1.15, 0] : s.shot === 'styles' ? [0, 1.15 * hs, 0.25] : [0, 1.0, 0]
   if (s.shot === 'styles') return <Lineup s={s} target={target} />
   if (s.shot === 'bodies') return <BodyLineup s={s} target={[0, 1.0, 0]} />
+  if (s.shot === 'looks') return <LooksLineup s={s} target={[0, 1.0, 0]} />
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
@@ -347,6 +392,8 @@ export function Characters() {
         ? { position: [gx, faceY(style, s.avatar) + 0.02, style.id === 'toy' ? 2.4 : 1.2] as [number, number, number], fov: 30 }
         : s.shot === 'bodies'
           ? { position: [0, 1.15, 7.6] as [number, number, number], fov: 21 }
+          : s.shot === 'looks'
+          ? { position: [0, 1.1, 6.2] as [number, number, number], fov: 22 }
           : s.shot === 'styles'
           ? { position: [0, 1.3 * hs, 6.2] as [number, number, number], fov: 30 }
         : { position: [0, 1.45, 5.6] as [number, number, number], fov: 32 }
@@ -412,6 +459,7 @@ export function Characters() {
             <Section title="Look · 見た目">
               <Pick label="Style" choices={MODEL_STYLES.map((m, i) => ({ v: m.id, ja: `${i + 1} ${m.ja}`, en: m.en }))} value={style.id} onChange={(v) => set({ modelStyle: v })} />
               <div style={{ fontSize: 12, opacity: 0.75, marginTop: -4 }}>{style.note}</div>
+              <Pick label="Material" choices={MATERIAL_LOOKS.map((l, i) => ({ v: l.id, ja: String.fromCharCode(65 + i), en: l.en }))} value={s.material} onChange={(v) => set({ material: v })} />
               <Pick label="Gender" choices={GENDERS} value={s.avatar.gender} onChange={(v) => set({ avatar: presetFor(v, { ...s.avatar, gender: v }) })} />
               <Pick label="Hair" choices={HAIRS} value={s.avatar.hair} onChange={(v) => setAvatar({ hair: v })} />
               <Pick label="Outfit" choices={OUTFITS} value={s.avatar.outfit} onChange={(v) => setAvatar({ outfit: v })} />
@@ -505,9 +553,9 @@ export function Characters() {
             </Section>
 
             <Section title="View">
-              {(['full', 'face', 'torso', 'styles', 'bodies'] as const).map((v) => (
+              {(['full', 'face', 'torso', 'styles', 'bodies', 'looks'] as const).map((v) => (
                 <Button key={v} size="sm" aria-pressed={s.shot === v} onClick={() => set({ shot: v })}>
-                  {({ full: 'Full body', face: 'Face', torso: 'Torso', styles: 'All 10 styles', bodies: 'All body types' } as const)[v]}
+                  {({ full: 'Full body', face: 'Face', torso: 'Torso', styles: 'All 10 styles', bodies: 'All body types', looks: 'All materials' } as const)[v]}
                 </Button>
               ))}
               <Button size="sm" aria-pressed={s.spin} onClick={() => set({ spin: !s.spin })}>

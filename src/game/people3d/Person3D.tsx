@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { HEIGHT_SCALE, type Avatar } from '../avatar'
-import type { Shading } from './styles'
+import type { AnimeLook, Shading } from './styles'
 import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type FaceKey } from './expressions'
 
 // A modeled person: one rigged body from public/characters/base.glb with
@@ -50,6 +50,8 @@ export interface PersonProps {
   /** How it is drawn (styles.ts): shading and an ink outline in meters. */
   shading?: Shading
   outline?: number
+  /** Settings for shading 'anime' (styles.ts MATERIAL_LOOKS). */
+  anime?: AnimeLook
   /** Told what the loaded model has (clip names, face keys, parts). */
   onInfo?: (info: { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }) => void
   /** Read every frame instead of the props above, for people the game
@@ -139,7 +141,79 @@ function ramp() {
 
 const EYES = new Set(['sclera', 'iris', 'pupil', 'teeth'])
 
-function makeMaterial(name: string, color: string, shading: Shading = 'lambert'): THREE.Material {
+const WARM = new Set(['skin', 'lips'])
+
+/** The shadow tone a part is multiplied by: warm pink on skin, cool violet
+ *  on cloth and hair, as anime paints them. */
+function shadowTint(name: string, a: AnimeLook) {
+  const d = a.depth
+  const gray = new THREE.Color(1 - d * 0.8, 1 - d * 0.8, 1 - d * 0.8)
+  const hued = WARM.has(name) ? new THREE.Color(1 - d * 0.45, 1 - d * 0.95, 1 - d * 0.85) : new THREE.Color(1 - d * 0.95, 1 - d * 0.9, 1 - d * 0.6)
+  return gray.lerp(hued, a.hue)
+}
+
+/** Anime shading: shadow shapes from the key light (the first directional
+ *  light) with a set edge and softness, hue-shifted shadow tones, a light
+ *  rim around the silhouette and a cel shine. */
+function animeMaterial(name: string, color: string, a: AnimeLook, head = false): THREE.Material {
+  const m = new THREE.MeshLambertMaterial({ color })
+  // Faces stay lit (anime keeps shadow off the face but at its very edge),
+  // and soft-edged so the low-poly head shows no blotches.
+  const u = {
+    uEdge: { value: head ? a.edge - 0.45 : a.edge + 0.12 },
+    uSoft: { value: Math.max(a.soft, head ? 0.12 : 0.05) },
+    uHair: { value: name === 'hair' ? 1 : 0 },
+    uShadow: { value: shadowTint(name, a) },
+    uRim: { value: a.rim },
+    uSpec: { value: name === 'hair' ? a.spec : WARM.has(name) ? a.spec * 0.35 : a.spec * 0.15 },
+    uSpecPow: { value: name === 'hair' ? 24 : 60 },
+  }
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'uniform float uEdge, uSoft, uRim, uSpec, uSpecPow, uHair;\nuniform vec3 uShadow;\nvoid main() {')
+      .replace(
+        '#include <opaque_fragment>',
+        `#if NUM_DIR_LIGHTS > 0
+        vec3 aL = directionalLights[0].direction;
+        vec3 aC = directionalLights[0].color;
+        #else
+        vec3 aL = normalize(vec3(0.3, 0.8, 0.5));
+        vec3 aC = vec3(1.0);
+        #endif
+        vec3 aN = normalize(normal);
+        vec3 aV = normalize(vViewPosition);
+        float aT = smoothstep(uEdge - uSoft, uEdge + uSoft, dot(aN, aL));
+        // A touch more saturation: tone mapping washes flat colors out.
+        vec3 aBase = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 1.2), 0.0);
+        vec3 aCol = mix(aBase * uShadow, aBase, aT);
+        float aRim = smoothstep(0.55, 0.75, 1.0 - max(dot(aN, aV), 0.0)) * uRim * (0.3 + 0.7 * aT);
+        aCol += mix(aBase, vec3(1.0), 0.65) * aRim * 0.45;
+        vec3 aH = normalize(aL + aV);
+        float aS = smoothstep(0.55, 0.6, pow(max(dot(aN, aH), 0.0), uSpecPow)) * uSpec * aT * (1.0 - uHair);
+        aCol += vec3(1.0, 0.97, 0.92) * aS * 0.3;
+        // Hair: the anime "angel ring", a band of shine around the crown.
+        float aRing = smoothstep(0.3, 0.4, aN.y) * (1.0 - smoothstep(0.58, 0.68, aN.y)) * smoothstep(0.2, 0.5, dot(aN, aV));
+        aCol += mix(aBase, vec3(0.85, 0.8, 0.9), 0.5) * aRing * uSpec * uHair * 0.6;
+        // Keep the scene's light level (day, night) without its shading;
+        // 0.74 matches the matte look's brightness after tone mapping.
+        float aLevel = 0.74 * clamp(max(max(aC.r, aC.g), aC.b) / 2.3, 0.35, 1.2);
+        outgoingLight = aCol * aLevel;
+        #include <opaque_fragment>`,
+      )
+  }
+  m.customProgramCacheKey = () => 'anime'
+  return m
+}
+
+/** A part's own darker color, for colored line art. */
+function lineTone(name: string, color: string) {
+  const c = new THREE.Color(color).multiplyScalar(0.42)
+  return WARM.has(name) ? c.lerp(new THREE.Color('#7a3030'), 0.35) : c
+}
+
+function makeMaterial(name: string, color: string, shading: Shading = 'lambert', anime?: AnimeLook, head = false): THREE.Material {
+  if (shading === 'anime' && anime && !DECALS.has(name) && !EYES.has(name)) return animeMaterial(name, color, anime, head)
   const lit = shading === 'standard' || shading === 'physical'
   if (lit && EYES.has(name)) return new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 })
   if (DECALS.has(name)) {
@@ -160,12 +234,16 @@ function makeMaterial(name: string, color: string, shading: Shading = 'lambert')
 
 /** Ink outline: the mesh again, pushed out along its normals and drawn
  *  back faces only (the inverted hull trick). Shares skeleton and morphs. */
-function outlineOf(mesh: THREE.Mesh, thickness: number): THREE.Mesh {
-  const mat = new THREE.MeshBasicMaterial({ color: '#241c18', side: THREE.BackSide })
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position) + normalize(normal) * ${thickness.toFixed(5)};`)
+function outlineOf(mesh: THREE.Mesh, thickness: number, colors: string[] = ['#241c18']): THREE.Mesh {
+  const ink = (color: string) => {
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide })
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position) + normalize(normal) * ${thickness.toFixed(5)};`)
+    }
+    mat.customProgramCacheKey = () => 'outline' + thickness
+    return mat
   }
-  mat.customProgramCacheKey = () => 'outline' + thickness
+  const mat = colors.length > 1 ? colors.map(ink) : ink(colors[0])
   const sk = mesh as THREE.SkinnedMesh
   const o = sk.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat)
   if (sk.isSkinnedMesh) (o as unknown as THREE.SkinnedMesh).bind(sk.skeleton, sk.bindMatrix)
@@ -204,7 +282,7 @@ const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dre
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'lambert', outline = 0, onInfo }: PersonProps) {
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'lambert', outline = 0, anime, onInfo }: PersonProps) {
   const gltf = useGLTF(url ?? MODEL_FOR[avatar.gender] ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
   const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {
@@ -246,13 +324,15 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     const on = parts ? new Set(parts) : partsFor(avatar)
     const paint = { ...paintFor(avatar), ...paintOver }
     const made = new Map<string, THREE.Material>()
-    const mat = (name: string) => {
-      if (!made.has(name)) made.set(name, makeMaterial(name, paint[name] ?? '#ff00ff', shading))
-      return made.get(name)!
+    const mat = (name: string, head = false) => {
+      const key = head ? name + '@head' : name
+      if (!made.has(key)) made.set(key, makeMaterial(name, paint[name] ?? '#ff00ff', shading, anime, head))
+      return made.get(key)!
     }
     for (const { mesh, part, mats } of meshes) {
       mesh.visible = on.has(part)
-      mesh.material = mats.length > 1 ? mats.map(mat) : mat(mats[0])
+      const head = part === 'HeadMesh'
+      mesh.material = mats.length > 1 ? mats.map((n) => mat(n, head)) : mat(mats[0], head)
       mesh.castShadow = castShadow && part !== 'Face'
     }
     // Ink outlines on everything shown but the face decals.
@@ -260,7 +340,8 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     if (outline > 0) {
       for (const { mesh, part, mats } of meshes) {
         if (!mesh.visible || part === 'Face' || mats.every((n) => DECALS.has(n) || EYES.has(n))) continue
-        const o = outlineOf(mesh, outline / PERSON_SCALE)
+        const inkColors = anime?.toneLine ? mats.map((n) => '#' + lineTone(n, paint[n] ?? '#888888').getHexString()) : undefined
+        const o = outlineOf(mesh, outline / PERSON_SCALE, inkColors)
         mesh.parent?.add(o)
         inks.push(o)
       }
@@ -282,7 +363,7 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim, shading, outline])
+  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim, shading, outline, anime?.id])
 
   // Body animation: idle/talk/walk loops, one-shot gestures on top.
   const state = useRef({ base: '' as Clip | '', gesture: null as THREE.AnimationAction | null })

@@ -230,14 +230,14 @@ export function tools(api: PlaygroundApi): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          shot: { type: 'string', enum: ['full', 'face', 'torso', 'styles', 'bodies'], description: 'styles = all 10 model styles side by side; bodies = the 10 candidate body types' },
+          shot: { type: 'string', enum: ['full', 'face', 'torso', 'styles', 'bodies', 'looks'], description: 'styles = all 10 model styles side by side; bodies = the 10 candidate body types; looks = every material look' },
           modelStyle: { type: 'string', enum: MODEL_STYLES.map((m) => m.id), description: 'Kind of model, from blocky toy to realistic: ' + MODEL_STYLES.map((m) => `${m.id} (${m.note})`).join('; ') },
           turntable: { type: 'boolean' },
         },
       },
       execute: async (input) => {
         const p: Partial<Settings> = {}
-        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso' || input.shot === 'styles' || input.shot === 'bodies') p.shot = input.shot
+        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso' || input.shot === 'styles' || input.shot === 'bodies' || input.shot === 'looks') p.shot = input.shot
         if (typeof input.modelStyle === 'string' && MODEL_STYLES.some((m) => m.id === input.modelStyle)) p.modelStyle = input.modelStyle
         if (typeof input.turntable === 'boolean') p.spin = input.turntable
         api.set(p)
