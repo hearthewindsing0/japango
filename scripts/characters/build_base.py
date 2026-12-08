@@ -627,13 +627,27 @@ def body_type(name, fem, q, skin, top, bottom):
     ob.data.materials.append(top)
     ob.data.materials.append(bottom)
     ti, bi = len(ob.data.materials) - 2, len(ob.data.materials) - 1
+    # The top stops short of the arms: inside the torso's own half width
+    # (its profile rows at 1.08, 1.17, 1.235), so no shreds on the arm pits.
+    rows = [(1.08, 0.148 * q['chest'] * q['waist'] ** 0.4 - 0.026 * fem),
+            (1.17, 0.172 * q['sh'] * q['chest'] ** 0.5 - 0.038 * fem),
+            (1.235, 0.176 * q['sh'] - 0.046 * fem)]
+
+    def half_width(z):
+        if z <= rows[0][0]:
+            return rows[0][1]
+        for (z0, w0), (z1, w1) in zip(rows, rows[1:]):
+            if z <= z1:
+                return w0 + (w1 - w0) * (z - z0) / (z1 - z0)
+        return rows[-1][1]
+
     for p in ob.data.polygons:
         c = p.center
         if abs(c.x) > 0.2:  # arms
             continue
         if 0.7 < c.z < 0.97:
             p.material_index = bi
-        elif fem and 1.07 < c.z < 1.215:
+        elif fem and 1.07 < c.z < 1.215 and abs(c.x) < half_width(c.z) * 0.86:
             p.material_index = ti
     for p in ob.data.polygons:
         p.use_smooth = True

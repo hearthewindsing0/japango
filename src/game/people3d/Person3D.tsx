@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { HEIGHT_SCALE, type Avatar } from '../avatar'
-import type { AnimeLook, Shading } from './styles'
+import { STREET_LOOK, type AnimeLook, type Shading } from './styles'
 import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type FaceKey } from './expressions'
 
 // A modeled person: one rigged body from public/characters/base.glb with
@@ -16,7 +16,7 @@ import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type Face
 
 export const MODEL_URL = '/characters/base.glb'
 /** Anime-style man and woman (scripts/characters/build_base.py --gender male|female). */
-export const MODEL_FOR = { man: '/characters/man.glb', woman: '/characters/woman.glb' } as const
+export const MODEL_FOR = { man: '/characters/chibi-man.glb', woman: '/characters/chibi-woman.glb' } as const
 
 /** Drawn a little bigger than life, like the toys (character.ts TOY_SCALE). */
 export const PERSON_SCALE = 1.1
@@ -195,9 +195,14 @@ function animeMaterial(name: string, color: string, a: AnimeLook, head = false):
         // Hair: the anime "angel ring", a band of shine around the crown.
         float aRing = smoothstep(0.3, 0.4, aN.y) * (1.0 - smoothstep(0.58, 0.68, aN.y)) * smoothstep(0.2, 0.5, dot(aN, aV));
         aCol += mix(aBase, vec3(0.85, 0.8, 0.9), 0.5) * aRing * uSpec * uHair * 0.6;
-        // Keep the scene's light level (day, night) without its shading;
+        // Keep the scene's light level (day, night) without its shading:
+        // sun plus sky, where the playground's lights (2.3 + 1.6) are 1.
         // 0.74 matches the matte look's brightness after tone mapping.
-        float aLevel = 0.74 * clamp(max(max(aC.r, aC.g), aC.b) / 2.3, 0.35, 1.2);
+        float aSky = 1.6;
+        #if NUM_HEMI_LIGHTS > 0
+        aSky = max(max(hemisphereLights[0].skyColor.r, hemisphereLights[0].skyColor.g), hemisphereLights[0].skyColor.b);
+        #endif
+        float aLevel = 0.74 * clamp((max(max(aC.r, aC.g), aC.b) + aSky) / 3.9, 0.3, 1.2);
         outgoingLight = aCol * aLevel;
         #include <opaque_fragment>`,
       )
@@ -282,7 +287,7 @@ const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dre
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'lambert', outline = 0, anime, onInfo }: PersonProps) {
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'anime', outline = 0, anime = STREET_LOOK, onInfo }: PersonProps) {
   const gltf = useGLTF(url ?? MODEL_FOR[avatar.gender] ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
   const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {

@@ -6,7 +6,7 @@ import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
 import { AVATAR_SCALE, AvatarFigure } from '../game/AvatarFigure'
 import { Person3D } from '../game/people3d/Person3D'
-import { BODY_TYPES, MATERIAL_LOOKS, MODEL_STYLES, type ModelStyle } from '../game/people3d/styles'
+import { BODY_TYPES, MATERIAL_LOOKS, MODEL_STYLES, lookOf, type ModelStyle } from '../game/people3d/styles'
 import { Button, UiRoot } from '../ui'
 import { registerTools } from './webmcp'
 
@@ -43,7 +43,7 @@ export interface Settings {
   speed: number
   scrub: number | null
   shot: 'full' | 'face' | 'torso' | 'styles' | 'bodies' | 'looks'
-  /** MATERIAL_LOOKS id: how skin, hair and clothes are shaded ('matte' = the style's own). */
+  /** MATERIAL_LOOKS id: how skin, hair and clothes are shaded ('style' = the style's own). */
   material: string
   /** MODEL_STYLES id: which kind of model, from blocky toy to realistic. */
   modelStyle: string
@@ -65,8 +65,8 @@ const DEFAULTS: Settings = {
   speed: 1,
   scrub: null,
   shot: 'full',
-  modelStyle: 'anime',
-  material: 'matte',
+  modelStyle: 'chibi-anime',
+  material: 'style',
   spin: false,
 }
 
@@ -127,8 +127,9 @@ function StyledPerson({ m, s, url, ...rest }: { m: ModelStyle; s: Settings; url:
   )
   const bones = { ...(rest.bones ?? {}) } as Record<string, number | [number, number, number]>
   for (const [k, v] of Object.entries(m.bones ?? {})) bones[k] = (typeof bones[k] === 'number' ? (bones[k] as number) : 1) * v
-  const look = MATERIAL_LOOKS.find((l) => l.id === s.material)
-  const drawn = look && look.id !== 'matte' ? { shading: 'anime' as const, outline: look.line, anime: look } : { shading: m.shading, outline: m.outline }
+  // 'style' = the style's own drawing; any other pick overrides it.
+  const look = lookOf(s.material)
+  const drawn = !look ? { shading: m.shading, outline: m.outline, anime: lookOf(m.anime) } : look.id === 'matte' ? { shading: 'lambert' as const, outline: 0 } : { shading: 'anime' as const, outline: look.line, anime: look }
   return <Person3D url={url} avatar={s.avatar} expression={s.expression} face={s.face ?? undefined} talking={s.talking} say={s.say} {...rest} bones={bones} {...drawn} />
 }
 
@@ -231,7 +232,7 @@ function LooksLineup({ s, target }: { s: Settings; target: [number, number, numb
       {MATERIAL_LOOKS.map((l, i) => (
         <group key={l.id} position={[lookSpot(i)[0], lift, 0]}>
           <Suspense fallback={null}>
-            <Person3D url={url} avatar={s.avatar} parts={['HeadMesh', 'Face', 'Hair_' + s.avatar.hair, 'Body_b' + b, 'Shoes']} bones={{ LeftUpLeg: [1, k, 1], RightUpLeg: [1, k, 1], LeftLeg: [1, k, 1], RightLeg: [1, k, 1] }} expression={s.expression} castShadow={false} {...(l.id === 'matte' ? {} : { shading: 'anime' as const, outline: l.line, anime: l })} />
+            <Person3D url={url} avatar={s.avatar} parts={['HeadMesh', 'Face', 'Hair_' + s.avatar.hair, 'Body_b' + b, 'Shoes']} bones={{ LeftUpLeg: [1, k, 1], RightUpLeg: [1, k, 1], LeftLeg: [1, k, 1], RightLeg: [1, k, 1] }} expression={s.expression} castShadow={false} {...(l.id === 'matte' ? { shading: 'lambert' as const } : { shading: 'anime' as const, outline: l.line, anime: l })} />
           </Suspense>
         </group>
       ))}
@@ -459,7 +460,7 @@ export function Characters() {
             <Section title="Look · 見た目">
               <Pick label="Style" choices={MODEL_STYLES.map((m, i) => ({ v: m.id, ja: `${i + 1} ${m.ja}`, en: m.en }))} value={style.id} onChange={(v) => set({ modelStyle: v })} />
               <div style={{ fontSize: 12, opacity: 0.75, marginTop: -4 }}>{style.note}</div>
-              <Pick label="Material" choices={MATERIAL_LOOKS.map((l, i) => ({ v: l.id, ja: String.fromCharCode(65 + i), en: l.en }))} value={s.material} onChange={(v) => set({ material: v })} />
+              <Pick label="Material" choices={[{ v: 'style', ja: '—', en: 'The style\u2019s own' }, ...MATERIAL_LOOKS.map((l, i) => ({ v: l.id, ja: String.fromCharCode(65 + i), en: l.en }))]} value={s.material} onChange={(v) => set({ material: v })} />
               <Pick label="Gender" choices={GENDERS} value={s.avatar.gender} onChange={(v) => set({ avatar: presetFor(v, { ...s.avatar, gender: v }) })} />
               <Pick label="Hair" choices={HAIRS} value={s.avatar.hair} onChange={(v) => setAvatar({ hair: v })} />
               <Pick label="Outfit" choices={OUTFITS} value={s.avatar.outfit} onChange={(v) => setAvatar({ outfit: v })} />

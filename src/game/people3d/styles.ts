@@ -52,6 +52,8 @@ export interface ModelStyle {
   outline: number
   /** Bone sizes on top of the playground's, e.g. a smaller head. */
   bones?: Record<string, number>
+  /** MATERIAL_LOOKS id, for shading 'anime'. */
+  anime?: string
 }
 
 const by = (man: string, woman: string) => (g: Gender) => `/characters/${g === 'woman' ? woman : man}.glb`
@@ -59,7 +61,7 @@ const by = (man: string, woman: string) => (g: Gender) => `/characters/${g === '
 export const MODEL_STYLES: ModelStyle[] = [
   { id: 'toy', ja: 'おもちゃ', en: 'Blocky toy', note: 'The soft blocks on the street today.', file: null, shading: 'lambert', outline: 0 },
   { id: 'chibi', ja: 'ちび', en: 'Chibi', note: 'The first Blender model: big head, dot eyes.', file: () => '/characters/base.glb', shading: 'lambert', outline: 0 },
-  { id: 'chibi-anime', ja: 'ちびアニメ', en: 'Chibi anime', note: 'Chibi proportions with the anime faces.', file: by('chibi-man', 'chibi-woman'), shading: 'lambert', outline: 0 },
+  { id: 'chibi-anime', ja: 'ちびアニメ', en: 'Chibi anime', note: 'Chibi proportions, anime faces, soft anime shading. Henry\u2019s pick (2026-12-08), used on the street.', file: by('chibi-man', 'chibi-woman'), shading: 'anime', outline: 0, anime: 'soft' },
   { id: 'anime', ja: 'アニメ', en: 'Anime', note: 'Smaller head, gendered builds and anime faces.', file: by('man', 'woman'), shading: 'lambert', outline: 0 },
   { id: 'anime-cel', ja: 'セル画', en: 'Cel anime', note: 'The anime model with two-tone cel shading and ink lines.', file: by('man', 'woman'), shading: 'toon', outline: 0.0045 },
   { id: 'anime-tall', ja: '等身高め', en: 'Tall anime', note: 'Cel anime with a smaller head, closer to real proportions.', file: by('man', 'woman'), shading: 'toon', outline: 0.004, bones: { Head: 0.86 } },
@@ -98,3 +100,7 @@ export const BODY_TYPES: Record<Gender, { en: string; legs: number }[]> = {
     { en: 'Chibi buddy', legs: 0.86 },
   ],
 }
+
+/** The look people on the street are drawn with (Henry picked C, 2026-12-08). */
+export const STREET_LOOK = MATERIAL_LOOKS.find((l) => l.id === 'soft')!
+export const lookOf = (id?: string) => MATERIAL_LOOKS.find((l) => l.id === id)
