@@ -14,7 +14,7 @@ import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type Face
 // materials and its animation mixer.
 
 export const MODEL_URL = '/characters/base.glb'
-/** Realistic people (scripts/characters/build_human.py), one rig per body. */
+/** Anime-style man and woman (scripts/characters/build_base.py --gender male|female). */
 export const MODEL_FOR = { man: '/characters/man.glb', woman: '/characters/woman.glb' } as const
 
 /** Drawn a little bigger than life, like the toys (character.ts TOY_SCALE). */
@@ -106,8 +106,9 @@ function paintFor(a: Avatar): Record<string, string> {
     shoes: a.outfit === 'tee' || a.outfit === 'hoodie' ? '#ece8df' : skirted ? (a.bottom === a.top ? '#3a3330' : shade(a.bottom, 0.6)) : '#3a3330',
     frame: '#2a2320',
     eye: '#120d0b',
-    iris: '#3b2a20',
-    sclera: '#f1ede4',
+    iris: '#6a4330',
+    pupil: '#1c120d',
+    sclera: '#fbf8f2',
     teeth: '#ece6d8',
     lips: mix(a.skin, '#b8645c', 0.35),
     eyeShine: '#ffffff',
@@ -119,7 +120,7 @@ function paintFor(a: Avatar): Record<string, string> {
 }
 
 /** Face features are unlit decals; the rest takes light like the diorama. */
-const DECALS = new Set(['eye', 'eyeShine', 'brow', 'mouth', 'tongue', 'blush', 'sweat'])
+const DECALS = new Set(['eye', 'sclera', 'iris', 'pupil', 'eyeShine', 'brow', 'mouth', 'tongue', 'blush', 'sweat'])
 
 function makeMaterial(name: string, color: string): THREE.Material {
   if (DECALS.has(name)) {

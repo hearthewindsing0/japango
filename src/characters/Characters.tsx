@@ -10,7 +10,7 @@ import { registerTools } from './webmcp'
 
 // /characters/: the character playground. Plays with the modeled people
 // (public/characters/man.glb and woman.glb, built in Blender by
-// scripts/characters/build_human.py) live:
+// scripts/characters/build_base.py --gender) live:
 //  - look, body shape, bone sizes, every face key, clips, speed, scrub;
 //  - drop any .glb on the page to try it (works on the deployed site too);
 //  - in `bun run dev`, saving man.glb / woman.glb (e.g. Ctrl+S in Blender with
@@ -115,7 +115,7 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
     'LeftLeg': arm(s.legs),
     'RightLeg': arm(s.legs),
   }
-  const target: [number, number, number] = s.shot === 'face' ? [gap, (s.avatar.gender === 'woman' ? 1.43 : 1.55) * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : [0, 1.0, 0]
+  const target: [number, number, number] = s.shot === 'face' ? [gap, 1.51 * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : [0, 1.0, 0]
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
@@ -233,7 +233,7 @@ export function Characters() {
     s.shot === 'torso'
       ? { position: [gx + 1.2, 1.3, 2.2] as [number, number, number], fov: 30 }
       : s.shot === 'face'
-        ? { position: [gx, (s.avatar.gender === 'woman' ? 1.47 : 1.59) * hs, 1.15] as [number, number, number], fov: 30 }
+        ? { position: [gx, 1.53 * hs, 1.2] as [number, number, number], fov: 30 }
         : { position: [0, 1.45, 5.6] as [number, number, number], fov: 32 }
   const gestureClips = new Set(GESTURES.map((g) => g.clip as string))
   const loops = info.clips.filter((c) => !gestureClips.has(c))
