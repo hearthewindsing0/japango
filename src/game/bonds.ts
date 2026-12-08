@@ -87,7 +87,7 @@ export function mergeBonds(from: Record<string, Bond>) {
 /** One meeting over: what it changed. `warmth` is the summed tone of your
  *  turns (or +1 for a friendly scripted chat); one meeting moves it at
  *  most STEP either way. */
-export function meet(id: string, { warmth, facts, who }: { warmth: number; facts: string[]; who?: Bond['who'] }, now = Date.now()) {
+export function meet(id: string, { warmth, facts, who, contact }: { warmth: number; facts: string[]; who?: Bond['who']; contact?: boolean }, now = Date.now()) {
   const b = bonds[id]
   const step = Math.max(-STEP, Math.min(STEP, Math.round(warmth)))
   const next: Bond = {
@@ -97,6 +97,7 @@ export function meet(id: string, { warmth, facts, who }: { warmth: number; facts
     warmth: Math.max(WARMTH.min, Math.min(WARMTH.max, (b?.warmth ?? 0) + step)),
     memories: addMemories(b?.memories ?? [], facts, new Date(now)),
     who: who ?? b?.who,
+    contact: b?.contact ?? (contact ? now : undefined),
     updated: now,
   }
   bonds[id] = next

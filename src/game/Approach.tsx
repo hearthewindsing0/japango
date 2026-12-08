@@ -19,6 +19,8 @@ import { holdUp, lifeLive, type Approachable, type ApproachLine, type LifePerson
 import { expressionFor } from './people3d/expressions'
 import { chatFace } from './people3d/mode'
 import { hush, speak, useListen } from './speech'
+import { useBag } from '../state/bag'
+import { styleOf } from './speech-style'
 
 // Walking up to someone: a "Join the conversation" prompt (Space, or tap
 // it), then they greet you and you talk back. Say it out loud (hold V, or
@@ -31,7 +33,7 @@ import { hush, speak, useListen } from './speech'
 // if the player says so. Otherwise what you say is matched to the nearest stock reply and they
 // answer with their scripted line (intent.ts), so it's free.
 
-type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'english' | 'bye' | 'live' | 'again'
+type Step = 'greet' | 'recommend' | 'directions' | 'topic' | 'english' | 'bye' | 'live' | 'again' | 'number'
 
 /** Stock replies, with the kind of answer each gets. */
 const REPLIES: { step: Step; ja: string; en: string }[] = [
@@ -41,6 +43,37 @@ const REPLIES: { step: Step; ja: string; en: string }[] = [
   { step: 'english', ja: '英語、話せますか？', en: 'Do you speak English?' },
   { step: 'bye', ja: 'ありがとうございました！', en: 'Thank you! (say goodbye)' },
 ]
+
+/** Asking to swap numbers: offered once you have a Japanese phone (bought at
+ *  a carrier shop, PhoneShop.tsx) and they're not a contact yet. */
+const NUMBER_ASK = { step: 'number' as const, ja: '番号交換しませんか？', en: 'Shall we swap numbers?' }
+
+/** Whether they'll swap numbers with you, and what they say. Decided by the
+ *  game, never by the AI, so it's fair and the same each time: people who
+ *  won't talk to foreigners or are in a hurry say no; anyone who's met you
+ *  before, or warmed to you in this chat, or is chatty by nature, says yes. */
+function numberAnswer(c: Chat): { yes: boolean; line: ApproachLine } {
+  const p = c.person
+  const b = bondOf(p.id)
+  const { foreigners } = englishOf(p)
+  const said = c.log.filter((t) => t.who === 'player').length
+  const open = p.approach?.openness
+  const yes = foreigners !== 'refuses' && open !== 'busy' && ((b?.met ?? 0) >= 1 || c.warmth >= 2 || (open === 'chatty' && said >= 2) || (b?.warmth ?? 0) >= 2)
+  const reg = styleOf(p).register
+  const casual = reg === 'casual' || reg === 'rough'
+  const line = yes
+    ? casual
+      ? { ja: 'いいよ！LINEでいい？…はい、送っといた。', en: 'Sure! LINE OK? …There, sent you mine.' }
+      : { ja: 'いいですよ。じゃあ、私の番号です。また連絡しますね。', en: 'Sure. Here’s my number. I’ll be in touch.' }
+    : foreigners === 'refuses' || open === 'busy'
+      ? casual
+        ? { ja: 'いや、ちょっと…ごめん、急いでるんで。', en: 'Nah, um… sorry, I’m in a hurry.' }
+        : { ja: 'すみません、それはちょっと…。', en: 'Sorry, that’s a bit…' }
+      : casual
+        ? { ja: 'えー、今日会ったばっかじゃん。また今度ね！', en: 'Eh, we only just met. Next time!' }
+        : { ja: 'うーん、また今度会ったときに、ぜひ。', en: 'Hmm, next time we meet, for sure.' }
+  return { yes, line }
+}
 
 /** What the player said last, as heard, with the AI's reading of it. */
 interface Heard {
@@ -79,10 +112,12 @@ export interface Chat {
   quiet: boolean
   /** They've given a live (unscripted) reply. */
   live?: boolean
+  /** You swapped numbers this chat. */
+  contact?: boolean
 }
 
 const lineFor = (p: LifePerson, step: Step, turn: number): ApproachLine => {
-  if (step === 'again' || step === 'live') return NOT_CAUGHT[turn % NOT_CAUGHT.length]
+  if (step === 'again' || step === 'live' || step === 'number') return NOT_CAUGHT[turn % NOT_CAUGHT.length]
   if (step === 'english') {
     const { english, foreigners } = englishOf(p)
     const bank = ENGLISH_LINES[englishAnswer(english, foreigners)]
@@ -128,6 +163,7 @@ export function endChat() {
       warmth: c.live ? c.warmth : 1,
       facts: c.facts,
       who: { name: `${c.person.family}${c.person.name}`, nameEn: c.person.nameEn, job: c.person.occupation, age: c.person.age },
+      contact: c.contact,
     })
   return true
 }
@@ -174,6 +210,7 @@ export function Approach({
 }) {
   const [more, setMore] = useState(false)
   const chat = useChat((s) => s.chat)
+  const canSwap = useBag((s) => !!s.items.phone)
   const ai = useTalkSettings((s) => s.ownKey)
   const payCard = useTalkSettings((s) => s.payByCard)
   // The game's own AI, for players without one of their own.
@@ -225,6 +262,12 @@ export function Approach({
     if (!c || c.thinking || !ja.trim()) return
     const log: Turn[] = [...c.log, { who: 'player', ja }]
     const turn = c.turn + 1
+    // Swapping numbers is the game's call, not the AI's (numberAnswer).
+    if (stock === 'number') {
+      const { yes, line } = numberAnswer(c)
+      setChat({ ...c, step: 'number', line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja }, thinking: false, error: null, suggest: '', contact: c.contact || yes })
+      return
+    }
     // Scripted: the nearest stock reply gets their line for it.
     const scripted = (now: Chat, out: Out | null = now.out): Chat => {
       const intent = stock ?? matchIntent(ja)
@@ -379,7 +422,9 @@ export function Approach({
 
   const p = chat.person
   const bye = chat.step === 'bye'
-  const choose = (i: number) => void say(REPLIES[i].ja, REPLIES[i].step)
+  // With a phone, ask to swap numbers (until you have, or they've said no).
+  const replies = canSwap && !chat.contact && !bondOf(chat.person.id)?.contact && !chat.log.some((t) => t.who === 'player' && t.ja === NUMBER_ASK.ja) ? [...REPLIES, NUMBER_ASK] : REPLIES
+  const choose = (i: number) => void say(replies[i].ja, replies[i].step)
   const send = () => {
     const t = typed.trim()
     if (!t) return
@@ -388,7 +433,7 @@ export function Approach({
   }
   const h = chat.heard
   // Compact: ask for a tip, ask how they are, or say goodbye; "more" for the rest.
-  const shown = compact && !more ? [0, 2, 4] : REPLIES.map((_, i) => i)
+  const shown = compact && !more ? [0, 2, 4, ...(replies.length > REPLIES.length ? [REPLIES.length] : [])] : replies.map((_, i) => i)
   // Already used up when the chat starts: say so up front.
   const out = chat.out ?? (gameOn && !gameLive && !chat.quiet ? 'free-used' : null)
   return (
@@ -560,7 +605,7 @@ export function Approach({
             autoFocus={!typed}
             numbered
             subtle={compact}
-            items={shown.map((i) => REPLIES[i]).map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
+            items={shown.map((i) => replies[i]).map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
             onChoose={(i) => choose(shown[i])}
           />
           {compact && !more && (

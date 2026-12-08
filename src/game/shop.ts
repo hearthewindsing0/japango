@@ -33,12 +33,19 @@ export const FARE_YEN = 178
  *  up (worker/npc-reply.ts). A reply costs the game about $0.0005. */
 export const AI_REPLY_YEN = 10
 
+/** A prepaid Japanese phone at the phone shop, on a shop campaign price
+ *  (real shops shout キャンペーン prices too). Kept under the starter balance
+ *  so nobody has to pay real money to get a number and meet people. */
+export const PHONE_YEN = 500
+
 /** One thing to pay for, by id:
  *    fare:H04           a subway ride from that station number
  *    ai:reply           one live AI reply (AI_REPLY_YEN)
  *    antnbee:<size>     a beer at Ant 'n Bee, by glass size
+ *    phone:prepaid      a prepaid Japanese phone (PHONE_YEN)
  *  Null for anything else. */
 export function priceOf(item: string): { yen: number; ja: string; en: string } | null {
+  if (item === 'phone:prepaid') return { yen: PHONE_YEN, ja: 'プリペイド携帯', en: 'Prepaid phone' }
   if (item === 'ai:reply') return { yen: AI_REPLY_YEN, ja: '会話', en: 'Conversation reply' }
   const fare = /^fare:([A-Z]{1,2}\d{2})$/.exec(item)
   if (fare) return { yen: FARE_YEN, ja: `乗車 ${fare[1]}`, en: `Subway ride from ${fare[1]}` }

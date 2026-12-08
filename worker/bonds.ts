@@ -44,6 +44,7 @@ export function cleanBond(v: unknown): Bond | null {
             age: int(b.who.age, 0, 120),
           }
         : undefined,
+    contact: b.contact == null ? undefined : int(b.contact, 0, now),
     updated: int(b.updated, 0, now),
   }
 }
