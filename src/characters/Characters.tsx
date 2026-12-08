@@ -2,7 +2,6 @@ import { ContactShadows, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { AvatarFigure, emptyRig, type AvatarRig } from '../game/AvatarFigure'
 import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_SCALE, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar, type Choice } from '../game/avatar'
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
 import { Person3D } from '../game/people3d/Person3D'
@@ -17,7 +16,7 @@ import { registerTools } from './webmcp'
 //  - in `bun run dev`, saving base.glb (e.g. Ctrl+S in Blender with
 //    scripts/characters/blender_autoexport.py) reloads the model here.
 // Settings stay in localStorage. URL: ?ui=0 hides the panel,
-// ?shot=face|torso, ?expr=<name>, ?seed=<n>, ?only=new, ?pose=Clip&t=0.5.
+// ?shot=face|torso, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
 
 const params = new URLSearchParams(location.search)
 const KEY = 'nakanaka.playground'
@@ -42,7 +41,6 @@ export interface Settings {
   clip: string
   speed: number
   scrub: number | null
-  compare: boolean
   shot: 'full' | 'face' | 'torso'
   spin: boolean
 }
@@ -61,7 +59,6 @@ const DEFAULTS: Settings = {
   clip: 'Idle',
   speed: 1,
   scrub: null,
-  compare: true,
   shot: 'full',
   spin: false,
 }
@@ -81,25 +78,9 @@ function initial(): Settings {
   if (expr && expr in EXPRESSIONS) s = { ...s, expression: expr, face: null }
   const shot = params.get('shot')
   if (shot === 'face' || shot === 'torso') s = { ...s, shot }
-  if (params.get('only') === 'new') s = { ...s, compare: false }
   if (params.get('talk') === '1') s = { ...s, talking: true }
   if (params.get('walk') === '1') s = { ...s, clip: 'Walk' }
   return s
-}
-
-function Toy({ avatar, walking }: { avatar: Avatar; walking: boolean }) {
-  const rig = useRef<AvatarRig>(emptyRig())
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    const r = rig.current
-    const sw = walking ? Math.sin(t * 7) * 0.5 : 0
-    if (r.legL) r.legL.rotation.x = sw
-    if (r.legR) r.legR.rotation.x = -sw
-    if (r.armL) r.armL.rotation.x = -sw * 0.8
-    if (r.armR) r.armR.rotation.x = sw * 0.8
-    if (r.body) r.body.position.y = Math.sin(t * 2) * 0.01
-  })
-  return <AvatarFigure avatar={avatar} rig={rig} />
 }
 
 function Spin({ on, children }: { on: boolean; children: React.ReactNode }) {
@@ -116,7 +97,7 @@ function Spin({ on, children }: { on: boolean; children: React.ReactNode }) {
 type Info = { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }
 
 function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: string; gesture: Clip | null; gestureKey: number; onInfo: (i: Info) => void }) {
-  const gap = s.compare ? 0.85 : 0
+  const gap = 0
   const hs = HEIGHT_SCALE[s.avatar.height]
   const pose = params.get('pose')
   const freeze = pose ? { clip: pose as Clip, t: Number(params.get('t') ?? 0.5) } : s.scrub !== null ? { clip: s.clip as Clip, t: s.scrub } : undefined
@@ -143,13 +124,6 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
         <orthographicCamera attach="shadow-camera" args={[-3, 3, 3, -3, 0.5, 20]} />
       </directionalLight>
       <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
-      {s.compare && (
-        <group position={[-gap, 0, 0]}>
-          <Spin on={s.spin}>
-            <Toy avatar={s.avatar} walking={walking} />
-          </Spin>
-        </group>
-      )}
       <group position={[gap, 0, 0]}>
         <Spin on={s.spin}>
           <Suspense fallback={null}>
@@ -254,7 +228,7 @@ export function Characters() {
   const showUi = params.get('ui') !== '0'
   const panel = showUi && window.innerWidth > 900 ? 400 : 0
   const hs = HEIGHT_SCALE[s.avatar.height]
-  const gx = s.compare ? 0.85 : 0
+  const gx = 0
   const cam =
     s.shot === 'torso'
       ? { position: [gx + 1.2, 1.3, 2.2] as [number, number, number], fov: 30 }
@@ -419,9 +393,6 @@ export function Characters() {
                   {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : 'Torso'}
                 </Button>
               ))}
-              <Button size="sm" aria-pressed={s.compare} onClick={() => set({ compare: !s.compare })}>
-                Toy beside
-              </Button>
               <Button size="sm" aria-pressed={s.spin} onClick={() => set({ spin: !s.spin })}>
                 Turntable
               </Button>
