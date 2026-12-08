@@ -6,7 +6,7 @@ import { lifeLive, streetLive } from './life'
 import { inReach } from './lod'
 import { tileGroundAt, type MapTile } from './map'
 import { passerby } from './passersby'
-import { people } from './people3d/mode'
+import { MODELED_RANGE, people } from './people3d/mode'
 import { Person, type PersonState } from './Talkers'
 import { streetLevel, type FlowTime, type PeopleFlow } from './people-flow'
 
@@ -18,6 +18,8 @@ import { streetLevel, type FlowTime, type PeopleFlow } from './people-flow'
 // Most walkers a tile can hold (a busy 256 m square in Roppongi).
 const MAX = 400
 const PER_WALKER = 25
+/** Most passers-by drawn as modeled people at once (preview). */
+const MODELED_WALKERS = 12
 
 /** Share of the crowd out at a given Tokyo hour (0-23), 0..1. Only a
  *  fallback now, for maps fetched before they had people-flow data. */
@@ -252,6 +254,7 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
 
   const [standIns, setStandIns] = useState<Walker[]>([])
   const standKey = useRef('')
+  const standSet = useRef(new Set<string>())
   // Which walker each drawn slot holds: only walkers within reach of the
   // player (lod.ts) are drawn, packed to the front of the instance buffers,
   // so their colors follow them into whatever slot they get.
@@ -259,7 +262,13 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
+    // Modeled people preview: the nearest passers-by (and anyone you stop
+    // to talk to) are drawn as modeled people instead of instances.
+    const modeled = people.mode === 'modeled'
     const talking: Walker[] = []
+    const close: [number, Walker][] = []
+    const pl = lifeLive.player
+    const shown = standSet.current
     for (let i = count; i < walkers.length; i++) walkers[i].on = false
     let k = 0
     let recolor = false
@@ -279,7 +288,7 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       w.on = true
       // Stopped to talk to the player: stand still and face them.
       if (lifeLive.paused.has(w.id)) {
-        if (people.mode === 'modeled') talking.push(w)
+        if (modeled) talking.push(w)
         const f = lifeLive.player
         let df = Math.atan2(f.x - w.x, f.y - w.y) - w.facing
         df = Math.atan2(Math.sin(df), Math.cos(df))
@@ -318,6 +327,12 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       w.facing = Math.atan2(dx * w.dir, dy * w.dir)
       // Out of reach: keep walking, but don't draw them.
       if (!inReach(x, y)) continue
+      if (modeled) {
+        const d = Math.hypot(x - pl.x, y - pl.y)
+        // A little slack for those already modeled, so they don't flicker.
+        if (d < MODELED_RANGE + (shown.has(w.id) ? 3 : 0)) close.push([d, w])
+        if (shown.has(w.id)) continue
+      }
       const swing = Math.sin(w.phase) * 0.45
       const bob = Math.abs(Math.cos(w.phase)) * 0.04
       p.set(x, tileGroundAt(tile, x, y) + bob, y)
@@ -335,10 +350,13 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       attrs.iColorsA.needsUpdate = true
       attrs.iColorsB.needsUpdate = true
     }
-    const key = talking.map((w) => w.id).join()
+    close.sort((a, b) => a[0] - b[0])
+    const next = [...talking, ...close.slice(0, MODELED_WALKERS).map(([, w]) => w)]
+    const key = next.map((w) => w.id).join()
     if (key !== standKey.current) {
       standKey.current = key
-      setStandIns(talking)
+      standSet.current = new Set(next.map((w) => w.id))
+      setStandIns(next)
     }
   })
 
@@ -358,7 +376,8 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
   )
 }
 
-/** A passer-by you stopped to talk to, as a modeled person (people3d/). */
+/** A passer-by near you, or one you stopped to talk to, as a modeled
+ *  person (people3d/). */
 function StandIn({ w, tile }: { w: Walker; tile: MapTile }) {
   const g = useRef<THREE.Group>(null)
   // Same person (and voice) as passersby.ts makes them.
@@ -368,6 +387,7 @@ function StandIn({ w, tile }: { w: Walker; tile: MapTile }) {
     if (g.current) g.current.rotation.y = w.facing
   })
   const state = (): PersonState => {
+    if (!lifeLive.paused.has(w.id)) return 'walk'
     const sp = lifeLive.speaking
     return sp?.outing === 'player' && sp.person === w.id ? 'speak' : 'listen'
   }

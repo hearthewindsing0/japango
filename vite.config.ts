@@ -40,9 +40,30 @@ function serverData(): Plugin {
   }
 }
 
+/**
+ * In `bun run dev`, tells the character playground (/characters/) when a
+ * model in public/characters/ changes, e.g. re-exported from Blender, so it
+ * reloads it without a page refresh.
+ */
+function characterReload(): Plugin {
+  return {
+    name: 'nakanaka-character-reload',
+    apply: 'serve',
+    configureServer(server) {
+      const dir = resolve(server.config.publicDir, 'characters')
+      server.watcher.add(dir)
+      const changed = (file: string) => {
+        if (file.startsWith(dir) && /\.(glb|gltf)$/i.test(file)) server.ws.send({ type: 'custom', event: 'characters:changed', data: { file: file.slice(dir.length + 1), at: Date.now() } })
+      }
+      server.watcher.on('change', changed)
+      server.watcher.on('add', changed)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serverData()],
+  plugins: [react(), tailwindcss(), serverData(), characterReload()],
   // JAPANGO_API=http://localhost:8787 sends /api/* to a local `wrangler dev`
   // (the IC card, the gate...), so `bun run dev` can use the real API.
   server: process.env.JAPANGO_API ? { proxy: { '/api': { target: process.env.JAPANGO_API, changeOrigin: true } } } : undefined,

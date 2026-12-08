@@ -30,8 +30,22 @@ export interface PersonProps {
   gesture?: Clip | null
   gestureKey?: number
   /** Idle body loop while standing: plain idle or talking hands. */
-  stance?: 'Idle' | 'Talk'
+  stance?: Clip
   castShadow?: boolean
+  /** Playground overrides (src/characters/): another model file, exact
+   *  parts and paint, hand-set face keys and body shapes, bone sizes,
+   *  animation speed. */
+  url?: string
+  parts?: string[]
+  paint?: Record<string, string>
+  face?: Partial<Record<FaceKey, number>>
+  shape?: { feminine: number; sturdy: number; slim: number }
+  /** Bone sizes: one number scales the bone (and what hangs from it);
+   *  [x, y, z] scales along the bone's own axes (y runs along the bone). */
+  bones?: Record<string, number | [number, number, number]>
+  timeScale?: number
+  /** Told what the loaded model has (clip names, face keys, parts). */
+  onInfo?: (info: { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }) => void
   /** Read every frame instead of the props above, for people the game
    *  moves without re-rendering (speed, talking, stance, expression). */
   /** Hold one frame of a clip (0..1 through it), for stills. */
@@ -136,10 +150,10 @@ const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dre
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze }: PersonProps) {
-  const gltf = useGLTF(MODEL_URL)
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, onInfo }: PersonProps) {
+  const gltf = useGLTF(url ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
-  const { root, faces, built, meshes, mixer, actions } = useMemo(() => {
+  const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {
     const root = cloneSkinned(gltf.scene) as THREE.Group
     const faces: THREE.Mesh[] = []
     const built: THREE.Mesh[] = []
@@ -156,15 +170,27 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
       if (m.morphTargetDictionary && 'sturdy' in m.morphTargetDictionary) built.push(m)
     })
     const mixer = new THREE.AnimationMixer(root)
+    const boneMap = new Map<string, THREE.Object3D>()
+    root.traverse((o) => void ((o as THREE.Bone).isBone && boneMap.set(o.name, o)))
     const actions = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)])) as Record<Clip, THREE.AnimationAction>
-    return { root, faces, built, meshes, mixer, actions }
+    return { root, faces, built, meshes, mixer, actions, boneMap }
+  }, [gltf])
+
+  useEffect(() => {
+    onInfo?.({
+      clips: gltf.animations.map((c) => c.name),
+      faceKeys: Object.keys(faces[0]?.morphTargetDictionary ?? {}),
+      parts: [...new Set(meshes.map((m) => m.part))].sort(),
+      bones: [...boneMap.keys()],
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gltf])
 
   // Show the avatar's parts and paint them.
   const look = JSON.stringify({ ...avatar, name: '', kana: '' })
   useEffect(() => {
-    const on = partsFor(avatar)
-    const paint = paintFor(avatar)
+    const on = parts ? new Set(parts) : partsFor(avatar)
+    const paint = { ...paintFor(avatar), ...paintOver }
     const made = new Map<string, THREE.Material>()
     const mat = (name: string) => {
       if (!made.has(name)) made.set(name, makeMaterial(name, paint[name] ?? '#ff00ff'))
@@ -180,13 +206,13 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     for (const m of built) {
       const d = m.morphTargetDictionary!
       const w = m.morphTargetInfluences!
-      if (d.feminine !== undefined) w[d.feminine] = fem
-      if (d.sturdy !== undefined) w[d.sturdy] = avatar.build === 'sturdy' ? 1 : 0
-      if (d.slim !== undefined) w[d.slim] = avatar.build === 'slim' ? 1 : 0
+      if (d.feminine !== undefined) w[d.feminine] = shape?.feminine ?? fem
+      if (d.sturdy !== undefined) w[d.sturdy] = shape?.sturdy ?? (avatar.build === 'sturdy' ? 1 : 0)
+      if (d.slim !== undefined) w[d.slim] = shape?.slim ?? (avatar.build === 'slim' ? 1 : 0)
     }
     return () => made.forEach((m) => m.dispose())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, meshes, castShadow])
+  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim])
 
   // Body animation: idle/talk/walk loops, one-shot gestures on top.
   const state = useRef({ base: '' as Clip | '', gesture: null as THREE.AnimationAction | null })
@@ -246,13 +272,24 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
       s.base = want
     }
     if (actions.Walk) actions.Walk.timeScale = want === 'Walk' ? Math.max(0.6, speed / 1.35) : 1
-    mixer.update(dt)
+    mixer.update(dt * timeScale)
+    }
+
+    // Bone sizes (playground): after the clips, which don't key scale.
+    if (bones) {
+      for (const [name, k] of Object.entries(bones)) {
+        const b = boneMap.get(name)
+        if (b) {
+          if (typeof k === 'number') b.scale.setScalar(k)
+          else b.scale.set(k[0], k[1], k[2])
+        }
+      }
     }
 
     // Face.
     if (!faces.length) return
     const f = face_.current
-    const target: Partial<Record<FaceKey, number>> = { ...EXPRESSIONS[expression] }
+    const target: Partial<Record<FaceKey, number>> = { ...(faceOver ?? EXPRESSIONS[expression]) }
     // Blink every few seconds (not while eyes are already closed in a smile).
     if (t > f.blinkAt && f.blinkT < 0) {
       f.blinkT = 0
