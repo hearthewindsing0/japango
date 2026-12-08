@@ -35,6 +35,15 @@ export function cleanBond(v: unknown): Bond | null {
         at: typeof m?.at === 'string' && /^\d{4}-\d\d-\d\d$/.test(m.at) ? m.at : '',
       }))
       .filter((m) => m.fact),
+    who:
+      b.who && typeof b.who === 'object'
+        ? {
+            name: String(b.who.name ?? '').slice(0, 30),
+            nameEn: String(b.who.nameEn ?? '').slice(0, 40),
+            job: String(b.who.job ?? '').slice(0, 60),
+            age: int(b.who.age, 0, 120),
+          }
+        : undefined,
     updated: int(b.updated, 0, now),
   }
 }

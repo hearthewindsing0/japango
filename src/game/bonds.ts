@@ -15,6 +15,7 @@ import { mutationOptions, onlineManager, queryOptions } from '@tanstack/react-qu
 import { queryClient, runMutation } from '../query/client'
 import { getJson, sendJson } from '../query/http'
 import { addMemories, ago, levelOf, MAX_PUT, STEP, WARMTH, type Bond, type BondBrief } from './bond'
+import { create } from 'zustand'
 import { durable, store } from './store'
 import { playerListener } from './npc-prompt'
 import { playerId } from '../state/player'
@@ -48,11 +49,18 @@ async function load() {
   } catch {
     // Nothing saved, or no IndexedDB.
   }
+  changed()
 }
+
+/** Bumped whenever bonds change, so the UI (the phone's contacts) can
+ *  re-read them: useBonds((s) => s.v). */
+export const useBonds = create(() => ({ v: 0 }))
+const changed = () => useBonds.setState((s) => ({ v: s.v + 1 }))
 
 /** Saves changed bonds (in the background). */
 function keep(entries: [string, Bond][]) {
   void saved.setMany(entries).catch(() => {})
+  changed()
 }
 
 export function bondOf(id: string): Bond | undefined {
@@ -79,7 +87,7 @@ export function mergeBonds(from: Record<string, Bond>) {
 /** One meeting over: what it changed. `warmth` is the summed tone of your
  *  turns (or +1 for a friendly scripted chat); one meeting moves it at
  *  most STEP either way. */
-export function meet(id: string, { warmth, facts }: { warmth: number; facts: string[] }, now = Date.now()) {
+export function meet(id: string, { warmth, facts, who }: { warmth: number; facts: string[]; who?: Bond['who'] }, now = Date.now()) {
   const b = bonds[id]
   const step = Math.max(-STEP, Math.min(STEP, Math.round(warmth)))
   const next: Bond = {
@@ -88,6 +96,7 @@ export function meet(id: string, { warmth, facts }: { warmth: number; facts: str
     last: now,
     warmth: Math.max(WARMTH.min, Math.min(WARMTH.max, (b?.warmth ?? 0) + step)),
     memories: addMemories(b?.memories ?? [], facts, new Date(now)),
+    who: who ?? b?.who,
     updated: now,
   }
   bonds[id] = next
