@@ -114,7 +114,7 @@ export function faceY(m: ModelStyle, a: Avatar) {
 export const styleOf = (id: string) => MODEL_STYLES.find((m) => m.id === id) ?? MODEL_STYLES[3]
 
 /** One person in a model style: the toy figure or a Person3D. */
-function StyledPerson({ m, s, url, ...rest }: { m: ModelStyle; s: Settings; url: string | null } & Partial<React.ComponentProps<typeof Person3D>>) {
+function StyledPerson({ m, s, url, ...rest }: { m: ModelStyle; s: Settings; url: string | null } & Partial<Omit<React.ComponentProps<typeof Person3D>, 'url'>>) {
   if (!url) return (
     <group scale={AVATAR_SCALE * 0.8}>
       <AvatarFigure avatar={s.avatar} />

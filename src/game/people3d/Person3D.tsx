@@ -168,7 +168,7 @@ function outlineOf(mesh: THREE.Mesh, thickness: number): THREE.Mesh {
   mat.customProgramCacheKey = () => 'outline' + thickness
   const sk = mesh as THREE.SkinnedMesh
   const o = sk.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat)
-  if (sk.isSkinnedMesh) (o as THREE.SkinnedMesh).bind(sk.skeleton, sk.bindMatrix)
+  if (sk.isSkinnedMesh) (o as unknown as THREE.SkinnedMesh).bind(sk.skeleton, sk.bindMatrix)
   o.position.copy(mesh.position)
   o.quaternion.copy(mesh.quaternion)
   o.scale.copy(mesh.scale)
