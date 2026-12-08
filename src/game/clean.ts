@@ -1,40 +1,9 @@
 import { useEffect, useState } from 'react'
 
-// The clean screen, the default HUD: it stays out of the
-// way. Nothing is on screen while you walk; where you are shows as a banner
-// that fades; signs and discoveries wait to be read; overheard talk shows
-// when you stop to listen; everything else lives in one phone menu.
-// ?ui=classic (or the link in the menu) brings back the old screen with the
-// hotbar and minimap; ?ui=clean returns. The choice is remembered in this
-// browser.
-
-const KEY = 'nakanaka.ui'
-
-function initial(): boolean {
-  try {
-    const q = new URLSearchParams(location.search).get('ui')
-    if (q === 'clean' || q === 'classic') localStorage.setItem(KEY, q)
-    return localStorage.getItem(KEY) !== 'classic'
-  } catch {
-    return true
-  }
-}
-
-/** Which screen to show, and a switch for the menu. */
-export function useCleanUi(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(initial)
-  return [
-    on,
-    (next) => {
-      setOn(next)
-      try {
-        localStorage.setItem(KEY, next ? 'clean' : 'classic')
-      } catch {
-        // Only for this visit; fine.
-      }
-    },
-  ]
-}
+// The game screen stays out of the way: nothing is on screen while you
+// walk; where you are shows as a street sign that fades; signs and
+// discoveries wait to be read; overheard talk shows when you stop to
+// listen; everything else lives in the pull-down menu.
 
 /**
  * True once the player has stood still for `ms`: you stop to listen in on

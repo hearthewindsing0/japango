@@ -1,4 +1,4 @@
-// Run: clean screen as the default (no ?ui param).
+// Run: clean screen only (classic removed).
 // UI audit: walks the game through every UI state and screenshots it.
 // Run against `bun run dev` (dev build, so window.japango exists):
 //   bun ui-audit/shoot.mjs desktop|phone|onboarding [baseUrl]
