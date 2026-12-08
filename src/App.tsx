@@ -7,7 +7,7 @@ import { AREA_ID } from './game/area'
 import { tokyoWeekMinute } from './game/hours'
 import { autopilot, chatView, view } from './game/input'
 import { LabelLayerSync, Labels } from './game/Labels'
-import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
+import { discoveryNear, gameMap, nearestPoi, poisNear, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
 import { useAmbience, useSoundCredits } from './game/ambience'
 import { ControlsHelp, FadeTip, PullTab, PlaceTitle, DiscoveryCard, Panel, PanelTitle, SignCard, Toaster, UiRoot, Window, cn, toast } from './ui'
@@ -55,6 +55,7 @@ import { useStill } from './game/clean'
 import { Compass } from './game/Compass'
 import { PhoneMenu } from './game/PhoneMenu'
 import { PeoplePanel } from './game/PeopleWindow'
+import { PHONE_SHOP, PhoneShopPanel } from './game/PhoneShop'
 import { unreadTotal, usePhone } from './state/phone'
 import { Thumbstick } from './game/Thumbstick'
 import { talkLive, useTalk, type Talk } from './game/talk'
@@ -161,6 +162,9 @@ export default function App() {
   // The KAERU IC card window.
   const [cardOpen, setCardOpen] = useState(false)
   const [peopleOpen, setPeopleOpen] = useState(false)
+  // The phone shop's counter (buying a Japanese phone).
+  const [shopOpen, setShopOpen] = useState(false)
+  const shopRef = useRef(false)
   const unread = usePhone(unreadTotal)
   // The menu (pulled down from the top edge, or P), and the sign or
   // discovery you've chosen to read.
@@ -289,6 +293,9 @@ export default function App() {
         e.preventDefault()
         const k = r.key
         setReading((cur) => (cur === k ? null : k))
+      } else if (shopRef.current && !r.key && !chatView.on && !e.repeat && (e.key === 'Enter' || (e.code === 'Space' && !r.near))) {
+        e.preventDefault()
+        setShopOpen(true)
       }
     }
     // Scrolling and trackpad pinches zoom the camera, never the page. A
@@ -363,6 +370,13 @@ export default function App() {
     }
   }, [])
 
+  // On the street by a phone carrier's shop (ソフトバンク, ドコモ...).
+  const phoneShop = useMemo(
+    () => (!under && map && pos ? (poisNear(map, pos.x, pos.y, 9, 40).find((p) => p.kind === 'shop' && PHONE_SHOP.test(`${p.name} ${p.nameEn ?? ''}`)) ?? null) : null),
+    // Re-checked as you move a meter, not every frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [map, under, pos && Math.round(pos.x), pos && Math.round(pos.y)],
+  )
   // The discovery the player is standing at, if any (found as they walk up).
   const here = map && pos ? discoveryNear(map, pos.x, pos.y) : null
 
@@ -515,6 +529,7 @@ export default function App() {
   // On the street, right by a walk-in place's door.
   const door = !under && ug ? ug.interiors.find((it) => Math.hypot(it.place.x - pos.x, it.place.y - pos.y) < 7) : null
   const sign = under && ug ? ug.signNear(pos.x, pos.y, z) : null
+  shopRef.current = !!phoneShop && !door && !sign && !here
   // A departure board's card reads out its next trains.
   const board = sign?.s.k === 'board' ? boardRows(sign.st as Station, sign.s.p ?? 0, trainClock, Date.now() + clockOffset) : null
   const boardNote = sign?.s.k === 'board' ? liveNote(sign.st as Station, sign.s.p ?? 0, trainClock) : null
@@ -775,6 +790,24 @@ export default function App() {
                 <span className="ml-1 shrink-0 rounded-md border border-paper/40 px-1.5 py-0.5 text-[0.75em] text-paper-dim">{coarse ? 'Tap to read' : approachable ? 'Enter · read' : 'Space · read'}</span>
               </button>
             )}
+            {phoneShop && shopRef.current && !shopOpen && !chatting && (
+              <button
+                type="button"
+                onClick={() => setShopOpen(true)}
+                className="corner pointer-events-auto flex max-w-full items-center gap-2.5 self-center bg-ink/75 px-3.5 py-2 text-left text-paper backdrop-blur-sm drop-hard-sm hover:bg-ink/90"
+              >
+                <span className="text-[1.3em] leading-none" aria-hidden>
+                  📱
+                </span>
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate text-[1.05em]" lang="ja">
+                    {phoneShop.name}
+                  </span>
+                  <span className="truncate text-[0.8em] text-paper-dim">{phoneShop.nameEn && phoneShop.nameEn !== phoneShop.name ? `${phoneShop.nameEn} · ` : ''}phone shop</span>
+                </span>
+                <span className="ml-1 shrink-0 rounded-md border border-paper/40 px-1.5 py-0.5 text-[0.75em] text-paper-dim">{coarse ? 'Tap to go in' : approachable ? 'Enter · go in' : 'Space · go in'}</span>
+              </button>
+            )}
             {here && !(barOpen && inside) && shows(`d:${here.id}`) && (
               <DiscoveryCard
                 className="pointer-events-auto w-full"
@@ -857,6 +890,9 @@ export default function App() {
   
           {word && dict && <WordPopup key={word.key} pick={word} dict={dict} furigana={furigana} onWord={showWord} onClose={() => setWord(null)} />}
   
+          <Window open={shopOpen} onOpenChange={setShopOpen} width={480} title="携帯ショップ" subtitle="Phone shop">
+            {shopOpen && <PhoneShopPanel shop={phoneShop?.name ?? '携帯ショップ'} dict={dict} furigana={furigana} english={english} muted={muted} onWord={showWord} onDone={() => setShopOpen(false)} />}
+          </Window>
           <Window open={peopleOpen} onOpenChange={setPeopleOpen} width={480} title="トーク" subtitle="People you know · texts">
             <PeoplePanel dict={dict} furigana={furigana} english={english} onWord={showWord} />
           </Window>

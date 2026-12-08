@@ -5,6 +5,7 @@ import { allBonds, ago, LEVEL_NAME, levelOf, useBonds } from './bonds'
 import type { Dict } from './dict'
 import { ENGLISH_BADGE, englishOf } from './english'
 import { jaSegments, pickWord, type WordPick } from './JaText'
+import { useBag } from '../state/bag'
 
 // The phone's people app: everyone you've talked to (bonds.ts), how well
 // they know you, and your texts with them (state/phone.ts). Opened from
@@ -20,15 +21,26 @@ export function PeoplePanel({ dict, furigana, english, onWord }: { dict: Dict | 
     .filter((id) => bonds[id]?.who || phone.threads[id]?.length)
     .sort((a, b) => Math.max(bonds[b]?.last ?? 0, phone.threads[b]?.at(-1)?.at ?? 0) - Math.max(bonds[a]?.last ?? 0, phone.threads[a]?.at(-1)?.at ?? 0))
   const [open, setOpen] = useState<string | null>(null)
+  const myPhone = useBag((s) => s.items.phone)
+  // No Japanese number yet: you can see who you've met, but nobody can
+  // text you until you buy a phone (PhoneShop.tsx) and swap numbers.
+  const noPhone = myPhone ? (
+    <p className="mb-2 px-1 text-[0.8em] text-paper-dim">📱 あなたの番号 Your number: {myPhone.note}</p>
+  ) : (
+    <p className="corner-sm mb-2 bg-ink-3 px-3 py-2 text-[0.85em] text-paper-dim">
+      📵 No Japanese number yet. Buy a prepaid phone at a phone shop (携帯ショップ), like the one across Roppongi Crossing from ALMOND, then swap numbers with people (番号交換).
+    </p>
+  )
   useEffect(() => {
     if (open) markSeen(open)
   }, [open, phone.threads[open ?? '']?.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ids.length)
     return (
-      <p className="p-2 text-paper-dim">
-        Nobody yet. Walk up to someone and talk: the people you meet show up here, and some will text you.
-      </p>
+      <div>
+        {noPhone}
+        <p className="p-2 text-paper-dim">Nobody yet. Walk up to someone and talk: the people you meet show up here, and friends you swap numbers with can text you.</p>
+      </div>
     )
 
   if (open) {
@@ -77,7 +89,7 @@ export function PeoplePanel({ dict, furigana, english, onWord }: { dict: Dict | 
               )}
             </div>
           ))}
-          {!phone.threads[open]?.length && <p className="text-[0.85em] text-paper-dim">No texts yet.</p>}
+          {!phone.threads[open]?.length && <p className="text-[0.85em] text-paper-dim">{b?.contact ? 'No texts yet.' : 'You haven’t swapped numbers yet. Next time you meet, ask: 番号交換しませんか？'}</p>}
         </div>
         {b?.memories.length ? (
           <details className="text-[0.85em] text-paper-dim">
@@ -94,7 +106,9 @@ export function PeoplePanel({ dict, furigana, english, onWord }: { dict: Dict | 
   }
 
   return (
-    <ul className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+    <div>
+      {noPhone}
+      <ul className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
       {ids.map((id) => {
         const b = bonds[id]
         const level = levelOf(b)
@@ -111,12 +125,16 @@ export function PeoplePanel({ dict, furigana, english, onWord }: { dict: Dict | 
                   {last ? last.ja : b?.who ? `${b.who.age}, ${b.who.job}` : ''}
                 </span>
               </span>
-              <span className="shrink-0 text-right text-[0.75em] text-kin">{LEVEL_NAME[level].ja}</span>
+              <span className="shrink-0 text-right text-[0.75em] text-kin">
+                {b?.contact && <span title="You have their number">📱 </span>}
+                {LEVEL_NAME[level].ja}
+              </span>
               {unread > 0 && <span className="shrink-0 rounded-full bg-shu px-2 text-[0.75em] text-white">{unread}</span>}
             </button>
           </li>
         )
       })}
-    </ul>
+      </ul>
+    </div>
   )
 }

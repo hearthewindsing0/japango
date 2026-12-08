@@ -28,6 +28,9 @@ export interface Bond {
   /** Who they are, as you last saw them, for the phone's contacts (a
    *  passer-by can't be looked up later). */
   who?: Who
+  /** When you swapped phone numbers (ms): only contacts can text you or
+   *  make plans with you. */
+  contact?: number
   /** When this bond last changed (ms), to merge copies. */
   updated: number
 }
