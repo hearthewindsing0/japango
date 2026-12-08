@@ -54,6 +54,8 @@ import { TalkCaption } from './game/TalkCaption'
 import { useStill } from './game/clean'
 import { Compass } from './game/Compass'
 import { PhoneMenu } from './game/PhoneMenu'
+import { PeoplePanel } from './game/PeopleWindow'
+import { unreadTotal, usePhone } from './state/phone'
 import { Thumbstick } from './game/Thumbstick'
 import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, useAvatar, type Avatar } from './game/avatar'
@@ -158,6 +160,8 @@ export default function App() {
   }
   // The KAERU IC card window.
   const [cardOpen, setCardOpen] = useState(false)
+  const [peopleOpen, setPeopleOpen] = useState(false)
+  const unread = usePhone(unreadTotal)
   // The menu (pulled down from the top edge, or P), and the sign or
   // discovery you've chosen to read.
   const [phoneOpen, setPhoneOpen] = useState(false)
@@ -853,6 +857,9 @@ export default function App() {
   
           {word && dict && <WordPopup key={word.key} pick={word} dict={dict} furigana={furigana} onWord={showWord} onClose={() => setWord(null)} />}
   
+          <Window open={peopleOpen} onOpenChange={setPeopleOpen} width={480} title="トーク" subtitle="People you know · texts">
+            <PeoplePanel dict={dict} furigana={furigana} english={english} onWord={showWord} />
+          </Window>
           <Window open={cardOpen} onOpenChange={setCardOpen} width={520} title="カエルカード" subtitle="KAERU IC card · C closes">
             <CardPanel askSave={askSaveBeforeCharge} where={() => [focus.current.x, focus.current.y, ...(focus.current.under ? [focus.current.z ?? 0] : [])].map((n) => n.toFixed(2)).join(',')} />
           </Window>
@@ -966,6 +973,7 @@ export default function App() {
               }
               apps={[
                 { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', onClick: () => { setPhoneOpen(false); setBigMap(true) } },
+                { id: 'people', icon: '💬', label: 'Talk', note: unread ? `${unread} new` : undefined, onClick: () => { setPhoneOpen(false); setPeopleOpen(true) } },
                 { id: 'card', icon: '🐸', label: 'IC card', shortcut: 'C', note: cardSt.status === 'ready' ? yen(cardSt.card.balance) : undefined, onClick: () => { setPhoneOpen(false); setCardOpen(true) } },
                 ...(account.status === 'guest' || account.status === 'signed'
                   ? [{ id: 'account', icon: account.status === 'signed' ? '☁' : '💾', label: account.status === 'signed' ? 'Saved' : 'Save game', onClick: () => { setPhoneOpen(false); setSaveReason(null); setAccountOpen(true) } }]

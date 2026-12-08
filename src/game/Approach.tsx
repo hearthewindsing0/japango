@@ -124,7 +124,11 @@ export function endChat() {
   if (!c.log.some((t) => t.who === 'player')) return false
   // Live replies say how you came across; a friendly scripted chat warms
   // them a little.
-  meet(c.person.id, { warmth: c.live ? c.warmth : 1, facts: c.facts })
+  meet(c.person.id, {
+      warmth: c.live ? c.warmth : 1,
+      facts: c.facts,
+      who: { name: `${c.person.family}${c.person.name}`, nameEn: c.person.nameEn, job: c.person.occupation, age: c.person.age },
+    })
   return true
 }
 
