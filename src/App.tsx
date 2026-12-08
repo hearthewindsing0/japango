@@ -4,13 +4,13 @@ import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AREA_ID } from './game/area'
-import { hoursToday, isOpen, tokyoWeekMinute } from './game/hours'
-import { autopilot, chatView, input, turnView, view } from './game/input'
+import { tokyoWeekMinute } from './game/hours'
+import { autopilot, chatView, view } from './game/input'
 import { LabelLayerSync, Labels } from './game/Labels'
 import { discoveryNear, gameMap, nearestPoi, slopeNear, streetNear, type GameMap } from './game/map'
 import { Discoveries } from './game/Discoveries'
 import { useAmbience, useSoundCredits } from './game/ambience'
-import { ControlsHelp, DPad, FadeTip, PullTab, PlaceTitle, DiscoveryCard, Hotbar, Panel, PanelTitle, PlaceCard, SignCard, Toaster, UiRoot, Window, cn, toast } from './ui'
+import { ControlsHelp, FadeTip, PullTab, PlaceTitle, DiscoveryCard, Panel, PanelTitle, SignCard, Toaster, UiRoot, Window, cn, toast } from './ui'
 import { JaText, WordPopup, jaSegments, pickWord, type WordPick } from './game/JaText'
 import { Minimap } from './game/Minimap'
 import { isHoliday } from './game/people-flow'
@@ -51,7 +51,7 @@ import { accountState, knownAccounts, markAsked, refresh as refreshAccount, resu
 import { finishSignIn } from './game/ai'
 import { useTalkSettings } from './state/talk'
 import { TalkCaption } from './game/TalkCaption'
-import { useCleanUi, useStill } from './game/clean'
+import { useStill } from './game/clean'
 import { Compass } from './game/Compass'
 import { PhoneMenu } from './game/PhoneMenu'
 import { PeoplePanel } from './game/PeopleWindow'
@@ -162,11 +162,8 @@ export default function App() {
   const [cardOpen, setCardOpen] = useState(false)
   const [peopleOpen, setPeopleOpen] = useState(false)
   const unread = usePhone(unreadTotal)
-  // The clean screen (clean.ts, ?ui=clean): one phone menu instead of the
-  // hotbar, and the sign or discovery you've chosen to read.
-  const [clean, setClean] = useCleanUi()
-  const cleanRef = useRef(clean)
-  cleanRef.current = clean
+  // The menu (pulled down from the top edge, or P), and the sign or
+  // discovery you've chosen to read.
   const [phoneOpen, setPhoneOpen] = useState(false)
   const [reading, setReading] = useState<string | null>(null)
   // What's readable where you stand, and whether anyone's near to talk to
@@ -197,7 +194,7 @@ export default function App() {
   // Background sound, on unless the player turned it off.
   const muted = usePrefs((s) => s.muted)
   const soundCredits = useSoundCredits()
-  // Touch screens get the D-pad instead of the keyboard list.
+  // Touch screens get the thumbstick instead of the keyboard list.
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
   const hud = useHudScale()
   const hudStep = useRef(hud.step)
@@ -284,11 +281,11 @@ export default function App() {
       if (e.key === ']') hudStep.current(1)
       if (e.key === '[') hudStep.current(-1)
       if (e.key === 'Escape') setWord(null)
-      if (cleanRef.current && !e.shiftKey && (e.key === 'p' || e.key === 'P')) setPhoneOpen((o) => !o)
+      if (!e.shiftKey && (e.key === 'p' || e.key === 'P')) setPhoneOpen((o) => !o)
       // Clean screen: read the sign or discovery you're at (Enter, or Space
       // when there's nobody to talk to).
       const r = readRef.current
-      if (cleanRef.current && r.key && !chatView.on && !e.repeat && (e.key === 'Enter' || (e.code === 'Space' && !r.near))) {
+      if (r.key && !chatView.on && !e.repeat && (e.key === 'Enter' || (e.code === 'Space' && !r.near))) {
         e.preventDefault()
         const k = r.key
         setReading((cur) => (cur === k ? null : k))
@@ -401,8 +398,6 @@ export default function App() {
   useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted, credits: soundCredits })
   // Walking up to someone to talk (Space), which pauses listening in.
   const chatting = useChat((s) => !!s.chat)
-  // Which shoulder the chat camera looks over: 1 right (5 o'clock), -1 left.
-  const chatSide = useChat((s) => s.side)
   // Bring-your-own-AI settings (ai.ts), and finishing an OpenRouter sign-in
   // when the page comes back from one.
   const [aiOpen, setAiOpen] = useState(false)
@@ -436,9 +431,9 @@ export default function App() {
   // A tip about talking to people until the player first does.
   const talkHint = usePrefs((s) => s.talkHint)
   const lifeCaption = useLifeTalk(life, focus, !spotCaption && !chatting)
-  // On the clean screen, overheard talk shows once you stop to listen.
-  const still = useStill(focus, 1200, clean)
-  const caption = chatting || (clean && !still) ? null : (spotCaption ?? lifeCaption)
+  // Overheard talk shows once you stop to listen.
+  const still = useStill(focus, 1200, true)
+  const caption = chatting || !still ? null : (spotCaption ?? lifeCaption)
   // Each spot's people look like the voices of their latest conversation.
   const [voices, setVoices] = useState<Record<string, [string, string]>>({})
   const talkingConv = spotCaption?.conv
@@ -526,9 +521,7 @@ export default function App() {
   const bg = under ? UNDERGROUND_BG : sky.background
   // Clean screen: signs and discoveries wait to be read (Enter, Space or a
   // tap), and only the one you're at can be.
-  const readable = !clean
-    ? null
-    : here
+  const readable = here
       ? { key: `d:${here.id}`, icon: '✨', ja: here.ja, en: here.en }
       : sign
         ? { key: `s:${sign.s.t}`, icon: '🚉', ja: sign.s.t, en: sign.s.en }
@@ -538,7 +531,7 @@ export default function App() {
             ? { key: `sl:${slope.slope.name}`, icon: '⛰', ja: slope.slope.name, en: slope.slope.en ?? 'slope' }
             : null
   readRef.current = { key: readable?.key ?? null, near: !!approachable }
-  const shows = (key: string) => !clean || reading === key
+  const shows = (key: string) => reading === key
   const tipDone = (k: string) => {
     try {
       return localStorage.getItem(k) === 'done'
@@ -546,7 +539,7 @@ export default function App() {
       return false
     }
   }
-  // The one tip on the clean screen right now (each shows once, then fades).
+  // The one tip on screen right now (each shows once, then fades).
   const tipId =
     talkHint && approachable
       ? 'talk'
@@ -559,9 +552,7 @@ export default function App() {
             : null
 
   // Clean screen: the banner says where you are as you get somewhere new.
-  const banner = !clean
-    ? null
-    : inside
+  const banner = inside
       ? { id: `in:${inside.name}`, kind: 'inside' as const, title: inside.name, subtitle: `${inside.nameEn} · ${inside.floorEn}` }
       : station
         ? { id: `st:${station.name}:${station.line.ref}`, kind: 'station' as const, line: station.line.colour, title: `${station.name}駅`, subtitle: `${station.nameEn} Station · ${station.line.en}` }
@@ -571,18 +562,10 @@ export default function App() {
   const ja = (t: string) => <JaText text={t} dict={dict} furigana={furigana} onWord={showWord} />
   const seg = (t: string) => jaSegments(t, dict)
   const tap = pickWord(showWord)
-  // Room for the credits in the bottom-left corner, beside the hotbar.
+  // Room for the credits in the bottom-left corner.
   const wide = hud.width >= 700
-  // Something is showing in the bottom-middle stack (talk, a sign, a
-  // discovery). On a short screen the "nearby" card steps aside for it, so
-  // the left column and the bottom stack never grow into each other.
-  const bottomBusy = !!(caption || here || sign || door || approachable || chatting)
-  const tight = hud.height < 640 || hud.width < 520
-  // The chat boxes go to the side away from your back (see Player.tsx).
-  const chatDock = chatting && hud.width >= 900 && hud.width / hud.height >= 1.25 ? (chatSide === 1 ? 'right' : 'left') : null
-  // While talking, the place card and map step out of the way: the chat
-  // boxes and their faces get the whole screen. (You can't walk while
-  // talking, so the d-pad goes too.)
+  // While talking, the map steps out of the way: the chat and their faces
+  // get the whole screen.
   const chatClear = chatting
   const creditsBox = credits ? (
             <Panel size="sm" className="hud-scroll pointer-events-auto max-h-[calc(var(--hud-h)*0.5)] w-[min(32rem,calc(var(--hud-w)-24px))] overflow-y-auto px-3 py-2.5 text-xs leading-relaxed [&_a]:text-sora [&_a]:underline">
@@ -654,7 +637,7 @@ export default function App() {
         {talk && !under && <Talkers talk={talk} voices={voices} rain={sky.rain > 0.2} />}
         {life && map && !under && <LifePeople life={life} map={map} focus={focus} rain={sky.rain > 0.2} />}
         {!onboarding && !chatting && (
-          <ApproachMarker near={approachable} map={map} onTap={() => startChat(approachable)} hint={clean && !coarse ? 'Space' : undefined} />
+          <ApproachMarker near={approachable} map={map} onTap={() => startChat(approachable)} hint={coarse ? undefined : 'Space'} />
         )}
         {onboarding && <TitleCamera map={map} at={map.spawn} distance={TITLE_DIST * LENS} />}
         {!onboarding && (
@@ -720,65 +703,8 @@ export default function App() {
           className="pointer-events-none absolute top-0 left-0"
           style={{ width: hud.width, height: hud.height, '--hud-w': `${hud.width}px`, '--hud-h': `${hud.height}px` } as React.CSSProperties}
         >
-          {/* Top left: where you are, and the place you're next to. */}
-          <div className={cn('absolute top-3 left-3 flex w-[min(22rem,calc(100%-220px))] min-w-[150px] flex-col gap-2', (chatClear || clean) && 'hidden')}>
-            <Panel size="sm" className="pointer-events-auto px-3.5 py-2.5">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-pixel text-2xl leading-tight">{ja(map.name)}</span>
-                <span className="text-sm text-paper-dim">{map.nameEn}</span>
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
-                <span className="font-pixel text-gold">{japaneseTime(now)}</span>
-                <span>
-                  {words.icon} {ja(words.ja)}
-                </span>
-                <span className="text-[0.85em] text-paper-dim">
-                  {words.kana} ({words.en}){weather.tempC != null && `, ${Math.round(weather.tempC)}°C`}
-                </span>
-              </div>
-              {street && (
-                <div className="mt-1 border-t border-paper/15 pt-1">
-                  {ja(street.name)} {street.nameEn && <span className="text-[0.85em] text-paper-dim">{street.nameEn}</span>}
-                </div>
-              )}
-              {station && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 border-t border-paper/15 pt-1">
-                  <Chip color={station.line.colour}>{station.line.ref}</Chip>
-                  {ja(`${station.name}駅`)} {ja(station.line.ja)}
-                  <span className="text-[0.85em] text-paper-dim">
-                    {station.nameEn} Station, {station.line.en}
-                  </span>
-                </div>
-              )}
-              {inside && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 border-t border-paper/15 pt-1">
-                  <Chip color="var(--color-kin)">
-                    {inside.chip}
-                  </Chip>
-                  {ja(inside.name)} {ja(inside.kind)}
-                  <span className="text-[0.85em] text-paper-dim">
-                    {inside.nameEn}, {inside.kindEn} ({inside.floor}, {inside.floorEn})
-                  </span>
-                </div>
-              )}
-            </Panel>
-            {place && !(tight && bottomBusy) && (
-              <PlaceCard
-                className="pointer-events-auto w-full p-3"
-                name={seg(place.name)}
-                nameEn={place.nameEn}
-                status={place.gone ? 'gone' : place.oh ? (isOpen(place.oh, week.day, week.minute) ? 'open' : 'closed') : undefined}
-                cuisine={place.cu ? seg(place.cu) : undefined}
-                cuisineEn={place.cuEn}
-                hours={place.oh ? hoursToday(place.oh, week.day) : undefined}
-                furigana={furigana}
-                onWord={tap}
-              />
-            )}
-          </div>
-  
-          {/* Top right: the map, with the A−/A+ buttons under it. */}
-          <div className={cn('absolute top-3 right-3 max-w-[calc(100%-24px)]', bigMap && 'z-[5]', (chatClear || (clean && !bigMap)) && 'hidden')} onClick={(e) => e.stopPropagation()}>
+          {/* The full map, opened from the menu (M). */}
+          <div className={cn('absolute top-3 right-3 max-w-[calc(100%-24px)]', bigMap && 'z-[5]', (chatClear || !bigMap) && 'hidden')} onClick={(e) => e.stopPropagation()}>
             <Minimap
               map={map}
               tiles={tiles}
@@ -798,40 +724,16 @@ export default function App() {
               }
               onToggleBig={() => setBigMap((b) => !b)}
             />
-            {/* On a narrow screen the credits go under the map, out of the way of
-                the info boxes on the left, and only while nothing is showing below. */}
-            {!wide && !clean && (credits || !bottomBusy) && <div className="mt-2 flex flex-col items-end">{creditsBox}</div>}
           </div>
   
           {/* Bottom middle: overheard talk, a discovery, a sign. Stacked so
-              they never overlap, above the hotbar. */}
+              they never overlap. */}
           <div
             className={cn(
               'absolute flex flex-col gap-3',
-              clean ? 'bottom-4' : coarse && hud.width < 680 && !chatting ? 'bottom-[228px]' : 'bottom-[76px]',
-              // Talking to someone on a wide screen: off to the side, so
-              // their face has the middle (the camera is over your
-              // shoulder, and your back takes the other side).
-              clean
-                ? 'left-1/2 w-[min(46rem,calc(100%-24px))] -translate-x-1/2 items-center'
-                : chatDock
-                ? cn('w-[min(30rem,40%)] items-stretch', chatDock === 'right' ? 'right-3' : 'left-3')
-                : // On a short screen, beside the map instead of under it.
-                  hud.height < 430
-                  ? 'left-3 w-[min(34rem,calc(100%-220px))] items-start'
-                  : 'left-1/2 w-[min(34rem,calc(100%-24px))] -translate-x-1/2 items-center',
+              'bottom-4 left-1/2 w-[min(46rem,calc(100%-24px))] -translate-x-1/2 items-center',
             )}
           >
-            {!clean && wordHint && dict && (caption || approachable || chatting) && (
-              <div className="corner-sm w-full animate-pulse bg-kin px-3 py-1.5 text-sm text-sumi drop-hard-sm motion-reduce:animate-none">
-                👆 Tap an <u>underlined</u> Japanese word for its word card: meaning, kanji and an example.
-              </div>
-            )}
-            {!clean && talkHint && !onboarding && !under && !chatting && !caption && !here && !sign && !door && (
-              <div className="corner-sm pointer-events-auto w-full bg-kin px-3 py-1.5 text-sm text-sumi drop-hard-sm">
-                💬 Anyone on the street will talk to you. Walk right up to someone, then press <b>Space</b> or tap the bubble over their head.
-              </div>
-            )}
             {!(barOpen && inside) && (approachable || chatting) && (
               <Approach
                 near={approachable}
@@ -848,12 +750,12 @@ export default function App() {
                   setAccountOpen(true)
                 }}
                 onCharge={() => setCardOpen(true)}
-                quiet={clean}
-                compact={clean}
+                quiet
+                compact
               />
             )}
             {caption && !(barOpen && inside) && (
-              <TalkCaption subtitles={clean} caption={caption} dict={dict} furigana={furigana} english={english} onWord={showWord} onEnglish={() => setEnglish((v) => !v)} />
+              <TalkCaption subtitles caption={caption} dict={dict} furigana={furigana} english={english} onWord={showWord} onEnglish={() => setEnglish((v) => !v)} />
             )}
             {readable && reading !== readable.key && !chatting && (
               <button
@@ -933,7 +835,7 @@ export default function App() {
             )}
           </div>
   
-          {inside?.id === 'antnbee' && (!clean || atCounter || barOpen) && (
+          {inside?.id === 'antnbee' && (atCounter || barOpen) && (
             <BarMenu
               open={barOpen}
               onOpenChange={setBarOpen}
@@ -947,66 +849,9 @@ export default function App() {
             />
           )}
   
-          {wide && (!clean || credits) && (
+          {wide && credits && (
             <div className="absolute bottom-3 left-3 flex flex-col items-start" onClick={(e) => e.stopPropagation()}>
               {creditsBox}
-            </div>
-          )}
-  
-          {/* Bottom: the hotbar, and the D-pad on touch screens. */}
-          <div className={cn('absolute bottom-3 left-1/2 -translate-x-1/2', clean && 'hidden')} onClick={(e) => e.stopPropagation()}>
-            <Hotbar
-              compact
-              className="pointer-events-auto"
-              slots={[
-                { id: 'map', icon: '🗺', label: 'Map', shortcut: 'M', active: bigMap, onClick: () => setBigMap((b) => !b) },
-                { id: 'furigana', icon: 'あ', label: 'ふりがな', shortcut: 'F', active: furigana, onClick: () => setFurigana((f) => !f) },
-                { id: 'english', icon: 'EN', label: 'English', shortcut: 'T', active: english, onClick: () => setEnglish((v) => !v) },
-                {
-                  id: 'card',
-                  icon: '🐸',
-                  label: cardSt.status === 'ready' ? yen(cardSt.card.balance) : 'IC card',
-                  shortcut: 'C',
-                  active: cardOpen,
-                  onClick: () => setCardOpen((o) => !o),
-                },
-                ...(account.status === 'guest' || account.status === 'signed'
-                  ? [
-                      {
-                        id: 'account',
-                        icon: account.status === 'signed' ? '☁' : '💾',
-                        label: account.status === 'signed' ? 'Saved' : 'Save',
-                        active: accountOpen,
-                        onClick: () => {
-                          setSaveReason(null)
-                          setAccountOpen((o) => !o)
-                        },
-                      },
-                    ]
-                  : []),
-                { id: 'ai', icon: '🔑', label: aiOn ? 'Key on' : 'Own key', active: aiOn || aiOpen, onClick: () => setAiOpen((o) => !o) },
-                { id: 'sound', icon: muted ? '🔇' : '🔊', label: muted ? 'Muted' : 'Sound', shortcut: 'N', active: !muted, onClick: () => setMuted((m) => !m) },
-                ...(coarse
-                  ? []
-                  : [
-                      {
-                        id: 'keys',
-                        icon: '⌨',
-                        label: 'Keys',
-                        shortcut: 'H',
-                        active: help,
-                        onClick: () => {
-                          setHelp((h) => !h)
-                          setCredits(false)
-                        },
-                      },
-                    ]),
-              ]}
-            />
-          </div>
-          {coarse && !chatting && !clean && (
-            <div className={`pointer-events-auto absolute right-3 ${hud.width >= 680 ? 'bottom-3' : 'bottom-[76px]'}`} onClick={(e) => e.stopPropagation()}>
-              <DPad size={140} onPress={input.press} onRelease={input.release} onTurn={turnView} />
             </div>
           )}
   
@@ -1038,12 +883,12 @@ export default function App() {
           <Window open={help && !coarse} onOpenChange={setHelp} width={440} title="操作" subtitle="Controls · H closes">
             <ControlsHelp controls={HELP} />
           </Window>
-          {clean && !chatting && banner && (
+          {!chatting && banner && (
             <div className="pointer-events-none absolute top-3 left-3">
               <PlaceTitle id={banner.id} kind={banner.kind} line={'line' in banner ? banner.line : undefined} title={ja(banner.title)} subtitle={banner.subtitle} />
             </div>
           )}
-          {clean && !chatting && (
+          {!chatting && (
             <div className="pointer-events-none absolute inset-x-0 top-7 flex flex-col items-center gap-2 px-16">
               <Compass focus={focus} marks={(map.discoveries ?? []).filter((d) => !found.has(d.id))} visible={!still && !under && !bigMap} />
               <FadeTip
@@ -1070,12 +915,12 @@ export default function App() {
               </FadeTip>
             </div>
           )}
-          {clean && !wide && credits && (
+          {!wide && credits && (
             <div className="absolute top-3 right-3 left-3" onClick={(e) => e.stopPropagation()}>
               {creditsBox}
             </div>
           )}
-          {clean && !bigMap && !phoneOpen && (
+          {!bigMap && !phoneOpen && (
             // Tokyo time and the card balance, faint in the top-right corner.
             <div
               className="pointer-events-auto absolute top-2.5 right-3 flex items-center gap-2.5 text-[0.8em] text-white/75 tabular-nums [text-shadow:0_0_2px_rgb(0_0_0/0.9),0_1px_3px_rgb(0_0_0/0.7)]"
@@ -1092,12 +937,12 @@ export default function App() {
               )}
             </div>
           )}
-          {clean && !chatting && (
+          {!chatting && (
             <div className={cn('absolute top-0 left-1/2 -translate-x-1/2', bigMap && 'hidden')} onClick={(e) => e.stopPropagation()}>
               <PullTab label="Menu (P)" hint={coarse ? 'メニュー' : 'メニュー · P'} onOpen={() => setPhoneOpen(true)} />
             </div>
           )}
-          {clean && (
+          {(
             <PhoneMenu
               open={phoneOpen}
               onOpenChange={setPhoneOpen}
@@ -1144,32 +989,14 @@ export default function App() {
                 { id: 'bigger', icon: 'A+', label: 'Bigger', shortcut: ']', onClick: () => hud.step(1) },
                 { id: 'credits', icon: '©', label: 'Credits', onClick: () => { setPhoneOpen(false); setCredits(true) } },
               ]}
-              footer={
-                <button type="button" className="self-center text-[0.85em] text-paper-dim underline hover:text-paper" onClick={() => { setPhoneOpen(false); setClean(false) }}>
-                  Back to the classic screen (hotbar, minimap, info boxes)
-                </button>
-              }
             />
           )}
           <HumanCheck />
           <Toaster />
         </UiRoot>
       )}
-      {phase === 'play' && <Thumbstick enabled={coarse && clean && !chatting && !phoneOpen} />}
+      {phase === 'play' && <Thumbstick enabled={coarse && !chatting && !phoneOpen} />}
     </div>
-  )
-}
-
-/** A station number like the ones on Tokyo Metro signs (H04): the line's
- *  color as a ring on white. */
-function Chip({ color, children }: { color: string; children: React.ReactNode }) {
-  return (
-    <span
-      className="corner-sm inline-block bg-white px-1.5 py-1 font-arcade text-[0.55em] leading-none text-[#1d1a24]"
-      style={{ boxShadow: `inset 0 0 0 2px ${color}` }}
-    >
-      {children}
-    </span>
   )
 }
 

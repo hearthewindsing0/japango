@@ -864,7 +864,7 @@ export const STORIES: Story[] = [
     group: 'Screens',
     name: 'Clean screen',
     component: 'UiRoot',
-    description: 'The clean screen (?ui=clean): nothing but the world, the pull-down tab at the top, the compass while you walk, a street sign in the corner as you arrive, and subtitles when someone talks.',
+    description: 'The clean screen (the default; ?ui=classic for the old one): nothing but the world, the pull-down tab at the top, the compass while you walk, a street sign in the corner as you arrive, and subtitles when someone talks.',
     layout: 'fill',
     controls: {
       walking: { type: 'boolean', default: true },
