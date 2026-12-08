@@ -1,8 +1,8 @@
-import { ContactShadows, OrbitControls } from '@react-three/drei'
+import { ContactShadows, Html, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_SCALE, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar, type Choice } from '../game/avatar'
+import { BUILDS, DEFAULT_AVATAR, FACE_STYLES, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_SCALE, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar, type Choice } from '../game/avatar'
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
 import { MODEL_FOR, Person3D } from '../game/people3d/Person3D'
 import { Button, UiRoot } from '../ui'
@@ -16,7 +16,7 @@ import { registerTools } from './webmcp'
 //  - in `bun run dev`, saving man.glb / woman.glb (e.g. Ctrl+S in Blender with
 //    scripts/characters/blender_autoexport.py) reloads the model here.
 // Settings stay in localStorage. URL: ?ui=0 hides the panel,
-// ?shot=face|torso, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
+// ?shot=face|torso|styles, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
 
 const params = new URLSearchParams(location.search)
 const KEY = 'nakanaka.playground'
@@ -40,7 +40,7 @@ export interface Settings {
   clip: string
   speed: number
   scrub: number | null
-  shot: 'full' | 'face' | 'torso'
+  shot: 'full' | 'face' | 'torso' | 'styles'
   spin: boolean
 }
 
@@ -76,7 +76,7 @@ function initial(): Settings {
   const expr = params.get('expr') as Expression | null
   if (expr && expr in EXPRESSIONS) s = { ...s, expression: expr, face: null }
   const shot = params.get('shot')
-  if (shot === 'face' || shot === 'torso') s = { ...s, shot }
+  if (shot === 'face' || shot === 'torso' || shot === 'styles') s = { ...s, shot }
   if (params.get('talk') === '1') s = { ...s, talking: true }
   if (params.get('walk') === '1') s = { ...s, clip: 'Walk' }
   return s
@@ -115,7 +115,8 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
     'LeftLeg': arm(s.legs),
     'RightLeg': arm(s.legs),
   }
-  const target: [number, number, number] = s.shot === 'face' ? [gap, 1.51 * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : [0, 1.0, 0]
+  const target: [number, number, number] = s.shot === 'face' ? [gap, 1.51 * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : s.shot === 'styles' ? [0, 1.2 * hs, 0.2] : [0, 1.0, 0]
+  if (s.shot === 'styles') return <Lineup s={s} url={url} target={target} />
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
@@ -152,6 +153,35 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
         <meshLambertMaterial color="#e8dcc6" />
       </mesh>
       <ContactShadows position={[0, 0.002, 0]} opacity={0.35} scale={6} blur={2.4} far={2} />
+      <OrbitControls makeDefault target={target} />
+    </>
+  )
+}
+
+/** Every face style side by side, like a class photo, to pick a favourite. */
+function Lineup({ s, url, target }: { s: Settings; url: string; target: [number, number, number] }) {
+  const styles = FACE_STYLES[s.avatar.gender]
+  const hs = HEIGHT_SCALE[s.avatar.height]
+  return (
+    <>
+      <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
+      <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
+      <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
+      {styles.map((c, i) => {
+        const col = i % 5
+        const row = Math.floor(i / 5)
+        // Back row stands higher, front row lower and closer.
+        return (
+          <group key={c.v} position={[(col - 2) * 0.6, -row * 0.7, row * 0.5]}>
+            <Suspense fallback={null}>
+              <Person3D url={url} avatar={{ ...s.avatar, faceStyle: i }} expression={s.expression} face={s.face ?? undefined} talking={s.talking} say={s.say} castShadow={false} />
+              <Html position={[0, 1.76 * hs, 0]} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap', fontSize: 13, color: '#3a3330', background: '#fffaf0cc', padding: '1px 6px', borderRadius: 6 }}>
+                <b>{i + 1}</b> {c.en}
+              </Html>
+            </Suspense>
+          </group>
+        )
+      })}
       <OrbitControls makeDefault target={target} />
     </>
   )
@@ -234,6 +264,8 @@ export function Characters() {
       ? { position: [gx + 1.2, 1.3, 2.2] as [number, number, number], fov: 30 }
       : s.shot === 'face'
         ? { position: [gx, 1.53 * hs, 1.2] as [number, number, number], fov: 30 }
+        : s.shot === 'styles'
+          ? { position: [0, 1.3 * hs, 5.6] as [number, number, number], fov: 30 }
         : { position: [0, 1.45, 5.6] as [number, number, number], fov: 32 }
   const gestureClips = new Set(GESTURES.map((g) => g.clip as string))
   const loops = info.clips.filter((c) => !gestureClips.has(c))
@@ -296,6 +328,7 @@ export function Characters() {
 
             <Section title="Look · 見た目">
               <Pick label="Gender" choices={GENDERS} value={s.avatar.gender} onChange={(v) => set({ avatar: presetFor(v, { ...s.avatar, gender: v }) })} />
+              <Pick label="Face" choices={FACE_STYLES[s.avatar.gender]} value={String(s.avatar.faceStyle ?? 0)} onChange={(v) => setAvatar({ faceStyle: Number(v) })} />
               <Pick label="Hair" choices={HAIRS} value={s.avatar.hair} onChange={(v) => setAvatar({ hair: v })} />
               <Pick label="Outfit" choices={OUTFITS} value={s.avatar.outfit} onChange={(v) => setAvatar({ outfit: v })} />
               <Pick label="Glasses" choices={GLASSES} value={s.avatar.glasses} onChange={(v) => setAvatar({ glasses: v })} />
@@ -388,9 +421,9 @@ export function Characters() {
             </Section>
 
             <Section title="View">
-              {(['full', 'face', 'torso'] as const).map((v) => (
+              {(['full', 'face', 'torso', 'styles'] as const).map((v) => (
                 <Button key={v} size="sm" aria-pressed={s.shot === v} onClick={() => set({ shot: v })}>
-                  {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : 'Torso'}
+                  {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : v === 'torso' ? 'Torso' : 'All face styles'}
                 </Button>
               ))}
               <Button size="sm" aria-pressed={s.spin} onClick={() => set({ spin: !s.spin })}>

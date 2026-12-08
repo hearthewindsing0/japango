@@ -85,7 +85,7 @@ export function tools(api: PlaygroundApi): Tool[] {
     },
     {
       name: 'set_look',
-      description: 'Change how the character looks: gender, hair, outfit, glasses, hat, height, build, colors (any hex color; skin usually one of the skin swatches) and backpack. Only the fields given change. Changing gender resets hair/outfit/colors to that gender\'s defaults unless you pass them too.',
+      description: 'Change how the character looks: gender, hair, outfit, glasses, hat, height, build, face style (0-9), colors (any hex color; skin usually one of the skin swatches) and backpack. Only the fields given change. Changing gender resets hair/outfit/colors to that gender\'s defaults unless you pass them too.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -102,6 +102,7 @@ export function tools(api: PlaygroundApi): Tool[] {
           bottom: color,
           accent: { ...color, description: 'Cap, beanie, backpack and stripe color' },
           backpack: { type: 'boolean' },
+          faceStyle: { type: 'integer', minimum: 0, maximum: 9, description: 'Face style. Women: 0 Classic, 1 Shoujo sparkle, 2 Soft moe, 3 Cool beauty, 4 Bold lashes, 5 Droopy, 6 Cat eyes, 7 Mature, 8 Sporty, 9 Doll. Men: 0 Classic, 1 Shounen hero, 2 Bishounen, 3 Tough guy, 4 Cool stoic, 5 Gentle, 6 Salaryman, 7 Rugged, 8 Cheerful, 9 Sharp.' },
           random: { type: 'boolean', description: 'Start from a random look, then apply the other fields' },
         },
       },
@@ -123,6 +124,11 @@ export function tools(api: PlaygroundApi): Tool[] {
           else bad.push(`${k}=${String(v)}`)
         }
         if (typeof input.backpack === 'boolean') a = { ...a, backpack: input.backpack }
+        if (input.faceStyle !== undefined) {
+          const n = Number(input.faceStyle)
+          if (Number.isInteger(n) && n >= 0 && n <= 9) a = { ...a, faceStyle: n }
+          else bad.push(`faceStyle=${String(input.faceStyle)}`)
+        }
         api.set({ avatar: a, ...(input.build || input.gender || input.random ? { shape: null } : {}) })
         return { ok: bad.length === 0, ignored: bad, character: describe(api) }
       },
@@ -229,13 +235,13 @@ export function tools(api: PlaygroundApi): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          shot: { type: 'string', enum: ['full', 'face', 'torso'] },
+          shot: { type: 'string', enum: ['full', 'face', 'torso', 'styles'] },
           turntable: { type: 'boolean' },
         },
       },
       execute: async (input) => {
         const p: Partial<Settings> = {}
-        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso') p.shot = input.shot
+        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso' || input.shot === 'styles') p.shot = input.shot
         if (typeof input.turntable === 'boolean') p.spin = input.turntable
         api.set(p)
         return { ok: true, view: describe(api).view }

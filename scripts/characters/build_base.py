@@ -42,10 +42,69 @@ BLEND = argv[argv.index('--blend') + 1] if '--blend' in argv else None
 GENDER = argv[argv.index('--gender') + 1] if '--gender' in argv else None
 if GENDER:
     OUT = os.path.join(ROOT, 'public', 'characters', {'male': 'man', 'female': 'woman'}[GENDER] + '.glb')
-WOMAN = GENDER == 'female'
-MAN = GENDER == 'male'
 # Anime proportions: a smaller head than the chibi base (about 6.5 heads).
 HEAD_SCALE = 0.84 if GENDER else 1.0
+
+# ---- face styles (gendered builds). Style 0 is the default face; with
+# `--styles` the other styles are built too, as HeadMesh_sN + Face_sN, and
+# the game shows the one the avatar's faceStyle names. Each style is a few
+# overrides on the gender's base: eye shape (top_h height, top_pow
+# roundness, tilt_c/tilt_l upturn, droop for tareme, inner_drop), iris and
+# pupil (rx, ry, dy), shine radii, lash/wing/lower lash, brows (th, arch,
+# slope: + raises the inner end), jaw (v chin, square corners), nose, mouth.
+BASE_STYLE = {
+    'female': dict(
+        top_h=0.98, top_pow=0.42, tilt_c=0.14, tilt_l=0.0, top_off=-0.12, inner_drop=0.0, droop=0.0,
+        bot_d=0.88, bot_pow=0.6, bot_tilt=0.05, sad_extra=0.0,
+        iris=(0.6, 0.86, -0.06), pupil=(0.3, 0.46, -0.02), iris_dx=0.04, shine=(0.24, 0.1), sparkle=False,
+        lash=0.16, wing=0.16, lower=0.045,
+        brow_th=0.085, brow_arch=0.22, brow_slope=-0.04, brow_taper=True, brow_z=0.044,
+        ez=-0.022, ex=0.057, hw=0.03, mouth=0.019, mouth_z=-0.098, thin_mouth=False,
+        nose='button', nose_k=1.0, v=0.28, vside=0.12, shrink=0.0, square=0.0, chinflat=0.0,
+    ),
+    'male': dict(
+        top_h=0.74, top_pow=0.45, tilt_c=0.0, tilt_l=0.1, top_off=-0.02, inner_drop=0.1, droop=0.0,
+        bot_d=0.62, bot_pow=0.65, bot_tilt=0.04, sad_extra=0.2,
+        iris=(0.52, 0.72, -0.02), pupil=(0.24, 0.36, -0.01), iris_dx=0.03, shine=(0.18, 0.07), sparkle=False,
+        lash=0.13, wing=0.0, lower=0.0,
+        brow_th=0.2, brow_arch=0.06, brow_slope=-0.08, brow_taper=False, brow_z=0.038,
+        ez=-0.012, ex=0.058, hw=0.03, mouth=0.026, mouth_z=-0.1, thin_mouth=True,
+        nose='bridge', nose_k=1.0, v=0.0, vside=0.0, shrink=0.05, square=0.07, chinflat=0.05,
+    ),
+}
+STYLES = {
+    'female': [
+        ('Classic', {}),
+        ('Shoujo sparkle', dict(top_h=1.15, bot_d=1.0, hw=0.033, iris=(0.66, 1.0, -0.08), pupil=(0.32, 0.5, -0.04), shine=(0.3, 0.13), sparkle=True, lash=0.17, wing=0.2, mouth=0.016, ez=-0.03, brow_z=0.05)),
+        ('Soft moe', dict(top_pow=0.6, tilt_c=0.0, top_h=0.95, bot_d=0.95, iris=(0.66, 0.9, -0.04), v=0.16, vside=0.04, nose_k=0.7, ez=-0.03, ex=0.061, brow_arch=0.1, brow_th=0.07, mouth=0.016)),
+        ('Cool beauty', dict(top_h=0.72, bot_d=0.6, tilt_c=0.3, wing=0.25, iris=(0.5, 0.7, -0.02), pupil=(0.24, 0.38, -0.01), brow_th=0.075, brow_slope=-0.12, brow_arch=0.15, v=0.34, vside=0.16, mouth=0.02, hw=0.032)),
+        ('Bold lashes', dict(lash=0.22, wing=0.3, lower=0.08, top_h=1.0, iris=(0.62, 0.88, -0.04), sparkle=True, brow_arch=0.25, brow_th=0.09)),
+        ('Droopy (tareme)', dict(droop=0.22, tilt_c=-0.1, brow_slope=0.1, brow_arch=0.12, iris=(0.62, 0.86, -0.08), wing=0.05)),
+        ('Cat eyes (tsurime)', dict(tilt_c=0.38, bot_tilt=0.2, iris=(0.48, 0.78, -0.02), pupil=(0.16, 0.5, -0.02), wing=0.28, brow_slope=-0.1, mouth=0.017)),
+        ('Mature', dict(top_h=0.7, bot_d=0.55, hw=0.028, iris=(0.5, 0.66, -0.02), pupil=(0.24, 0.34, -0.01), shine=(0.16, 0.06), lash=0.14, wing=0.1, lower=0.03, mouth=0.024, nose='bridge', nose_k=0.8, ez=-0.012, v=0.24)),
+        ('Sporty', dict(top_h=0.9, brow_th=0.13, brow_taper=False, brow_arch=0.12, mouth=0.024, wing=0.06, lower=0.0, iris=(0.6, 0.8, -0.04))),
+        ('Doll', dict(top_pow=0.7, top_h=1.1, bot_d=1.05, iris=(0.78, 1.05, -0.05), pupil=(0.36, 0.5, -0.02), shine=(0.3, 0.14), sparkle=True, lash=0.15, wing=0.12, lower=0.06, mouth=0.014, nose_k=0.6, v=0.2, ex=0.06, ez=-0.03)),
+    ],
+    'male': [
+        ('Classic', {}),
+        ('Shounen hero', dict(top_h=0.9, bot_d=0.72, iris=(0.58, 0.82, -0.03), pupil=(0.26, 0.4, -0.01), shine=(0.22, 0.09), brow_th=0.22, brow_slope=-0.16, brow_arch=0.04, square=0.05)),
+        ('Bishounen', dict(top_h=0.8, tilt_c=0.12, iris=(0.55, 0.78, -0.03), lash=0.15, wing=0.08, brow_th=0.09, brow_taper=True, brow_arch=0.14, brow_slope=-0.05, v=0.2, vside=0.08, square=0.0, chinflat=0.0, shrink=0.0, mouth=0.02, nose_k=0.8)),
+        ('Tough guy', dict(top_h=0.5, bot_d=0.45, iris=(0.42, 0.5, 0.0), pupil=(0.2, 0.25, 0.0), shine=(0.12, 0.05), brow_th=0.3, brow_slope=-0.14, brow_z=0.03, square=0.12, chinflat=0.08, shrink=0.0, mouth=0.03, nose_k=1.25)),
+        ('Cool stoic', dict(top_h=0.55, top_pow=0.3, bot_d=0.5, tilt_l=0.16, iris=(0.46, 0.6, -0.02), brow_th=0.12, brow_arch=0.0, brow_slope=-0.1, lash=0.15, mouth=0.022)),
+        ('Gentle', dict(droop=0.18, inner_drop=0.0, iris=(0.56, 0.76, -0.05), brow_th=0.15, brow_slope=0.08, brow_arch=0.1, square=0.02, chinflat=0.0, shrink=0.1, mouth=0.024)),
+        ('Salaryman', dict(top_h=0.58, bot_d=0.45, hw=0.027, iris=(0.44, 0.56, -0.01), pupil=(0.2, 0.28, 0.0), shine=(0.12, 0.05), brow_th=0.16, brow_arch=0.08, nose_k=1.15, mouth=0.028, ez=-0.008)),
+        ('Rugged', dict(top_h=0.5, inner_drop=0.18, brow_th=0.28, brow_z=0.028, brow_slope=-0.18, square=0.1, chinflat=0.1, iris=(0.44, 0.52, 0.0), pupil=(0.2, 0.26, 0.0), mouth=0.03)),
+        ('Cheerful', dict(top_h=0.95, top_pow=0.55, bot_d=0.75, iris=(0.6, 0.85, -0.04), pupil=(0.27, 0.4, -0.01), shine=(0.22, 0.09), brow_z=0.048, brow_arch=0.14, brow_th=0.18, mouth=0.03, shrink=0.08, square=0.03)),
+        ('Sharp (tsurime)', dict(tilt_l=0.25, bot_tilt=0.15, top_h=0.68, iris=(0.44, 0.66, -0.02), pupil=(0.18, 0.34, -0.01), brow_slope=-0.2, brow_th=0.17, v=0.1, square=0.04)),
+    ],
+}
+BUILD_STYLES = '--styles' in argv
+S = dict(BASE_STYLE[GENDER]) if GENDER else {}
+
+
+def use_style(i):
+    global S
+    S = {**BASE_STYLE[GENDER], **STYLES[GENDER][i][1]}
 
 FPS = 30
 
@@ -498,17 +557,13 @@ def head_shape(n):
     # Narrower jaw, a fuller back of the skull, a soft chin.
     k = 1.0
     if n.z < 0 and GENDER:
-        # Anime: women get a small pointed chin (a V face); men a broader,
-        # squarer jaw with a longer chin.
+        # Anime: a V chin (v, vside), or broad cheeks into square jaw
+        # corners (square) and a flatter chin (chinflat). Set by the style.
         lo = (-n.z) ** 1.3
         side = abs(n.x)
-        if WOMAN:
-            k *= 1 - 0.28 * lo * (1 - abs(n.y) * 0.35) - 0.12 * lo * side
-        else:
-            # Broad cheeks into square jaw corners and a flatter chin.
-            k *= 1 - 0.05 * lo
-            k *= 1 + 0.07 * smoothstep(0.3, 0.75, side) * smoothstep(0.1, 0.55, -n.z) * smoothstep(0.5, -0.2, n.y)
-            k *= 1 - 0.05 * smoothstep(0.75, 0.98, -n.z)
+        k *= 1 - S['v'] * lo * (1 - abs(n.y) * 0.35) - S['vside'] * lo * side - S['shrink'] * lo
+        k *= 1 + S['square'] * smoothstep(0.3, 0.75, side) * smoothstep(0.1, 0.55, -n.z) * smoothstep(0.5, -0.2, n.y)
+        k *= 1 - S['chinflat'] * smoothstep(0.75, 0.98, -n.z)
     elif n.z < 0:
         k *= 1 - 0.16 * (-n.z) ** 1.4 * (1 - abs(n.y) * 0.3)
     if n.y > 0:
@@ -518,10 +573,11 @@ def head_shape(n):
 
 def make_head(skin):
     head = ellipsoid('HeadMesh', HEAD_C, HEAD_R, skin, seg=40, rings=28, shape=head_shape)
-    if WOMAN:  # a tiny button nose
-        nose = ellipsoid('nose', HEAD_C + Vector((0, -0.134, -0.05)), (0.0085, 0.009, 0.009), skin, 12, 8)
-    elif MAN:  # a longer bridge
-        nose = ellipsoid('nose', HEAD_C + Vector((0, -0.135, -0.042)), (0.011, 0.013, 0.022), skin, 12, 10, shape=lambda n: 1 - 0.3 * max(0, n.z))
+    ns = S['nose_k'] if GENDER else 1.0
+    if GENDER and S['nose'] == 'button':  # a tiny button nose
+        nose = ellipsoid('nose', HEAD_C + Vector((0, -0.134, -0.05)), (0.0085 * ns, 0.009 * ns, 0.009 * ns), skin, 12, 8)
+    elif GENDER:  # a longer bridge
+        nose = ellipsoid('nose', HEAD_C + Vector((0, -0.135, -0.042)), (0.011 * ns, 0.013 * ns, 0.022 * ns), skin, 12, 10, shape=lambda n: 1 - 0.3 * max(0, n.z))
     else:
         nose = ellipsoid('nose', HEAD_C + Vector((0, -0.137, -0.055)), (0.0115, 0.012, 0.012), skin, 12, 8)
     ears = [ellipsoid('ear', HEAD_C + Vector((0.137 * s, 0.006, -0.014)), (0.02, 0.024, 0.035), skin, 12, 8) for s in (1, -1)]
@@ -739,27 +795,21 @@ def sweat_fn(shape):
 
 def lids(side, shape):
     """(top(x), bottom(x)) of the open eye in eye units; x = -1..1 across,
-    outer(x) = +1 at the outer corner."""
+    outer(x) = +1 at the outer corner. Shaped by the style S."""
     outer = lambda x: x * side
     q = lambda x: max(0.0, 1 - x * x)
-    if WOMAN:
-        top = lambda x: 0.98 * q(x) ** 0.42 + 0.14 * outer(x) * (1 - x * x) - 0.12
-        bot = lambda x: -0.88 * q(x) ** 0.6 + 0.05 * outer(x)
-    else:
-        top = lambda x: 0.74 * q(x) ** 0.45 + 0.1 * outer(x) - 0.02 - 0.1 * max(0, -outer(x))
-        bot = lambda x: -0.62 * q(x) ** 0.65 + 0.04 * outer(x)
+    top0 = lambda x: S['top_h'] * q(x) ** S['top_pow'] + S['tilt_c'] * outer(x) * q(x) + S['tilt_l'] * outer(x) + S['top_off'] - S['inner_drop'] * max(0, -outer(x)) - S['droop'] * max(0, outer(x))
+    bot0 = lambda x: -S['bot_d'] * q(x) ** S['bot_pow'] + S['bot_tilt'] * outer(x) - S['droop'] * 0.6 * max(0, outer(x))
+    top, bot = top0, bot0
     if shape == 'wide':
-        t0, b0 = top, bot
-        top = lambda x: t0(x) + 0.22 * (1 - x * x)
-        bot = lambda x: b0(x) - 0.1 * (1 - x * x)
+        top = lambda x: top0(x) + 0.22 * (1 - x * x)
+        bot = lambda x: bot0(x) - 0.1 * (1 - x * x)
     elif shape == 'halfLid':
-        t0 = top
-        top = lambda x: min(t0(x), 0.12 + 0.05 * outer(x))
+        top = lambda x: min(top0(x), 0.12 + 0.05 * outer(x))
     elif shape == 'sadLid':
-        t0 = top
-        top = lambda x: min(t0(x), 0.6 - 0.55 * (outer(x) + 1) * 0.6 - (0.2 if MAN else 0))
+        top = lambda x: min(top0(x), 0.6 - 0.55 * (outer(x) + 1) * 0.6 - S['sad_extra'])
     elif shape == 'blink':  # closed: a soft downward curve
-        c = lambda x: -0.3 - 0.22 * (1 - x * x) + 0.05 * outer(x)
+        c = lambda x: -0.3 - 0.22 * (1 - x * x) + 0.05 * outer(x) - S['droop'] * 0.5 * max(0, outer(x))
         return c, c
     elif shape == 'happy':  # ^ ^
         c = lambda x: -0.25 + 0.55 * (1 - x * x)
@@ -794,7 +844,7 @@ def lash_fn(side):
 
     def fn(shape):
         top, _ = lids(side, shape)
-        th = (0.16 if WOMAN else 0.13)
+        th = S['lash']
         if shape in ('blink', 'happy'):
             th *= 0.8
         out = []
@@ -803,11 +853,11 @@ def lash_fn(side):
             xc = max(-1, min(1, x))
             m = top(xc) - 0.6 * max(0, abs(x) - 1)
             t = th * (0.55 + 0.45 * math.sqrt(max(0, 1 - x0 * x0)))
-            if WOMAN and outer(x) > 0.55 and shape not in ('blink', 'happy'):
+            if S['wing'] and outer(x) > 0.55 and shape not in ('blink', 'happy'):
                 # A small upswept wing at the outer corner.
                 w = smoothstep(0.55, 1.1, outer(x))
-                m += 0.16 * w
-                t += 0.07 * w
+                m += S['wing'] * w
+                t += S['wing'] * 0.45 * w
             out.append((x, m + t * 0.8, m - t * 0.4))
         return out
 
@@ -823,11 +873,25 @@ def lower_lash_fn(side):
         for x0 in xs():
             x = 0.25 * side + x0 * 0.72  # outer part of the lower lid
             m = bot(x)
-            t = 0.045 * math.sqrt(max(0, 1 - x0 * x0))
+            t = S['lower'] * math.sqrt(max(0, 1 - x0 * x0))
             if shape in ('blink', 'happy'):
                 t = 0
             out.append((x, m + t * 0.3, m - t))
         return out
+
+    return fn
+
+
+def sparkle_fn(side):
+    """A third, tiny highlight up by the outer edge (sparkly styles)."""
+
+    def fn(shape):
+        top, bot = lids(side, shape)
+        ldx, ldy = EYE_LOOK.get(shape, (0, 0))
+        hx, hy = 0.3 * side + ldx, 0.42 + ldy
+        if shape in ('blink', 'happy') or hy + 0.04 > top(hx):
+            return point(hx, bot(hx))
+        return oval(0.075, 0.075, hx, hy)
 
     return fn
 
@@ -837,9 +901,9 @@ def shine_fn(side, big=True):
         top, bot = lids(side, shape)
         ldx, ldy = EYE_LOOK.get(shape, (0, 0))
         if big:
-            hx, hy, r = -0.22 * side + ldx, 0.3 + ldy, (0.24 if WOMAN else 0.18)
+            hx, hy, r = -0.22 * side + ldx, 0.3 + ldy, S['shine'][0]
         else:
-            hx, hy, r = 0.2 * side + ldx, -0.35 + ldy, (0.1 if WOMAN else 0.07)
+            hx, hy, r = 0.2 * side + ldx, -0.35 + ldy, S['shine'][1]
         if shape in ('blink', 'happy') or hy + r * 0.5 > top(hx):
             return point(hx, bot(hx))
         return oval(r, r, hx, hy)
@@ -849,15 +913,14 @@ def shine_fn(side, big=True):
 
 def brow_fn_g(side):
     inner = lambda x: -x * side
-    arch = 0.22 if WOMAN else 0.06
-    th = 0.085 if WOMAN else 0.2
+    arch, th, slope = S['brow_arch'], S['brow_th'], S['brow_slope']
 
     def taper(mid, thick, tilt=0.0):
         out = []
         for x in xs():
             m = mid(x)
             # Women: thin, tapering to the outer tail. Men: a solid bar.
-            k = (0.55 + 0.45 * smoothstep(-1, 0.4, inner(x))) if WOMAN else (0.75 + 0.25 * math.sqrt(max(0, 1 - x * x)))
+            k = (0.55 + 0.45 * smoothstep(-1, 0.4, inner(x))) if S['brow_taper'] else (0.75 + 0.25 * math.sqrt(max(0, 1 - x * x)))
             t = thick * k
             out.append((x * 1.12, m + t, m - t))
         return out
@@ -871,9 +934,7 @@ def brow_fn_g(side):
             return taper(lambda x: 0.08 + 0.45 * inner(x) + 0.1 * (1 - x * x), th)
         if shape == 'browDown':
             return taper(lambda x: -0.32 + arch * 0.5 * (1 - x * x), th * 1.1)
-        if MAN:  # straight, slightly lower toward the nose: a steady look
-            return taper(lambda x: arch * (1 - x * x) - 0.08 * inner(x), th)
-        return taper(lambda x: arch * (1 - x * x) - 0.04 * inner(x), th)
+        return taper(lambda x: arch * (1 - x * x) + slope * inner(x), th)
 
     return fn
 
@@ -890,29 +951,25 @@ def make_face_anime(head):
     blush = mat('blush', '#ff8f9a')
     sweat = mat('sweat', '#9fd8ff', 0.1)
     f = Face(head)
-    if WOMAN:
-        ez, ex, hw = HEAD_C.z - 0.022, 0.057, 0.03
-    else:
-        ez, ex, hw = HEAD_C.z - 0.012, 0.058, 0.03
+    ez, ex, hw = HEAD_C.z + S['ez'], S['ex'], S['hw']
     keys = FACE_KEYS_EYE
     for side in (1, -1):
+        irx, iry, idy = S['iris']
+        prx, pry, pdy = S['pupil']
         f.strip(sclera, COLS, clipped(side, 1.0, 1.2), ex * side, ez, hw, 0.0016, keys, rows=6)
-        if WOMAN:
-            f.strip(iris, COLS, clipped(side, 0.6, 0.86, 0.04 * side, -0.06, 0.85), ex * side, ez, hw, 0.0026, keys, rows=6)
-            f.strip(pupil, COLS, clipped(side, 0.3, 0.46, 0.04 * side, -0.02, 0.8), ex * side, ez, hw, 0.0034, keys, rows=5)
-        else:
-            f.strip(iris, COLS, clipped(side, 0.52, 0.72, 0.03 * side, -0.02, 0.85), ex * side, ez, hw, 0.0026, keys, rows=6)
-            f.strip(pupil, COLS, clipped(side, 0.24, 0.36, 0.03 * side, -0.01, 0.8), ex * side, ez, hw, 0.0034, keys, rows=5)
+        f.strip(iris, COLS, clipped(side, irx, iry, S['iris_dx'] * side, idy, 0.85), ex * side, ez, hw, 0.0026, keys, rows=6)
+        f.strip(pupil, COLS, clipped(side, prx, pry, S['iris_dx'] * side, pdy, 0.8), ex * side, ez, hw, 0.0034, keys, rows=5)
         f.strip(shine, COLS, shine_fn(side, True), ex * side, ez, hw, 0.0042, keys)
         f.strip(shine, COLS, shine_fn(side, False), ex * side, ez, hw, 0.0042, keys)
+        if S['sparkle']:
+            f.strip(shine, COLS, sparkle_fn(side), ex * side, ez, hw, 0.0042, keys)
         f.strip(lash, COLS, lash_fn(side), ex * side, ez, hw, 0.0048, keys, rows=3)
-        if WOMAN:
+        if S['lower']:
             f.strip(lash, COLS, lower_lash_fn(side), ex * side, ez, hw, 0.0046, keys, rows=3)
-        bz = ez + (0.044 if WOMAN else 0.038)
-        f.strip(brow, COLS, brow_fn_g(side), ex * side * 1.06, bz, 0.03, 0.0025, FACE_KEYS_BROW, rows=3)
+        f.strip(brow, COLS, brow_fn_g(side), ex * side * 1.06, ez + S['brow_z'], 0.03, 0.0025, FACE_KEYS_BROW, rows=3)
         f.strip(blush, COLS, blush_fn, 0.084 * side, ez - 0.045, 0.024, 0.0012, ['blush'])
-    mz, mhw = (HEAD_C.z - 0.098, 0.019) if WOMAN else (HEAD_C.z - 0.1, 0.026)
-    f.strip(mouth, COLS, mouth_fn if WOMAN else man_mouth_fn, 0, mz, mhw, 0.0015, FACE_KEYS_MOUTH)
+    mz, mhw = HEAD_C.z + S['mouth_z'], S['mouth']
+    f.strip(mouth, COLS, man_mouth_fn if S['thin_mouth'] else mouth_fn, 0, mz, mhw, 0.0015, FACE_KEYS_MOUTH)
     f.strip(tongue, COLS, tongue_fn, 0, mz, mhw, 0.0028, ['laugh', 'aa'])
     f.strip(sweat, COLS, sweat_fn, 0.11, HEAD_C.z + 0.06, 0.017, 0.006, ['sweat'])
     return f.build()
@@ -977,7 +1034,9 @@ def hair_shell(name, material, hairline, thick, seg=64, rings=44, extra=None):
         m = smoothstep(h - 0.05, h + 0.05, u)
         r = head_radius(n)
         t = thick(n) if callable(thick) else thick
-        k = (r + lerp(-0.02, t, m)) / 1.0
+        # Tuck well inside where there is no hair, so face styles with a
+        # narrower chin than the default head don't show it.
+        k = r + lerp(-0.07, t, m)
         if extra:
             k += extra(n) * m
         return k
@@ -1498,15 +1557,28 @@ def main():
     body = body_variant('Body', skin, parts=('torso', 'arms', 'legs', 'neck', 'hands', 'pelvis'), inner=True)
     skin_to(body, rig)
 
+    if GENDER:
+        use_style(0)
     head = make_head(skin)
     HEAD_BVH = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get())
     face = make_face_anime(head) if GENDER else make_face(head)
     hairs = make_hair()
-    for ob in [head, face, *hairs.values()]:
-        scale_head(ob)
+    heads = [(head, face)]
+    if GENDER and BUILD_STYLES:
+        for i in range(1, len(STYLES[GENDER])):
+            use_style(i)
+            h = make_head(skin)
+            fc = make_face_anime(h)
+            h.name, fc.name = f'HeadMesh_s{i}', f'Face_s{i}'
+            heads.append((h, fc))
+        use_style(0)
     on_head = lambda co: {'Head': 1.0}
-    skin_to(head, rig, fixed=on_head)
-    skin_to(face, rig, fixed=on_head)
+    for h, fc in heads:
+        for ob in (h, fc):
+            scale_head(ob)
+            skin_to(ob, rig, fixed=on_head)
+    for ob in hairs.values():
+        scale_head(ob)
     for ob in hairs.values():
         # Long hair below the head follows the upper back.
         def w(co):

@@ -60,7 +60,9 @@ const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(n
 
 /** Which meshes in the model to show for an avatar. */
 function partsFor(a: Avatar): Set<string> {
-  const on = new Set(['Body', 'HeadMesh', 'Face', 'Shoes'])
+  // Face styles: style 0 is HeadMesh + Face, style n is HeadMesh_sn + Face_sn.
+  const st = a.faceStyle ? '_s' + a.faceStyle : ''
+  const on = new Set(['Body', 'HeadMesh' + st, 'Face' + st, 'Shoes'])
   const hatted = a.hat !== 'none'
   // Hats sit over close-cut styles; spikes and buns flatten under them.
   const hair = hatted ? ({ spiky: 'short', bun: 'ponytail' } as Record<string, string>)[a.hair] ?? a.hair : a.hair
@@ -153,7 +155,7 @@ function vowelsOf(kana: string): FaceKey[] {
 }
 
 /** Top-level parts in the model (Blender object names). */
-const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack)$/
+const PART = /^(Body|HeadMesh(?:_s\d+)?|Face(?:_s\d+)?|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack)$/
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
@@ -173,7 +175,7 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
       const part = (PART.test(m.name) ? m.name : m.parent?.name ?? m.name).replace(/\.\d+$/, '').replace(/_\d+$/, '')
       const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name.replace(/\.\d+$/, ''))
       meshes.push({ mesh: m, part, mats })
-      if (part === 'Face') faces.push(m)
+      if (part.startsWith('Face')) faces.push(m)
       if (m.morphTargetDictionary && 'sturdy' in m.morphTargetDictionary) built.push(m)
     })
     const mixer = new THREE.AnimationMixer(root)
@@ -206,7 +208,7 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     for (const { mesh, part, mats } of meshes) {
       mesh.visible = on.has(part)
       mesh.material = mats.length > 1 ? mats.map(mat) : mat(mats[0])
-      mesh.castShadow = castShadow && part !== 'Face'
+      mesh.castShadow = castShadow && !part.startsWith('Face')
     }
     // Build: body shape keys on the body and the clothes over it.
     const fem = avatar.gender === 'woman' ? 1 : 0

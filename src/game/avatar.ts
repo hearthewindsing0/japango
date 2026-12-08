@@ -35,6 +35,8 @@ export interface Avatar {
   glasses: Glasses
   hat: Hat
   backpack: boolean
+  /** Face style (FACE_STYLES): 0 is the default face. */
+  faceStyle?: number
   /** As typed (any script). */
   name: string
   /** The name in katakana (or as typed, if it was already Japanese). */
@@ -54,6 +56,35 @@ export const GENDERS: Choice<Gender>[] = [
   { v: 'man', ja: '男性', yomi: 'だんせい', en: 'Man' },
   { v: 'woman', ja: '女性', yomi: 'じょせい', en: 'Woman' },
 ]
+/** Face styles built into man.glb / woman.glb (build_base.py STYLES, same
+ *  order): HeadMesh_sN + Face_sN, N = index (0 = HeadMesh + Face). */
+export const FACE_STYLES: Record<Gender, Choice<string>[]> = {
+  woman: [
+    { v: '0', ja: 'クラシック', en: 'Classic' },
+    { v: '1', ja: '少女まんが', yomi: 'しょうじょまんが', en: 'Shoujo sparkle' },
+    { v: '2', ja: 'ふんわり', en: 'Soft moe' },
+    { v: '3', ja: 'クール', en: 'Cool beauty' },
+    { v: '4', ja: 'まつげ盛り', yomi: 'まつげもり', en: 'Bold lashes' },
+    { v: '5', ja: 'たれ目', yomi: 'たれめ', en: 'Droopy (tareme)' },
+    { v: '6', ja: 'つり目', yomi: 'つりめ', en: 'Cat eyes (tsurime)' },
+    { v: '7', ja: '大人っぽい', yomi: 'おとなっぽい', en: 'Mature' },
+    { v: '8', ja: 'スポーティー', en: 'Sporty' },
+    { v: '9', ja: 'お人形', yomi: 'おにんぎょう', en: 'Doll' },
+  ],
+  man: [
+    { v: '0', ja: 'クラシック', en: 'Classic' },
+    { v: '1', ja: '少年まんが', yomi: 'しょうねんまんが', en: 'Shounen hero' },
+    { v: '2', ja: '美少年', yomi: 'びしょうねん', en: 'Bishounen' },
+    { v: '3', ja: 'こわもて', en: 'Tough guy' },
+    { v: '4', ja: 'クール', en: 'Cool stoic' },
+    { v: '5', ja: 'やさしい', en: 'Gentle' },
+    { v: '6', ja: 'サラリーマン', en: 'Salaryman' },
+    { v: '7', ja: 'ワイルド', en: 'Rugged' },
+    { v: '8', ja: '元気', yomi: 'げんき', en: 'Cheerful' },
+    { v: '9', ja: 'つり目', yomi: 'つりめ', en: 'Sharp (tsurime)' },
+  ],
+}
+
 export const BUILDS: Choice<Build>[] = [
   { v: 'slim', ja: '細め', yomi: 'ほそめ', en: 'Slim' },
   { v: 'average', ja: 'ふつう', en: 'Average' },
