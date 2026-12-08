@@ -211,8 +211,13 @@ HEAD_R = Vector((0.141, 0.145, 0.172))
 A = math.radians(48)  # arms in an A pose
 
 
+# Shoulder joints: narrower for the gendered (anime) people, most for women,
+# so shoulders read soft rather than padded (Henry 2026-12-08).
+SHOULDER_X = 0.142 if WOMAN else 0.152 if MAN else 0.165
+
+
 def arm_points(side):
-    sh = Vector((0.165 * side, 0.005, 1.262))
+    sh = Vector((SHOULDER_X * side, 0.005, 1.262))
     up = Vector((math.sin(A) * side, 0, -math.cos(A)))
     el = sh + up * 0.255
     wr = el + up * 0.225
@@ -407,9 +412,9 @@ def body_parts(fem=0.0, sturdy=0.0, slim=0.0, parts=('torso', 'arms', 'legs', 'n
             (hem, 0.142 + 0.036 * fem, 0.104 + 0.008 * fem, 0.0),
             (0.92, 0.142 + 0.032 * fem, 0.106 + 0.01 * fem, 0.0),
             (1.03, 0.15 - 0.036 * fem, 0.096 - 0.008 * fem, 0.0),
-            (1.13, 0.172 - 0.036 * fem, 0.106 + 0.01 * fem, -0.006 - 0.008 * fem),
-            (1.21, 0.186 - 0.048 * fem, 0.104 - 0.002 * fem, 0.0),
-            (1.27, 0.172 - 0.048 * fem, 0.09 - 0.004 * fem, 0.006),
+            (1.13, 0.164 - 0.038 * fem, 0.106 + 0.01 * fem, -0.006 - 0.008 * fem),
+            (1.21, 0.164 - 0.054 * fem, 0.102 - 0.004 * fem, 0.0),
+            (1.27, 0.142 - 0.044 * fem, 0.086 - 0.004 * fem, 0.006),
         ]
         ctrl = []
         for z, rx, ry, dy in prof:
@@ -436,18 +441,18 @@ def body_parts(fem=0.0, sturdy=0.0, slim=0.0, parts=('torso', 'arms', 'legs', 'n
                     v.y -= fem * 0.044 * front * math.exp(-(dx * dx + dz * dz))
         tubes.append((tv, tf))
     if 'pelvis' in parts:
-        tubes.append(tube([((0, 0, 0.84), *r(0.138 + 0.032 * fem, 0.102 + 0.008 * fem)), ((0, 0, 0.92), *r(0.138 + 0.032 * fem, 0.104 + 0.01 * fem)), ((0, 0, 1.0), *r(0.146 - 0.018 * fem, 0.097 - 0.002 * fem))], seg=24, sub=4, cap0=0.45, cap1=0.15))
+        tubes.append(tube([((0, 0, 0.84), *r(0.138 + 0.032 * fem, 0.102 + 0.008 * fem)), ((0, 0, 0.92), *r(0.138 + 0.032 * fem, 0.104 + 0.01 * fem)), ((0, 0, 0.985), *r(0.14 - 0.03 * fem, 0.095 - 0.006 * fem))], seg=24, sub=4, cap0=0.45, cap1=0.15))
     if 'neck' in parts:
         tubes.append(tube([((0, 0.008, 1.27), 0.064 - 0.012 * fem, 0.06 - 0.008 * fem), ((0, 0.01, 1.35), 0.057 - 0.013 * fem, 0.055 - 0.011 * fem), ((0, 0.012, 1.43), 0.049 - 0.008 * fem, 0.049 - 0.008 * fem)], seg=14, sub=3, cap0=0.3, cap1=0.3))
     if 'arms' in parts:
         for side in (1, -1):
             sh, el, wr, tip = arm_points(side)
-            s0 = Vector((0.125 * side, 0.004, 1.252))
-            ctrl = [(s0, *r(0.072 - 0.006 * fem, 0.07 - 0.004 * fem, core)), (sh, *r(0.072 - 0.014 * fem, 0.068 - 0.012 * fem, 0.5 + 0.5 * core)), ((sh + el) / 2, *r(0.06 - 0.011 * fem, 0.058 - 0.009 * fem))]
+            s0 = Vector(((SHOULDER_X - 0.04) * side, 0.004, 1.252))
+            ctrl = [(s0, *r(0.062 - 0.012 * fem, 0.06 - 0.01 * fem, core)), (sh, *r(0.058 - 0.014 * fem, 0.056 - 0.012 * fem, 0.5 + 0.5 * core)), ((sh + el) / 2, *r(0.052 - 0.012 * fem, 0.052 - 0.01 * fem))]
             if arm_to == 'sleeve':
                 tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.12))
                 continue
-            ctrl += [(el, *r(0.049 - 0.007 * fem, 0.048 - 0.007 * fem)), (el + (wr - el) * 0.45, *r(0.047 - 0.008 * fem, 0.043 - 0.007 * fem))]
+            ctrl += [(el, *r(0.045 - 0.008 * fem, 0.045 - 0.008 * fem)), (el + (wr - el) * 0.45, *r(0.044 - 0.009 * fem, 0.041 - 0.008 * fem))]
             if arm_to == 'cuff':
                 ctrl.append((wr - (wr - el).normalized() * 0.02, *r(0.036 - 0.004 * fem, 0.034 - 0.004 * fem)))
                 tubes.append(tube(ctrl, seg=16, sub=4, cap0=0.4, cap1=0.15))
@@ -541,8 +546,8 @@ def body_type_tubes(fem, q):
         (0.9, 0.143 * q['hips'] + 0.034 * fem, 0.106 + 0.02 * q['butt'], 0.012 * q['butt']),
         (1.0, 0.134 * q['waist'] - 0.024 * fem, 0.09 * q['waist'] + 0.035 * q['belly'], -0.025 * q['belly']),
         (1.08, 0.148 * q['chest'] * q['waist'] ** 0.4 - 0.026 * fem, 0.096 * q['chest'] + 0.02 * q['belly'], -0.012 * q['belly']),
-        (1.17, 0.172 * q['sh'] * q['chest'] ** 0.5 - 0.038 * fem, 0.104 * q['chest'], -0.004),
-        (1.235, 0.176 * q['sh'] - 0.046 * fem, 0.094 * q['chest'], 0.004),
+        (1.17, 0.165 * q['sh'] * q['chest'] ** 0.5 - 0.042 * fem, 0.104 * q['chest'], -0.004),
+        (1.235, 0.162 * q['sh'] - 0.05 * fem, 0.09 * q['chest'], 0.004),
         (1.29, 0.11 * q['sh'] - 0.012 * fem, 0.074, 0.008),
     ]
     tv, tf = tube([((0, dy, z), rx, ry) for z, rx, ry, dy in torso], seg=32, sub=6, cap0=0.5, cap1=0.3)
@@ -564,10 +569,10 @@ def body_type_tubes(fem, q):
     for side in (1, -1):
         sh, el, wr, tip = arm_points(side)
         a, f = q['arm'], q['fore']
-        d = 1 - 0.14 * fem
+        d = 1 - 0.2 * fem
         tubes.append(tube([
-            (Vector((0.13 * side, 0.004, 1.245)), 0.066 * a * d, 0.064 * a * d),
-            (sh, (0.064 + 0.012 * q['delt']) * a * d, (0.062 + 0.01 * q['delt']) * a * d),
+            (Vector(((SHOULDER_X - 0.035) * side, 0.004, 1.245)), 0.058 * a * d, 0.056 * a * d),
+            (sh, (0.056 + 0.01 * q['delt']) * a * d, (0.054 + 0.008 * q['delt']) * a * d),
             (sh + (el - sh) * 0.45, 0.054 * a * d, 0.056 * a * d),
             (el, 0.044 * a * d, 0.045 * a * d),
             (el + (wr - el) * 0.35, 0.046 * f * d, 0.042 * f * d),
@@ -630,8 +635,8 @@ def body_type(name, fem, q, skin, top, bottom):
     # The top stops short of the arms: inside the torso's own half width
     # (its profile rows at 1.08, 1.17, 1.235), so no shreds on the arm pits.
     rows = [(1.08, 0.148 * q['chest'] * q['waist'] ** 0.4 - 0.026 * fem),
-            (1.17, 0.172 * q['sh'] * q['chest'] ** 0.5 - 0.038 * fem),
-            (1.235, 0.176 * q['sh'] - 0.046 * fem)]
+            (1.17, 0.165 * q['sh'] * q['chest'] ** 0.5 - 0.042 * fem),
+            (1.235, 0.162 * q['sh'] - 0.05 * fem)]
 
     def half_width(z):
         if z <= rows[0][0]:
@@ -1382,7 +1387,9 @@ def make_extras():
             rounded_box('pack', (0, 0.18, 1.12), (0.24, 0.12, 0.3), bag, 0.3),
             rounded_box('pocket', (0, 0.245, 1.06), (0.16, 0.04, 0.12), bag, 0.35),
         ]
-        + [rounded_box('strap', (0.075 * s, -0.112, 1.16), (0.032, 0.014, 0.2), bag, 0.3) for s in (1, -1)]
+        # Front straps stop above the bust and the clothes' folds, so they
+        # never sink into a top.
+        + [rounded_box('strap', (0.075 * s, -0.12, 1.235), (0.032, 0.014, 0.1), bag, 0.3) for s in (1, -1)]
         + [rounded_box('strapTop', (0.075 * s, -0.0, 1.282), (0.034, 0.22, 0.014), bag, 0.3) for s in (1, -1)],
         'Backpack',
     )
