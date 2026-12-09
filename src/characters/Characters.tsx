@@ -171,8 +171,6 @@ function Lineup({ s, target }: { s: Settings; target: [number, number, number] }
   )
 }
 
-/** One row, so no body hides another. */
-const row = (i: number): [number, number, number] => [(i - 4.5) * 0.52, 0, 0]
 
 /** The 10 candidate body types (chibi anime heads), side by side. */
 function BodyLineup({ s, target }: { s: Settings; target: [number, number, number] }) {
@@ -181,24 +179,19 @@ function BodyLineup({ s, target }: { s: Settings; target: [number, number, numbe
   const g = s.avatar.gender
   const url = g === 'woman' ? '/characters/chibi-woman.glb' : '/characters/chibi-man.glb'
   const types = BODY_TYPES[g]
+  const row = (i: number): [number, number, number] => [(i - (types.length - 1) / 2) * 0.56, 0, 0]
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
       <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
       <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
-      {types.map((t, i) => {
-        const k = t.legs
-        // Longer legs push the feet down; lift the person to stand on the floor.
-        const lift = 0.875 * 1.1 * (k - 1)
-        const [x, y, z] = row(i)
-        return (
-          <group key={t.en} position={[x, y + lift, z]}>
-            <Suspense fallback={null}>
-              <Person3D url={url} avatar={s.avatar} parts={['HeadMesh', 'Face', 'Hair_' + s.avatar.hair, 'Body_b' + i, 'Shoes']} bones={{ LeftUpLeg: [1, k, 1], RightUpLeg: [1, k, 1], LeftLeg: [1, k, 1], RightLeg: [1, k, 1] }} expression={s.expression} castShadow={false} />
-            </Suspense>
-          </group>
-        )
-      })}
+      {types.map((t, i) => (
+        <group key={t.id} position={row(i)}>
+          <Suspense fallback={null}>
+            <Person3D url={url} avatar={{ ...s.avatar, body: t.id }} expression={s.expression} castShadow={false} />
+          </Suspense>
+        </group>
+      ))}
       {labels && <Html />}
       {labels &&
         types.map((t, i) => (
@@ -212,7 +205,7 @@ function BodyLineup({ s, target }: { s: Settings; target: [number, number, numbe
 }
 
 /** Body types picked for comparing materials: Hourglass and Athletic V. */
-const LOOK_BODY = { woman: 2, man: 1 } as const
+const LOOK_BODY = { woman: 'hourglass', man: 'athletic-v' } as const
 const lookSpot = (i: number): [number, number, number] => [(i - (MATERIAL_LOOKS.length - 1) / 2) * 0.62, 0, 0]
 
 /** One chibi anime person in every material look, side by side. */
@@ -222,17 +215,15 @@ function LooksLineup({ s, target }: { s: Settings; target: [number, number, numb
   const g = s.avatar.gender
   const url = g === 'woman' ? '/characters/chibi-woman.glb' : '/characters/chibi-man.glb'
   const b = LOOK_BODY[g]
-  const k = BODY_TYPES[g][b].legs
-  const lift = 0.875 * 1.1 * (k - 1)
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
       <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
       <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
       {MATERIAL_LOOKS.map((l, i) => (
-        <group key={l.id} position={[lookSpot(i)[0], lift, 0]}>
+        <group key={l.id} position={[lookSpot(i)[0], 0, 0]}>
           <Suspense fallback={null}>
-            <Person3D url={url} avatar={s.avatar} parts={['HeadMesh', 'Face', 'Hair_' + s.avatar.hair, 'Body_b' + b, 'Shoes']} bones={{ LeftUpLeg: [1, k, 1], RightUpLeg: [1, k, 1], LeftLeg: [1, k, 1], RightLeg: [1, k, 1] }} expression={s.expression} castShadow={false} {...(l.id === 'matte' ? { shading: 'lambert' as const } : { shading: 'anime' as const, outline: l.line, anime: l })} />
+            <Person3D url={url} avatar={{ ...s.avatar, body: b }} expression={s.expression} castShadow={false} {...(l.id === 'matte' ? { shading: 'lambert' as const } : { shading: 'anime' as const, outline: l.line, anime: l })} />
           </Suspense>
         </group>
       ))}
@@ -462,6 +453,7 @@ export function Characters() {
               <div style={{ fontSize: 12, opacity: 0.75, marginTop: -4 }}>{style.note}</div>
               <Pick label="Material" choices={[{ v: 'style', ja: '—', en: 'The style\u2019s own' }, ...MATERIAL_LOOKS.map((l, i) => ({ v: l.id, ja: String.fromCharCode(65 + i), en: l.en }))]} value={s.material} onChange={(v) => set({ material: v })} />
               <Pick label="Gender" choices={GENDERS} value={s.avatar.gender} onChange={(v) => set({ avatar: presetFor(v, { ...s.avatar, gender: v }) })} />
+              <Pick label="Body" choices={[{ v: 'classic', ja: 'クラシック', en: 'Classic (build)' }, ...BODY_TYPES[s.avatar.gender].map((b) => ({ v: b.id, ja: b.ja, en: b.en }))]} value={s.avatar.body ?? 'classic'} onChange={(v) => setAvatar({ body: v === 'classic' ? undefined : v })} />
               <Pick label="Hair" choices={HAIRS} value={s.avatar.hair} onChange={(v) => setAvatar({ hair: v })} />
               <Pick label="Outfit" choices={OUTFITS} value={s.avatar.outfit} onChange={(v) => setAvatar({ outfit: v })} />
               <Pick label="Glasses" choices={GLASSES} value={s.avatar.glasses} onChange={(v) => setAvatar({ glasses: v })} />

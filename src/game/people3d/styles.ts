@@ -71,35 +71,42 @@ export const MODEL_STYLES: ModelStyle[] = [
   { id: 'real', ja: 'リアル', en: 'Realistic', note: 'Real proportions with skin, cloth and eye shading.', file: by('real-man', 'real-woman'), shading: 'physical', outline: 0 },
 ]
 
-/** Candidate body types (build_base.py BODY_TYPES, same order), built into
- *  the chibi anime models as Body_b0..Body_b9 with `--bodies`. `legs` is a
- *  leg length (bone size along the leg). */
-export const BODY_TYPES: Record<Gender, { en: string; legs: number }[]> = {
+/** Body types for character building and NPCs (build_base.py BODY_TYPES,
+ *  same order), built into the chibi anime models as Body_<id> with
+ *  Skirt_<id> and Dress_<id> fitted to them (`--bodies`). `legs` is a leg
+ *  length (bone size along the leg). Henry dropped Pear, Classic anime,
+ *  Bishounen and Swimmer as near duplicates (2026-12-09). */
+export interface BodyType {
+  id: string
+  ja: string
+  en: string
+  legs: number
+}
+
+export const BODY_TYPES: Record<Gender, BodyType[]> = {
   woman: [
-    { en: 'Petite', legs: 0.94 },
-    { en: 'Slim model', legs: 1.07 },
-    { en: 'Hourglass', legs: 1 },
-    { en: 'Athletic', legs: 1.02 },
-    { en: 'Curvy', legs: 1 },
-    { en: 'Pear', legs: 0.98 },
-    { en: 'Tall elegant', legs: 1.12 },
-    { en: 'Soft round', legs: 0.95 },
-    { en: 'Classic anime', legs: 1.08 },
-    { en: 'Chibi doll', legs: 0.86 },
+    { id: 'petite', ja: '小柄', en: 'Petite', legs: 0.94 },
+    { id: 'slim-model', ja: 'モデル体型', en: 'Slim model', legs: 1.07 },
+    { id: 'hourglass', ja: 'グラマー', en: 'Hourglass', legs: 1 },
+    { id: 'athletic', ja: 'アスリート', en: 'Athletic', legs: 1.02 },
+    { id: 'curvy', ja: 'むっちり', en: 'Curvy', legs: 1 },
+    { id: 'tall-elegant', ja: '長身', en: 'Tall elegant', legs: 1.12 },
+    { id: 'soft-round', ja: 'ぽっちゃり', en: 'Soft round', legs: 0.95 },
+    { id: 'chibi-doll', ja: 'ちびっこ', en: 'Chibi doll', legs: 0.86 },
   ],
   man: [
-    { en: 'Lean', legs: 1 },
-    { en: 'Athletic V', legs: 1.03 },
-    { en: 'Muscular hero', legs: 1.03 },
-    { en: 'Stocky', legs: 0.93 },
-    { en: 'Tall slim', legs: 1.12 },
-    { en: 'Dad bod', legs: 0.97 },
-    { en: 'Bishounen', legs: 1.08 },
-    { en: 'Heavyweight', legs: 0.98 },
-    { en: 'Swimmer', legs: 1.02 },
-    { en: 'Chibi buddy', legs: 0.86 },
+    { id: 'lean', ja: '細身', en: 'Lean', legs: 1 },
+    { id: 'athletic-v', ja: '逆三角形', en: 'Athletic V', legs: 1.03 },
+    { id: 'muscular-hero', ja: 'マッチョ', en: 'Muscular hero', legs: 1.03 },
+    { id: 'stocky', ja: 'がっしり', en: 'Stocky', legs: 0.93 },
+    { id: 'tall-slim', ja: '長身', en: 'Tall slim', legs: 1.12 },
+    { id: 'dad-bod', ja: 'お父さん体型', en: 'Dad bod', legs: 0.97 },
+    { id: 'heavyweight', ja: '大柄', en: 'Heavyweight', legs: 0.98 },
+    { id: 'chibi-buddy', ja: 'ちびっこ', en: 'Chibi buddy', legs: 0.86 },
   ],
 }
+
+export const bodyTypeOf = (g: Gender, id?: string) => BODY_TYPES[g].find((b) => b.id === id)
 
 /** The look people on the street are drawn with (Henry picked C, 2026-12-08). */
 export const STREET_LOOK = MATERIAL_LOOKS.find((l) => l.id === 'soft')!

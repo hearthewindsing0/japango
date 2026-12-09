@@ -510,6 +510,10 @@ def body_variant(name, material, keys=None, **kw):
 # reads. Lengths (legs) are bone sizes at runtime (src/characters).
 
 BODY_BASE = dict(sh=1.0, chest=1.0, bust=0.0, pecs=0.0, waist=1.0, hips=1.0, butt=0.0, belly=0.0, thigh=1.0, calf=1.0, arm=1.0, fore=1.0, neck=1.0, delt=0.0, hand=1.0)
+def body_id(label):
+    return label.lower().replace(' ', '-')
+
+
 BODY_TYPES = {
     'female': [
         ('Petite', dict(sh=0.92, chest=0.94, bust=0.6, waist=0.95, hips=0.98, thigh=0.95, calf=0.95, arm=0.9, fore=0.9, neck=0.95, hand=0.9)),
@@ -517,10 +521,8 @@ BODY_TYPES = {
         ('Hourglass', dict(bust=1.4, waist=0.82, hips=1.12, butt=0.6, thigh=1.05)),
         ('Athletic', dict(sh=1.06, chest=1.02, bust=0.7, waist=0.92, hips=1.0, butt=0.5, thigh=1.08, calf=1.06, arm=1.05, delt=0.5)),
         ('Curvy', dict(bust=1.6, waist=0.95, hips=1.2, butt=0.9, thigh=1.18, calf=1.08, arm=1.08, belly=0.2)),
-        ('Pear', dict(sh=0.9, chest=0.92, bust=0.6, waist=0.9, hips=1.2, butt=0.8, thigh=1.15)),
         ('Tall elegant', dict(sh=0.96, bust=0.9, waist=0.85, hips=1.02, thigh=0.95, calf=0.92, arm=0.88, fore=0.88, neck=0.92)),
         ('Soft round', dict(sh=0.98, chest=1.08, bust=1.2, waist=1.12, hips=1.12, belly=0.7, butt=0.5, thigh=1.16, calf=1.1, arm=1.15, fore=1.1, neck=1.08)),
-        ('Classic anime', dict(sh=0.9, chest=0.9, bust=1.0, waist=0.78, hips=1.08, thigh=0.95, calf=0.84, arm=0.8, fore=0.8, neck=0.85, hand=0.85)),
         ('Chibi doll', dict(sh=0.94, chest=1.04, bust=0.3, waist=1.05, hips=1.0, belly=0.3, thigh=1.05, calf=1.05, arm=1.0, fore=1.0, hand=0.95)),
     ],
     'male': [
@@ -530,9 +532,7 @@ BODY_TYPES = {
         ('Stocky', dict(sh=1.1, chest=1.12, waist=1.1, hips=1.08, belly=0.3, thigh=1.15, calf=1.12, arm=1.15, fore=1.12, neck=1.15)),
         ('Tall slim', dict(sh=0.98, chest=0.94, waist=0.9, hips=0.94, thigh=0.9, calf=0.9, arm=0.9, fore=0.9)),
         ('Dad bod', dict(sh=1.02, chest=1.08, pecs=0.2, waist=1.18, hips=1.08, belly=1.0, thigh=1.08, calf=1.02, arm=1.05, fore=1.02, neck=1.1)),
-        ('Bishounen', dict(sh=0.92, chest=0.9, waist=0.85, hips=0.92, thigh=0.88, calf=0.86, arm=0.82, fore=0.82, neck=0.86, hand=0.9)),
         ('Heavyweight', dict(sh=1.2, chest=1.22, pecs=0.6, waist=1.28, hips=1.18, belly=1.2, butt=0.4, thigh=1.3, calf=1.22, arm=1.35, fore=1.25, neck=1.3, delt=0.6, hand=1.1)),
-        ('Swimmer', dict(sh=1.2, chest=1.04, pecs=0.4, waist=0.85, hips=0.92, thigh=1.0, calf=0.96, arm=1.02, fore=1.0, delt=0.8)),
         ('Chibi buddy', dict(sh=1.0, chest=1.08, waist=1.08, hips=1.04, belly=0.4, thigh=1.08, calf=1.08, arm=1.05, fore=1.05)),
     ],
 }
@@ -619,41 +619,9 @@ def body_type(name, fem, q, skin, top, bottom):
             for v in hands.data.vertices:
                 if (v.co.x > 0) == (side > 0):
                     v.co = wr + (v.co - wr) * q['hand']
-    # Clean hem lines for the sportswear: cut the surface at each edge.
-    bm = bmesh.new()
-    bm.from_mesh(ob.data)
-    for z in (0.7, 0.97) + ((1.07, 1.215) if fem else ()):
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, z), plane_no=(0, 0, 1))
-    bm.to_mesh(ob.data)
-    bm.free()
+    # Clothes are painted on at runtime from the rest position (Person3D
+    # zones), so the surface needs nothing more here.
     ob = join([ob, hands], name)
-    # Sportswear so the shape reads: shorts, and a top for women.
-    ob.data.materials.append(top)
-    ob.data.materials.append(bottom)
-    ti, bi = len(ob.data.materials) - 2, len(ob.data.materials) - 1
-    # The top stops short of the arms: inside the torso's own half width
-    # (its profile rows at 1.08, 1.17, 1.235), so no shreds on the arm pits.
-    rows = [(1.08, 0.148 * q['chest'] * q['waist'] ** 0.4 - 0.026 * fem),
-            (1.17, 0.165 * q['sh'] * q['chest'] ** 0.5 - 0.042 * fem),
-            (1.235, 0.162 * q['sh'] - 0.05 * fem)]
-
-    def half_width(z):
-        if z <= rows[0][0]:
-            return rows[0][1]
-        for (z0, w0), (z1, w1) in zip(rows, rows[1:]):
-            if z <= z1:
-                return w0 + (w1 - w0) * (z - z0) / (z1 - z0)
-        return rows[-1][1]
-
-    for p in ob.data.polygons:
-        c = p.center
-        if abs(c.x) > 0.2:  # arms
-            continue
-        if 0.7 < c.z < 0.97:
-            p.material_index = bi
-        elif fem and 1.07 < c.z < 1.215 and abs(c.x) < half_width(c.z) * 0.86:
-            p.material_index = ti
     for p in ob.data.polygons:
         p.use_smooth = True
     return ob
@@ -1235,6 +1203,77 @@ def make_hair(styles=None):
 # ---------------------------------------------------------------- clothes & extras
 
 
+# Skirt and dress: fitted to the body from the waist over the hips (so
+# it follows the feminine/sturdy/slim keys), then draping down and
+# flaring out from the widest point of the hips.
+def skirt_rings(z0, z1, flare, fem=0.0, sturdy=0.0, slim=0.0, rings=14, seg=40, pad=0.01, outline=None):
+    """Per ring, per angle: the body's outline there (its support in that
+    direction, so thighs never poke through), kept from shrinking below
+    the hips (cloth hangs), plus a flare that grows toward the hem."""
+    # Outline of a top (tee padding), so the skirt sits over it: tucked in.
+    # (Or a body type's own outline, already padded.)
+    vs = outline if outline is not None else body_parts(fem, sturdy, slim, parts=('torso', 'legs', 'pelvis'), pad=0.008)[0]
+    dirs = [(math.cos(2 * math.pi * i / seg), math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+    out_r = []
+    prev = [0.0] * seg
+    widest, hip_z = 0.0, None
+    for r in range(rings + 1):
+        z = lerp(z0, z1, (r / rings) ** 1.15)
+        band = [v for v in vs if abs(v[2] - z) < 0.014]
+        sup = [max((v[0] * dx + v[1] * dy for v in band), default=0.0) for dx, dy in dirs]
+        if sup[0] >= widest:
+            widest, hip_z = sup[0], z
+        # Below the widest point of the hips the cloth only hangs down.
+        cur = [max(a, b) for a, b in zip(sup, prev)] if hip_z is not None and z < hip_z else sup
+        prev = cur
+        drop = 0.0 if hip_z is None else max(0.0, hip_z - z)
+        k = flare * smoothstep(0.0, 1.0, drop / max(0.01, hip_z - z1)) if hip_z is not None else 0.0
+        out_r.append((z, [c + pad + k for c in cur]))
+    return out_r, dirs
+
+def skirt(name, material, z0, z1, flare, seg=40, thick=0.008, outline=None):
+    def geo(**kw):
+        rs, dirs = skirt_rings(z0, z1, flare, seg=seg, outline=outline, **kw)
+        verts = []
+        for layer in (0, 1):
+            for z, rad in rs:
+                for (dx, dy), rr in zip(dirs, rad):
+                    verts.append((dx * (rr - thick * layer), dy * (rr - thick * layer), z))
+        return verts
+
+    n = 0
+    faces = []
+    rings = len(skirt_rings(z0, z1, flare, seg=seg, outline=outline)[0])
+    lay = rings * seg
+    for r in range(rings - 1):
+        for i in range(seg):
+            a, b = r * seg + i, r * seg + (i + 1) % seg
+            faces.append((a, b, b + seg, a + seg))
+            faces.append((lay + a + seg, lay + b + seg, lay + b, lay + a))
+    for r in (0, rings - 1):
+        for i in range(seg):
+            a, b = r * seg + i, r * seg + (i + 1) % seg
+            faces.append((a, lay + a, lay + b, b) if r else (b, lay + b, lay + a, a))
+    ob = mesh_object(name, geo(), faces, material)
+    if outline is None:
+        ob.shape_key_add(name='Basis', from_mix=False)
+        for key, args in BUILD_KEYS.items():
+            sk = ob.shape_key_add(name=key, from_mix=False)
+            sk.value = 0.0
+            for i, v in enumerate(geo(**args)):
+                sk.data[i].co = v
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    ob.data.update()
+    return ob
+
+
+def skirt_weights(co):
+    side = 'Left' if co.x > 0 else 'Right'
+    k = smoothstep(0.95, 0.62, co.z) * min(1, abs(co.x) / 0.08)
+    return {'Hips': 1 - k * 0.7, side + 'UpLeg': k * 0.7}
+
+
 def make_clothes(rig):
     """Garments are the body graph cut and padded out, so they follow the
     same bones and shape keys."""
@@ -1250,68 +1289,6 @@ def make_clothes(rig):
     out['Top_jacket'] = body_variant('Top_jacket', top, pad=0.016, arm_to='cuff', parts=('torso', 'arms'), hem=0.8, top_to='collar')
     out['Pants'] = body_variant('Pants', bottom, pad=0.006, parts=('legs', 'pelvis'))
     out['Shorts'] = body_variant('Shorts', bottom, pad=0.006, parts=('legs', 'pelvis'), leg_to='knee')
-
-    # Skirt and dress: fitted to the body from the waist over the hips (so
-    # it follows the feminine/sturdy/slim keys), then draping down and
-    # flaring out from the widest point of the hips.
-    def skirt_rings(z0, z1, flare, fem=0.0, sturdy=0.0, slim=0.0, rings=14, seg=40, pad=0.01):
-        """Per ring, per angle: the body's outline there (its support in that
-        direction, so thighs never poke through), kept from shrinking below
-        the hips (cloth hangs), plus a flare that grows toward the hem."""
-        # Outline of a top (tee padding), so the skirt sits over it: tucked in.
-        vs, _ = body_parts(fem, sturdy, slim, parts=('torso', 'legs', 'pelvis'), pad=0.008)
-        dirs = [(math.cos(2 * math.pi * i / seg), math.sin(2 * math.pi * i / seg)) for i in range(seg)]
-        out_r = []
-        prev = [0.0] * seg
-        widest, hip_z = 0.0, None
-        for r in range(rings + 1):
-            z = lerp(z0, z1, (r / rings) ** 1.15)
-            band = [v for v in vs if abs(v[2] - z) < 0.014]
-            sup = [max((v[0] * dx + v[1] * dy for v in band), default=0.0) for dx, dy in dirs]
-            if sup[0] >= widest:
-                widest, hip_z = sup[0], z
-            # Below the widest point of the hips the cloth only hangs down.
-            cur = [max(a, b) for a, b in zip(sup, prev)] if hip_z is not None and z < hip_z else sup
-            prev = cur
-            drop = 0.0 if hip_z is None else max(0.0, hip_z - z)
-            k = flare * smoothstep(0.0, 1.0, drop / max(0.01, hip_z - z1)) if hip_z is not None else 0.0
-            out_r.append((z, [c + pad + k for c in cur]))
-        return out_r, dirs
-
-    def skirt(name, material, z0, z1, flare, seg=40, thick=0.008):
-        def geo(**kw):
-            rs, dirs = skirt_rings(z0, z1, flare, seg=seg, **kw)
-            verts = []
-            for layer in (0, 1):
-                for z, rad in rs:
-                    for (dx, dy), rr in zip(dirs, rad):
-                        verts.append((dx * (rr - thick * layer), dy * (rr - thick * layer), z))
-            return verts
-
-        n = 0
-        faces = []
-        rings = len(skirt_rings(z0, z1, flare, seg=seg)[0])
-        lay = rings * seg
-        for r in range(rings - 1):
-            for i in range(seg):
-                a, b = r * seg + i, r * seg + (i + 1) % seg
-                faces.append((a, b, b + seg, a + seg))
-                faces.append((lay + a + seg, lay + b + seg, lay + b, lay + a))
-        for r in (0, rings - 1):
-            for i in range(seg):
-                a, b = r * seg + i, r * seg + (i + 1) % seg
-                faces.append((a, lay + a, lay + b, b) if r else (b, lay + b, lay + a, a))
-        ob = mesh_object(name, geo(), faces, material)
-        ob.shape_key_add(name='Basis', from_mix=False)
-        for key, args in BUILD_KEYS.items():
-            sk = ob.shape_key_add(name=key, from_mix=False)
-            sk.value = 0.0
-            for i, v in enumerate(geo(**args)):
-                sk.data[i].co = v
-        for p in ob.data.polygons:
-            p.use_smooth = True
-        ob.data.update()
-        return ob
 
     out['Skirt'] = skirt('Skirt', bottom, 1.0, 0.6, 0.06)
     out['Dress_skirt'] = skirt('Dress_skirt', top, 0.95, 0.52, 0.075)
@@ -1690,11 +1667,7 @@ def main():
     clothes = make_clothes(rig)
     for name, ob in clothes.items():
         if name in ('Skirt', 'Dress_skirt'):
-
-            def w(co):
-                side = 'Left' if co.x > 0 else 'Right'
-                k = smoothstep(0.95, 0.62, co.z) * min(1, abs(co.x) / 0.08)
-                return {'Hips': 1 - k * 0.7, side + 'UpLeg': k * 0.7}
+            w = skirt_weights
 
             skin_to(ob, rig, fixed=w)
         elif name == 'Shoes':
@@ -1706,10 +1679,26 @@ def main():
     if GENDER and '--bodies' in argv:
         fem = 1.0 if GENDER == 'female' else 0.0
         top, bottom = mat('top', '#e5484d', 0.85), mat('bottom', '#2b3445', 0.85)
-        for i, (label, q) in enumerate(BODY_TYPES[GENDER]):
-            ob = body_type(f'Body_b{i}', fem, q, skin, top, bottom)
+        for label, q in BODY_TYPES[GENDER]:
+            bid = body_id(label)
+            ob = body_type(f'Body_{bid}', fem, q, skin, top, bottom)
             skin_to(ob, rig, allow=[b for b in BODY_BONES if b != 'Head'])
-            print('  body type', i, label, len(ob.data.vertices), 'verts')
+            print('  body type', bid, len(ob.data.vertices), 'verts')
+            # Skirt and dress fitted to this body's own outline.
+            qq = {**BODY_BASE, **q}
+            outline = []
+            for vs, _ in body_type_tubes(fem, qq):
+                outline += vs
+            # Torso and legs only: the arms hang beside the hips (|x| > 0.25).
+            outline = [Vector((v[0], v[1], v[2])) for v in outline if abs(v[0]) < 0.25]
+            # Padded out like a tee: push each point away from the body's axis.
+            padded = []
+            for v in outline:
+                r = math.hypot(v.x, v.y) or 1.0
+                padded.append((v.x * (r + 0.008) / r, v.y * (r + 0.008) / r, v.z))
+            for nm, mt, z0, z1, fl in ((f'Skirt_{bid}', bottom, 1.0, 0.6, 0.06), (f'Dress_{bid}', top, 0.95, 0.52, 0.075)):
+                sk = skirt(nm, mt, z0, z1, fl, outline=padded)
+                skin_to(sk, rig, fixed=skirt_weights)
     extras = make_extras()
     for name, ob in extras.items():
         if name != 'Backpack':

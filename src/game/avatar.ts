@@ -7,6 +7,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { json, keptIn } from '../state/local'
+import { BODY_TYPES } from './people3d/styles'
 
 export type Gender = 'man' | 'woman'
 export type Build = 'slim' | 'average' | 'sturdy'
@@ -35,6 +36,9 @@ export interface Avatar {
   glasses: Glasses
   hat: Hat
   backpack: boolean
+  /** Body type id (people3d/styles.ts BODY_TYPES for the gender); unset =
+   *  the classic body that slim/average/sturdy shape. */
+  body?: string
   /** As typed (any script). */
   name: string
   /** The name in katakana (or as typed, if it was already Japanese). */
@@ -195,6 +199,7 @@ export function randomAvatar(a: Avatar, rand = Math.random): Avatar {
   return {
     ...a,
     build: pick(BUILDS).v,
+    body: pick(BODY_TYPES[a.gender]).id,
     height: pick(HEIGHTS).v,
     skin: pick(SKIN_TONES).c,
     eyes: pick(EYES).v,

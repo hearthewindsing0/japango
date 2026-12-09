@@ -1,3 +1,4 @@
+import { BODY_TYPES } from './styles'
 import { useEffect, useState } from 'react'
 import type { Avatar, Build, HairStyle, Height, Outfit } from '../avatar'
 import type { Look } from '../character'
@@ -61,10 +62,12 @@ export function avatarFromLook(look: Look, female?: boolean, id = ''): Avatar {
   const outfit: Outfit = woman ? pick<Outfit>(['tee', 'shirt', 'jacket', 'dress', 'skirt', 'hoodie']) : pick<Outfit>(['tee', 'shirt', 'shirt', 'jacket', 'jacket', 'hoodie'])
   const height: Height = look.height < 0.95 ? 'short' : look.height > 1.04 ? 'tall' : 'average'
   const build: Build = pick<Build>(['average', 'average', 'slim', 'sturdy'])
+  const body = pick(BODY_TYPES[woman ? 'woman' : 'man']).id
   return {
     v: 1,
     gender: woman ? 'woman' : 'man',
     build,
+    body,
     height,
     skin: look.skin,
     eyes: 'round',
