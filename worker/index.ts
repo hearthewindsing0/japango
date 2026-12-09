@@ -9,6 +9,8 @@
 //   /api/trains/live      live train delays and line status from ODPT
 //                         (worker/trains-live.ts; key stays here)
 //   /api/health           a quick check that the API is up
+//   /api/news             the landing page's news signup (worker/news.ts)
+//   /robots.txt           per stage: staging and previews stay unindexed
 //   /api/card/*           the KAERU card: its balance, paying with it,
 //                         and charging it through Stripe (worker/card.ts)
 //   /api/auth/*           signing in and out (Better Auth, worker/auth.ts)
@@ -17,7 +19,7 @@
 //   /api/ai/reply         live AI replies on the game's key: a few free a
 //                         day, then paid from the KAERU card
 //                         (worker/npc-reply.ts)
-// Everything else is the game itself, from the static assets.
+// Everything else is static: the landing page at /, the game at /play/.
 // Off the live site (staging, PR previews) every request first has to
 // carry Cloudflare Access's sign-in (worker/access.ts).
 //
@@ -34,6 +36,7 @@ import { account, playerAccess } from './account'
 import { authRoutes } from './auth'
 import { bonds } from './bonds'
 import { card } from './card'
+import { news, robots } from './news'
 import { npcReply, type AiEnv } from './npc-reply'
 import { trainsLive } from './trains-live'
 
@@ -170,6 +173,8 @@ export default {
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
     if (url.pathname === '/api/ai/reply') return npcReply(req, env, url, ctx)
+    if (url.pathname === '/api/news') return news(req, env.DB)
+    if (url.pathname === '/robots.txt') return robots(env.STAGE, 'https://nakanaka.app')
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)
     return env.ASSETS.fetch(req)
   },

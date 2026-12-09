@@ -269,8 +269,8 @@ async function charge(req: Request, env: CardEnv, id: string, user: SessionUser 
       submit_type: 'pay',
       // Signed in: Stripe's form starts with the account's email.
       ...(user?.email && { customer_email: user.email }),
-      success_url: `${origin}/?card=charged&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/?card=cancelled`,
+      success_url: `${origin}/play/?card=charged&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/play/?card=cancelled`,
     })
     return json({ url: session.url })
   } catch (e) {
