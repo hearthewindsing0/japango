@@ -180,13 +180,15 @@ function BodyLineup({ s, target }: { s: Settings; target: [number, number, numbe
   const url = g === 'woman' ? '/characters/chibi-woman.glb' : '/characters/chibi-man.glb'
   const types = BODY_TYPES[g]
   const row = (i: number): [number, number, number] => [(i - (types.length - 1) / 2) * 0.56, 0, 0]
+  // ?turn=<degrees> turns everyone, to check sides and backs.
+  const turn = (Number(params.get('turn') ?? 0) * Math.PI) / 180
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
       <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" />
       <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
       {types.map((t, i) => (
-        <group key={t.id} position={row(i)}>
+        <group key={t.id} position={row(i)} rotation-y={turn}>
           <Suspense fallback={null}>
             <Person3D url={url} avatar={{ ...s.avatar, body: t.id }} expression={s.expression} castShadow={false} />
           </Suspense>

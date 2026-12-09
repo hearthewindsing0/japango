@@ -67,7 +67,7 @@ const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(n
 /** Which meshes in the model to show for an avatar. */
 function partsFor(a: Avatar, has: (part: string) => boolean = () => false): Set<string> {
   const typed = a.body && has('Body_' + a.body) ? a.body : null
-  if (typed) return dressedParts(a, typed)
+  if (typed) return dressedParts(a, typed, has)
   const on = new Set(['Body', 'HeadMesh', 'Face', 'Shoes'])
   const hatted = a.hat !== 'none'
   // Hats sit over close-cut styles; spikes and buns flatten under them.
@@ -101,7 +101,7 @@ function partsFor(a: Avatar, has: (part: string) => boolean = () => false): Set<
 
 /** Parts for a body type: its own body (clothes painted on, see WEAR),
  *  its own skirt or dress, and the small extras. */
-function dressedParts(a: Avatar, id: string): Set<string> {
+function dressedParts(a: Avatar, id: string, has: (part: string) => boolean): Set<string> {
   const on = new Set(['Body_' + id, 'HeadMesh', 'Face', 'Shoes'])
   const hatted = a.hat !== 'none'
   const hair = hatted ? ({ spiky: 'short', bun: 'ponytail' } as Record<string, string>)[a.hair] ?? a.hair : a.hair
@@ -113,7 +113,8 @@ function dressedParts(a: Avatar, id: string): Set<string> {
   if (a.outfit === 'dress') on.add('Dress_' + id)
   if (a.glasses !== 'none') on.add('Glasses_' + a.glasses)
   if (hatted) on.add('Hat_' + a.hat)
-  if (a.backpack) on.add('Backpack')
+  // The backpack fitted to this body, when the model has one.
+  if (a.backpack) on.add(has('Backpack_' + id) ? 'Backpack_' + id : 'Backpack')
   return on
 }
 
@@ -370,7 +371,7 @@ function vowelsOf(kana: string): FaceKey[] {
 }
 
 /** Top-level parts in the model (Blender object names). */
-const PART = /^(Body|Body_[\w-]+|Skirt_[\w-]+|Dress_[\w-]+|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack)$/
+const PART = /^(Body|Body_[\w-]+|Skirt_[\w-]+|Dress_[\w-]+|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack|Backpack_[\w-]+)$/
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 

@@ -1358,19 +1358,68 @@ def make_extras():
     pom = ellipsoid('pom', HEAD_C + Vector((0, 0.01, 0.225)), (0.032, 0.032, 0.03), accent, 12, 8)
     out['Hat_beanie'] = join([bean, band, pom], 'Hat_beanie')
 
+    out['Backpack'] = backpack('Backpack')
+    return out
+
+
+def backpack(name, back=0.12, front=-0.113, top=1.275, over=True):
+    """A backpack against a back at y=back, front straps over a chest at
+    y=front (above the bust), over shoulders whose top is at z=top."""
     bag = mat('bag', '#f0b429', 0.75)
-    out['Backpack'] = join(
+    return join(
         [
-            rounded_box('pack', (0, 0.18, 1.12), (0.24, 0.12, 0.3), bag, 0.3),
-            rounded_box('pocket', (0, 0.245, 1.06), (0.16, 0.04, 0.12), bag, 0.35),
+            rounded_box('pack', (0, back + 0.06, 1.12), (0.24, 0.12, 0.3), bag, 0.3),
+            rounded_box('pocket', (0, back + 0.125, 1.06), (0.16, 0.04, 0.12), bag, 0.35),
         ]
         # Front straps stop above the bust and the clothes' folds, so they
         # never sink into a top.
-        + [rounded_box('strap', (0.075 * s, -0.12, 1.235), (0.032, 0.014, 0.1), bag, 0.3) for s in (1, -1)]
-        + [rounded_box('strapTop', (0.075 * s, -0.0, 1.282), (0.034, 0.22, 0.014), bag, 0.3) for s in (1, -1)],
-        'Backpack',
+        + [rounded_box('strap', (0.075 * s, front - 0.007, 1.235), (0.032, 0.014, 0.1), bag, 0.3) for s in (1, -1)]
+        + ([rounded_box('strapTop', (0.075 * s, (front + back) / 2, top + 0.007), (0.034, back - front + 0.02, 0.014), bag, 0.3) for s in (1, -1)] if over else []),
+        name,
     )
-    return out
+
+
+def backpack_for(name, body):
+    """A backpack fitted to a body type's own surface."""
+    vs = [v.co for v in body.data.vertices]
+    back = max((v.y for v in vs if abs(v.x) < 0.11 and 1.0 < v.z < 1.25), default=0.12)
+    front = min((v.y for v in vs if abs(abs(v.x) - 0.075) < 0.02 and 1.185 < v.z < 1.285), default=-0.113)
+    # Shoulder top just outside the neck (the neck itself rises higher).
+    back, front = back + 0.004, front - 0.002
+    pack = backpack(name, back, front, 1.27, over=False)
+    # Shoulder straps that follow this body's shoulder, front strap top to
+    # the pack: a flat band laid on the surface.
+    bag = pack.data.materials[0]
+    bands = []
+    for s in (1, -1):
+        x = 0.075 * s
+        near = [v for v in vs if abs(v.x - x) < 0.014 and v.z > 1.15]
+        pts = []
+        for i in range(9):
+            y = lerp(front + 0.006, back - 0.006, i / 8)
+            col = [v.z for v in near if abs(v.y - y) < 0.012 and v.z < 1.36]
+            if col:
+                pts.append(Vector((x, y, max(col) + 0.004)))
+        pts = [Vector((x, front - 0.007, 1.272))] + pts + [Vector((x, back + 0.012, 1.2))]
+        verts, faces = [], []
+        for i, p in enumerate(pts):
+            a = pts[max(0, i - 1)]
+            b = pts[min(len(pts) - 1, i + 1)]
+            t = (b - a).normalized()
+            n = Vector((1, 0, 0)).cross(t).normalized()
+            if n.z < 0:
+                n = -n
+            for dx, dn in ((-0.016, 0), (0.016, 0), (0.016, 0.007), (-0.016, 0.007)):
+                verts.append(p + Vector((dx, 0, 0)) + n * dn)
+        for i in range(len(pts) - 1):
+            o, q = i * 4, i * 4 + 4
+            for k in range(4):
+                faces.append((o + k, o + (k + 1) % 4, q + (k + 1) % 4, q + k))
+        faces.append((3, 2, 1, 0))
+        last = (len(pts) - 1) * 4
+        faces.append((last, last + 1, last + 2, last + 3))
+        bands.append(mesh_object('band', verts, faces, bag))
+    return join([pack] + bands, name)
 
 
 # ---------------------------------------------------------------- animation
@@ -1684,6 +1733,8 @@ def main():
             ob = body_type(f'Body_{bid}', fem, q, skin, top, bottom)
             skin_to(ob, rig, allow=[b for b in BODY_BONES if b != 'Head'])
             print('  body type', bid, len(ob.data.vertices), 'verts')
+            bp = backpack_for(f'Backpack_{bid}', ob)
+            skin_to(bp, rig, fixed={'Spine2': 1.0})
             # Skirt and dress fitted to this body's own outline.
             qq = {**BODY_BASE, **q}
             outline = []
