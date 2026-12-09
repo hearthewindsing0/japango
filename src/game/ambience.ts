@@ -9,8 +9,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { soundCreditsQuery } from '../query/queries'
-import { crowdLevel } from './Crowd'
-import { streetLevel, type FlowTime } from './people-flow'
+import { streetMix, type StreetTime } from './crowd-mix'
 import { cellAt, type GameMap } from './map'
 import { T } from './tiles'
 import { view } from './input'
@@ -45,7 +44,7 @@ interface Inputs {
   /** Down in a station: the street goes quiet and muffled. */
   under: boolean
   /** Tokyo month, hour and whether it's a holiday. */
-  when: FlowTime
+  when: StreetTime
   night: number
   rain: number
   muted: boolean
@@ -260,7 +259,8 @@ export function useAmbience(inputs: Inputs) {
       const { month } = when
       const { x, y } = focus.current
       const day = 1 - night
-      const crowd = streetLevel(m.peopleFlow, x, y, when) ?? crowdLevel(when.hour)
+      // As full as the street you see (crowd-mix.ts, as Crowd.tsx).
+      const crowd = streetMix(m.peopleFlow, x, y, when, rain).level
       const green = greenAround(m, x, y)
       const wet = Math.min(1, rain)
       const hasNight = !!gains.night

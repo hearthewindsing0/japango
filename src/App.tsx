@@ -216,7 +216,12 @@ export default function App() {
   const clockOffset = useMemo(() => {
     const fixed = params.get('time')
     const start = fixed ? tokyoTimeToday(fixed) : null
-    return start ? start.getTime() - Date.now() : 0
+    // ?day=sat (mon-sun) moves to that day of this week, as Tokyo counts
+    // it: crowds, shop hours and trains follow, for watching a Saturday
+    // night on a Tuesday.
+    const want = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf((params.get('day') ?? '').slice(0, 3).toLowerCase())
+    const days = want < 0 ? 0 : want - tokyoWeekMinute(start ?? new Date()).day
+    return (start ? start.getTime() - Date.now() : 0) + days * 86_400_000
   }, [params])
   useEffect(() => {
     const offset = clockOffset
@@ -395,7 +400,8 @@ export default function App() {
   const trainClock = useMemo(() => ({ timetable, offset: clockOffset }), [timetable, clockOffset])
   const month = tokyoMonth(now)
   const holiday = isHoliday(now)
-  const when = useMemo(() => ({ month, holiday, hour }), [month, holiday, hour])
+  const weekday = week.day
+  const when = useMemo(() => ({ month, holiday, hour, weekday }), [month, holiday, hour, weekday])
   // Walk-in landmarks found in the loaded tiles (not the map build), such
   // as Don Quijote's ground floor. Kept as a string so the underground is
   // only rebuilt when one appears or changes.

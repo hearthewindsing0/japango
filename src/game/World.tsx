@@ -20,7 +20,7 @@ import { updateNear } from './lod'
 import { QUALITY } from './quality'
 import { Signals } from './Signals'
 import { Cars } from './Cars'
-import type { FlowTime } from './people-flow'
+import type { StreetTime } from './crowd-mix'
 import { cutAtZebras, laneLines } from './traffic'
 import { groundAt, tileGroundAt, type GameMap, type MapTile } from './map'
 import { COLORS, T } from './tiles'
@@ -612,7 +612,7 @@ function Sun({ map, focus, sky }: { map: GameMap; focus: React.RefObject<Focus>;
 }
 
 /** One square of the map: everything on it, clipped to its edges. */
-function TileView({ map, tile, focus, sky, when, day, minute }: { map: GameMap; tile: MapTile; focus: React.RefObject<Focus>; sky: SkyState; when: FlowTime; day: number; minute: number }) {
+function TileView({ map, tile, focus, sky, when, day, minute }: { map: GameMap; tile: MapTile; focus: React.RefObject<Focus>; sky: SkyState; when: StreetTime; day: number; minute: number }) {
   const clip = useClipPlanes(tile)
   const height = useMemo(() => heightFn(tile), [tile])
   // Landmarks bring their own signs.
@@ -647,7 +647,7 @@ export function World({
   focus: React.RefObject<Focus>
   sky: SkyState
   /** Tokyo month, hour and whether it's a holiday, for how many people are out. */
-  when: FlowTime
+  when: StreetTime
   /** Tokyo weekday (0 = Monday) and minute of the day, for shop hours. */
   day: number
   minute: number

@@ -4,10 +4,11 @@
 // present, by month, on weekdays and on holidays, as three averages: midday
 // (11:00-14:59), the small hours (1:00-4:59) and the whole day.
 //
-// This is the one place the game asks "how many people are here now?".
-// The passers-by (Crowd.tsx) and the street sound (ambience.ts) read
-// streetLevel(); the people who live in the area can read peopleAt() to
-// decide how many of them should be out at once.
+// These count people PRESENT (asleep at home, at desks in offices), not
+// people out walking, so the passers-by (Crowd.tsx) and the street sound
+// (ambience.ts) go through crowd-mix.ts, which takes from this how busy a
+// place is and whether it leans to offices or homes, and draws the hours
+// itself, kind of person by kind of person.
 
 /** One mesh square, as the tile manifest carries it. */
 export interface FlowSquare {
