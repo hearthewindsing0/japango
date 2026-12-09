@@ -1,5 +1,6 @@
 import { BUILDS, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar } from '../game/avatar'
 import { EXPRESSIONS, GESTURES, type Clip, type Expression } from '../game/people3d/expressions'
+import { BODY_TYPES, MODEL_STYLES } from '../game/people3d/styles'
 import type { Settings } from './Characters'
 
 // WebMCP: the playground's controls as tools, so an AI agent in the browser
@@ -85,7 +86,7 @@ export function tools(api: PlaygroundApi): Tool[] {
     },
     {
       name: 'set_look',
-      description: 'Change how the character looks: gender, hair, outfit, glasses, hat, height, build, colors (any hex color; skin usually one of the skin swatches) and backpack. Only the fields given change. Changing gender resets hair/outfit/colors to that gender\'s defaults unless you pass them too.',
+      description: 'Change how the character looks: gender, body type, hair, outfit, glasses, hat, height, build, colors (any hex color; skin usually one of the skin swatches) and backpack. Only the fields given change. Changing gender resets hair/outfit/colors to that gender\'s defaults unless you pass them too.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -96,6 +97,7 @@ export function tools(api: PlaygroundApi): Tool[] {
           hat: { type: 'string', enum: LOOK.hat },
           height: { type: 'string', enum: LOOK.height },
           build: { type: 'string', enum: LOOK.build },
+          body: { type: 'string', enum: ['classic', ...new Set([...BODY_TYPES.woman, ...BODY_TYPES.man].map((b) => b.id))], description: "Body type for the character's gender (women: " + BODY_TYPES.woman.map((b) => b.id).join(', ') + '; men: ' + BODY_TYPES.man.map((b) => b.id).join(', ') + '); classic = the old body shaped by build' },
           skin: color,
           hairColor: color,
           top: color,
@@ -115,6 +117,11 @@ export function tools(api: PlaygroundApi): Tool[] {
           if (v === undefined) continue
           if ((LOOK[k] as string[]).includes(v as string)) a = { ...a, [k]: v }
           else bad.push(`${k}=${String(v)}`)
+        }
+        if (typeof input.body === 'string') {
+          if (input.body === 'classic') a = { ...a, body: undefined }
+          else if (BODY_TYPES[a.gender].some((b) => b.id === input.body)) a = { ...a, body: input.body }
+          else bad.push(`body=${input.body} (not a ${a.gender}'s body type)`)
         }
         for (const k of ['skin', 'hairColor', 'top', 'bottom', 'accent'] as const) {
           const v = input[k]
@@ -225,17 +232,19 @@ export function tools(api: PlaygroundApi): Tool[] {
     },
     {
       name: 'set_view',
-      description: 'Camera and stage: shot full|face|torso, turntable spins the character.',
+      description: 'Camera and stage: shot full|face|torso|styles, model style (blocky toy to realistic), turntable spins the character.',
       inputSchema: {
         type: 'object',
         properties: {
-          shot: { type: 'string', enum: ['full', 'face', 'torso'] },
+          shot: { type: 'string', enum: ['full', 'face', 'torso', 'styles', 'bodies', 'looks'], description: 'styles = all 10 model styles side by side; bodies = the 10 candidate body types; looks = every material look' },
+          modelStyle: { type: 'string', enum: MODEL_STYLES.map((m) => m.id), description: 'Kind of model, from blocky toy to realistic: ' + MODEL_STYLES.map((m) => `${m.id} (${m.note})`).join('; ') },
           turntable: { type: 'boolean' },
         },
       },
       execute: async (input) => {
         const p: Partial<Settings> = {}
-        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso') p.shot = input.shot
+        if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso' || input.shot === 'styles' || input.shot === 'bodies' || input.shot === 'looks') p.shot = input.shot
+        if (typeof input.modelStyle === 'string' && MODEL_STYLES.some((m) => m.id === input.modelStyle)) p.modelStyle = input.modelStyle
         if (typeof input.turntable === 'boolean') p.spin = input.turntable
         api.set(p)
         return { ok: true, view: describe(api).view }

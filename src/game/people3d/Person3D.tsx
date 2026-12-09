@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { HEIGHT_SCALE, type Avatar } from '../avatar'
+import { STREET_LOOK, bodyTypeOf, type AnimeLook, type Shading } from './styles'
 import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type FaceKey } from './expressions'
 
 // A modeled person: one rigged body from public/characters/base.glb with
@@ -15,7 +16,7 @@ import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type Face
 
 export const MODEL_URL = '/characters/base.glb'
 /** Anime-style man and woman (scripts/characters/build_base.py --gender male|female). */
-export const MODEL_FOR = { man: '/characters/man.glb', woman: '/characters/woman.glb' } as const
+export const MODEL_FOR = { man: '/characters/chibi-man.glb', woman: '/characters/chibi-woman.glb' } as const
 
 /** Drawn a little bigger than life, like the toys (character.ts TOY_SCALE). */
 export const PERSON_SCALE = 1.1
@@ -46,6 +47,11 @@ export interface PersonProps {
    *  [x, y, z] scales along the bone's own axes (y runs along the bone). */
   bones?: Record<string, number | [number, number, number]>
   timeScale?: number
+  /** How it is drawn (styles.ts): shading and an ink outline in meters. */
+  shading?: Shading
+  outline?: number
+  /** Settings for shading 'anime' (styles.ts MATERIAL_LOOKS). */
+  anime?: AnimeLook
   /** Told what the loaded model has (clip names, face keys, parts). */
   onInfo?: (info: { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }) => void
   /** Read every frame instead of the props above, for people the game
@@ -59,7 +65,9 @@ const shade = (c: string, k: number) => '#' + new THREE.Color(c).multiplyScalar(
 const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()
 
 /** Which meshes in the model to show for an avatar. */
-function partsFor(a: Avatar): Set<string> {
+function partsFor(a: Avatar, has: (part: string) => boolean = () => false): Set<string> {
+  const typed = a.body && has('Body_' + a.body) ? a.body : null
+  if (typed) return dressedParts(a, typed, has)
   const on = new Set(['Body', 'HeadMesh', 'Face', 'Shoes'])
   const hatted = a.hat !== 'none'
   // Hats sit over close-cut styles; spikes and buns flatten under them.
@@ -89,6 +97,45 @@ function partsFor(a: Avatar): Set<string> {
   if (hatted) on.add('Hat_' + a.hat)
   if (a.backpack) on.add('Backpack')
   return on
+}
+
+/** Parts for a body type: its own body (clothes painted on, see WEAR),
+ *  its own skirt or dress, and the small extras. */
+function dressedParts(a: Avatar, id: string, has: (part: string) => boolean): Set<string> {
+  const on = new Set(['Body_' + id, 'HeadMesh', 'Face', 'Shoes'])
+  const hatted = a.hat !== 'none'
+  const hair = hatted ? ({ spiky: 'short', bun: 'ponytail' } as Record<string, string>)[a.hair] ?? a.hair : a.hair
+  on.add('Hair_' + hair)
+  if (a.outfit === 'hoodie') on.add('Hood').add('Strings')
+  if (a.outfit === 'shirt') on.add('Collar')
+  if (a.outfit === 'jacket') on.add('Lapels')
+  if (a.outfit === 'skirt') on.add('Skirt_' + id)
+  if (a.outfit === 'dress') on.add('Dress_' + id)
+  if (a.glasses !== 'none') on.add('Glasses_' + a.glasses)
+  if (hatted) on.add('Hat_' + a.hat)
+  // The backpack fitted to this body, when the model has one.
+  if (a.backpack) on.add(has('Backpack_' + id) ? 'Backpack_' + id : 'Backpack')
+  return on
+}
+
+/** Clothes painted on a body type, by zone of its rest pose: 0 skin,
+ *  1 chest, 2 belly, 3 hips, 4 upper arm (short sleeve), 5 rest of the
+ *  arm to the wrist, 6 thigh, 7 shin. 1 = top color, 2 = bottom. */
+const WEAR: Record<Avatar['outfit'], number[]> = {
+  tee: [0, 1, 1, 2, 1, 0, 2, 2],
+  hoodie: [0, 1, 1, 2, 1, 1, 2, 2],
+  shirt: [0, 1, 1, 2, 1, 1, 2, 2],
+  jacket: [0, 1, 1, 1, 1, 1, 2, 2],
+  skirt: [0, 1, 1, 2, 1, 0, 0, 0],
+  dress: [0, 1, 1, 1, 1, 0, 0, 0],
+}
+
+export interface Wear {
+  top: string
+  bottom: string
+  zones: number[]
+  /** Shoulder joint, from the middle (build_base.py SHOULDER_X). */
+  shoulder: number
 }
 
 /** Paint for each material slot in the model. */
@@ -122,14 +169,185 @@ function paintFor(a: Avatar): Record<string, string> {
 /** Face features are unlit decals; the rest takes light like the diorama. */
 const DECALS = new Set(['eye', 'sclera', 'iris', 'pupil', 'eyeShine', 'brow', 'mouth', 'tongue', 'blush', 'sweat'])
 
-function makeMaterial(name: string, color: string): THREE.Material {
+/** Three flat tones for cel shading. */
+let toonRamp: THREE.DataTexture | null = null
+function ramp() {
+  if (!toonRamp) {
+    toonRamp = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 185, 185, 185, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat)
+    toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter
+    toonRamp.needsUpdate = true
+  }
+  return toonRamp
+}
+
+const EYES = new Set(['sclera', 'iris', 'pupil', 'teeth'])
+
+const WARM = new Set(['skin', 'lips'])
+
+/** The shadow tone a part is multiplied by: warm pink on skin, cool violet
+ *  on cloth and hair, as anime paints them. */
+function shadowTint(name: string, a: AnimeLook) {
+  const d = a.depth
+  const gray = new THREE.Color(1 - d * 0.8, 1 - d * 0.8, 1 - d * 0.8)
+  const hued = WARM.has(name) ? new THREE.Color(1 - d * 0.45, 1 - d * 0.95, 1 - d * 0.85) : new THREE.Color(1 - d * 0.95, 1 - d * 0.9, 1 - d * 0.6)
+  return gray.lerp(hued, a.hue)
+}
+
+/** Anime shading: shadow shapes from the key light (the first directional
+ *  light) with a set edge and softness, hue-shifted shadow tones, a light
+ *  rim around the silhouette and a cel shine. */
+function animeMaterial(name: string, color: string, a: AnimeLook, head = false, wear?: Wear): THREE.Material {
+  const m = new THREE.MeshLambertMaterial({ color })
+  // Faces stay lit (anime keeps shadow off the face but at its very edge),
+  // and soft-edged so the low-poly head shows no blotches.
+  const u = {
+    uEdge: { value: head ? a.edge - 0.45 : a.edge + 0.12 },
+    uSoft: { value: Math.max(a.soft, head ? 0.12 : 0.05) },
+    uHair: { value: name === 'hair' ? 1 : 0 },
+    uWear: { value: wear ? wear.zones : [0, 0, 0, 0, 0, 0, 0, 0] },
+    uWearTop: { value: new THREE.Color(wear?.top ?? color) },
+    uWearBottom: { value: new THREE.Color(wear?.bottom ?? color) },
+    uShX: { value: wear?.shoulder ?? 0.15 },
+    uShadowCloth: { value: shadowTint('cloth', a) },
+    uShadow: { value: shadowTint(name, a) },
+    uRim: { value: a.rim },
+    uSpec: { value: name === 'hair' ? a.spec : WARM.has(name) ? a.spec * 0.35 : a.spec * 0.15 },
+    uSpecPow: { value: name === 'hair' ? 24 : 60 },
+  }
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u)
+    if (wear) {
+      sh.vertexShader = sh.vertexShader
+        .replace('void main() {', 'varying vec3 vRest;\nvoid main() {')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
+    }
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'uniform float uEdge, uSoft, uRim, uSpec, uSpecPow, uHair;\nuniform vec3 uShadow, uShadowCloth;\n' + (wear ? WEAR_GLSL : '') + 'void main() {')
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        wear
+          ? `vec4 diffuseColor = vec4( diffuse, opacity );
+        float aW = uWear[int(wearZone(vRest) + 0.5)];
+        diffuseColor.rgb = aW > 1.5 ? uWearBottom : aW > 0.5 ? uWearTop : diffuse;
+        float aCloth = step(0.5, aW);`
+          : 'vec4 diffuseColor = vec4( diffuse, opacity );\n        float aCloth = 0.0;',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `#if NUM_DIR_LIGHTS > 0
+        vec3 aL = directionalLights[0].direction;
+        vec3 aC = directionalLights[0].color;
+        #else
+        vec3 aL = normalize(vec3(0.3, 0.8, 0.5));
+        vec3 aC = vec3(1.0);
+        #endif
+        vec3 aN = normalize(normal);
+        vec3 aV = normalize(vViewPosition);
+        float aT = smoothstep(uEdge - uSoft, uEdge + uSoft, dot(aN, aL));
+        // A touch more saturation: tone mapping washes flat colors out.
+        vec3 aBase = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 1.2), 0.0);
+        vec3 aCol = mix(aBase * mix(uShadow, uShadowCloth, aCloth), aBase, aT);
+        float aRim = smoothstep(0.55, 0.75, 1.0 - max(dot(aN, aV), 0.0)) * uRim * (0.3 + 0.7 * aT);
+        aCol += mix(aBase, vec3(1.0), 0.65) * aRim * 0.45;
+        vec3 aH = normalize(aL + aV);
+        float aS = smoothstep(0.55, 0.6, pow(max(dot(aN, aH), 0.0), uSpecPow)) * uSpec * aT * (1.0 - uHair);
+        aCol += vec3(1.0, 0.97, 0.92) * aS * 0.3;
+        // Hair: the anime "angel ring", a band of shine around the crown.
+        float aRing = smoothstep(0.3, 0.4, aN.y) * (1.0 - smoothstep(0.58, 0.68, aN.y)) * smoothstep(0.2, 0.5, dot(aN, aV));
+        aCol += mix(aBase, vec3(0.85, 0.8, 0.9), 0.5) * aRing * uSpec * uHair * 0.6;
+        // Keep the scene's light level (day, night) without its shading:
+        // sun plus sky, where the playground's lights (2.3 + 1.6) are 1.
+        // 0.74 matches the matte look's brightness after tone mapping.
+        float aSky = 1.6;
+        #if NUM_HEMI_LIGHTS > 0
+        aSky = max(max(hemisphereLights[0].skyColor.r, hemisphereLights[0].skyColor.g), hemisphereLights[0].skyColor.b);
+        #endif
+        float aLevel = 0.74 * clamp((max(max(aC.r, aC.g), aC.b) + aSky) / 3.9, 0.3, 1.2);
+        outgoingLight = aCol * aLevel;
+        #include <opaque_fragment>`,
+      )
+  }
+  m.customProgramCacheKey = () => (wear ? 'anime-wear' : 'anime')
+  return m
+}
+
+/** Which clothing zone a point of a body type is in, from its rest
+ *  position (glTF y-up: Blender z is y). Arms by distance to the arm's
+ *  axis in the A pose (48 degrees), the rest by height. */
+const WEAR_GLSL = `uniform float uWear[8];
+uniform vec3 uWearTop, uWearBottom;
+uniform float uShX;
+varying vec3 vRest;
+float wearZone(vec3 g) {
+  vec3 p = vec3(g.x, -g.z, g.y);
+  float s = p.x < 0.0 ? -1.0 : 1.0;
+  vec3 d = p - vec3(uShX * s, 0.005, 1.262);
+  vec3 up = vec3(0.7431 * s, 0.0, -0.6691);
+  float t = dot(d, up);
+  if (p.z < 1.32 && t > -0.03 && length(d - up * t) < 0.095) return t < 0.14 ? 4.0 : t < 0.475 ? 5.0 : 0.0;
+  // A crew neckline: skin inside the neck's own width, cloth over the shoulders.
+  if (p.z > 1.275 && length(vec2(p.x, p.y - 0.01)) < 0.086) return 0.0;
+  if (p.z > 1.36) return 0.0;
+  if (p.z >= 1.07) return 1.0;
+  if (p.z >= 0.97) return 2.0;
+  if (p.z >= 0.84) return 3.0;
+  if (p.z >= 0.6) return 6.0;
+  if (p.z >= 0.1) return 7.0;
+  return 0.0;
+}
+`
+
+/** A part's own darker color, for colored line art. */
+function lineTone(name: string, color: string) {
+  const c = new THREE.Color(color).multiplyScalar(0.42)
+  return WARM.has(name) ? c.lerp(new THREE.Color('#7a3030'), 0.35) : c
+}
+
+function makeMaterial(name: string, color: string, shading: Shading = 'lambert', anime?: AnimeLook, head = false, wear?: Wear): THREE.Material {
+  // Body types wear painted clothes, which only the anime shading draws.
+  if (wear) return animeMaterial(name, color, anime ?? STREET_LOOK, false, wear)
+  if (shading === 'anime' && anime && !DECALS.has(name) && !EYES.has(name)) return animeMaterial(name, color, anime, head)
+  const lit = shading === 'standard' || shading === 'physical'
+  if (lit && EYES.has(name)) return new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 })
   if (DECALS.has(name)) {
     const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     if (name === 'blush') Object.assign(m, { transparent: true, opacity: 0.75, depthWrite: false })
     if (name === 'sweat') Object.assign(m, { transparent: true, opacity: 0.9 })
     return m
   }
+  if (shading === 'toon') return new THREE.MeshToonMaterial({ color, gradientMap: ramp() })
+  if (shading === 'standard') return new THREE.MeshStandardMaterial({ color, roughness: name === 'hair' ? 0.55 : 0.75 })
+  if (shading === 'physical') {
+    if (name === 'skin' || name === 'lips') return new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ff9a7a') })
+    if (name === 'hair') return new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, sheen: 0.6, sheenRoughness: 0.35, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.4) })
+    return new THREE.MeshPhysicalMaterial({ color, roughness: 0.85, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25) })
+  }
   return new THREE.MeshLambertMaterial({ color })
+}
+
+/** Ink outline: the mesh again, pushed out along its normals and drawn
+ *  back faces only (the inverted hull trick). Shares skeleton and morphs. */
+function outlineOf(mesh: THREE.Mesh, thickness: number, colors: string[] = ['#241c18']): THREE.Mesh {
+  const ink = (color: string) => {
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide })
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position) + normalize(normal) * ${thickness.toFixed(5)};`)
+    }
+    mat.customProgramCacheKey = () => 'outline' + thickness
+    return mat
+  }
+  const mat = colors.length > 1 ? colors.map(ink) : ink(colors[0])
+  const sk = mesh as THREE.SkinnedMesh
+  const o = sk.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat)
+  if (sk.isSkinnedMesh) (o as unknown as THREE.SkinnedMesh).bind(sk.skeleton, sk.bindMatrix)
+  o.position.copy(mesh.position)
+  o.quaternion.copy(mesh.quaternion)
+  o.scale.copy(mesh.scale)
+  o.morphTargetInfluences = mesh.morphTargetInfluences
+  o.morphTargetDictionary = mesh.morphTargetDictionary
+  o.frustumCulled = false
+  o.name = mesh.name + '_ink'
+  return o
 }
 
 /** Vowels of a kana line, for lip shapes. */
@@ -153,11 +371,11 @@ function vowelsOf(kana: string): FaceKey[] {
 }
 
 /** Top-level parts in the model (Blender object names). */
-const PART = /^(Body|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack)$/
+const PART = /^(Body|Body_[\w-]+|Skirt_[\w-]+|Dress_[\w-]+|HeadMesh|Face|Shoes|Hair_\w+|Top_\w+|Pants|Shorts|Skirt|Dress_skirt|Hood|Collar|Lapels|Strings|Glasses_\w+|Hat_\w+|Backpack|Backpack_[\w-]+)$/
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, onInfo }: PersonProps) {
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'anime', outline = 0, anime = STREET_LOOK, onInfo }: PersonProps) {
   const gltf = useGLTF(url ?? MODEL_FOR[avatar.gender] ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
   const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {
@@ -183,6 +401,19 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     return { root, faces, built, meshes, mixer, actions, boneMap }
   }, [gltf])
 
+  // A body type's leg length, under any bone sizes given.
+  const typed = avatar.body && meshes.some((m) => m.part === 'Body_' + avatar.body) ? bodyTypeOf(avatar.gender, avatar.body) : undefined
+  const legs = typed?.legs ?? 1
+  const allBones = useMemo(() => {
+    if (legs === 1) return bones
+    const out = { ...bones }
+    for (const n of ['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg']) {
+      const b = out[n] ?? 1
+      out[n] = typeof b === 'number' ? [b, b * legs, b] : [b[0], b[1] * legs, b[2]]
+    }
+    return out
+  }, [legs, bones])
+
   useEffect(() => {
     onInfo?.({
       clips: gltf.animations.map((c) => c.name),
@@ -196,17 +427,33 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
   // Show the avatar's parts and paint them.
   const look = JSON.stringify({ ...avatar, name: '', kana: '' })
   useEffect(() => {
-    const on = parts ? new Set(parts) : partsFor(avatar)
+    const has = (p: string) => meshes.some((m) => m.part === p)
+    const on = parts ? new Set(parts) : partsFor(avatar, has)
     const paint = { ...paintFor(avatar), ...paintOver }
+    const wear: Wear = { top: paint.top, bottom: paint.bottom, zones: WEAR[avatar.outfit] ?? WEAR.tee, shoulder: avatar.gender === 'woman' ? 0.142 : 0.152 }
     const made = new Map<string, THREE.Material>()
-    const mat = (name: string) => {
-      if (!made.has(name)) made.set(name, makeMaterial(name, paint[name] ?? '#ff00ff'))
-      return made.get(name)!
+    const mat = (name: string, head = false, dressed = false) => {
+      const key = (head ? name + '@head' : name) + (dressed ? '@dressed' : '')
+      if (!made.has(key)) made.set(key, makeMaterial(name, paint[name] ?? '#ff00ff', shading, anime, head, dressed ? wear : undefined))
+      return made.get(key)!
     }
     for (const { mesh, part, mats } of meshes) {
       mesh.visible = on.has(part)
-      mesh.material = mats.length > 1 ? mats.map(mat) : mat(mats[0])
+      const head = part === 'HeadMesh'
+      const dressed = part.startsWith('Body_')
+      mesh.material = mats.length > 1 ? mats.map((n) => mat(n, head, dressed)) : mat(mats[0], head, dressed)
       mesh.castShadow = castShadow && part !== 'Face'
+    }
+    // Ink outlines on everything shown but the face decals.
+    const inks: THREE.Mesh[] = []
+    if (outline > 0) {
+      for (const { mesh, part, mats } of meshes) {
+        if (!mesh.visible || part === 'Face' || mats.every((n) => DECALS.has(n) || EYES.has(n))) continue
+        const inkColors = anime?.toneLine ? mats.map((n) => '#' + lineTone(n, paint[n] ?? '#888888').getHexString()) : undefined
+        const o = outlineOf(mesh, outline / PERSON_SCALE, inkColors)
+        mesh.parent?.add(o)
+        inks.push(o)
+      }
     }
     // Build: body shape keys on the body and the clothes over it.
     const fem = avatar.gender === 'woman' ? 1 : 0
@@ -217,9 +464,15 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
       if (d.sturdy !== undefined) w[d.sturdy] = shape?.sturdy ?? (avatar.build === 'sturdy' ? 1 : 0)
       if (d.slim !== undefined) w[d.slim] = shape?.slim ?? (avatar.build === 'slim' ? 1 : 0)
     }
-    return () => made.forEach((m) => m.dispose())
+    return () => {
+      made.forEach((m) => m.dispose())
+      for (const o of inks) {
+        o.removeFromParent()
+        ;(o.material as THREE.Material).dispose()
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim])
+  }, [look, meshes, castShadow, parts?.join(), JSON.stringify(paintOver), shape?.feminine, shape?.sturdy, shape?.slim, shading, outline, anime?.id])
 
   // Body animation: idle/talk/walk loops, one-shot gestures on top.
   const state = useRef({ base: '' as Clip | '', gesture: null as THREE.AnimationAction | null })
@@ -282,9 +535,10 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     mixer.update(dt * timeScale)
     }
 
-    // Bone sizes (playground): after the clips, which don't key scale.
-    if (bones) {
-      for (const [name, k] of Object.entries(bones)) {
+    // Bone sizes (playground, body type leg length): after the clips,
+    // which don't key scale.
+    if (allBones) {
+      for (const [name, k] of Object.entries(allBones)) {
         const b = boneMap.get(name)
         if (b) {
           if (typeof k === 'number') b.scale.setScalar(k)
@@ -350,5 +604,7 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
   })
 
   const k = PERSON_SCALE * HEIGHT_SCALE[avatar.height]
-  return <primitive object={root} scale={k} />
+  // Longer or shorter legs move the feet; lift the person back onto the
+  // floor (hip to ankle is 0.79 m in the model).
+  return <primitive object={root} scale={k} position-y={0.79 * (legs - 1) * k} />
 }
