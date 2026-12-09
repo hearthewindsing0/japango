@@ -2,26 +2,24 @@ import { ContactShadows, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { AvatarFigure, emptyRig, type AvatarRig } from '../game/AvatarFigure'
 import { BUILDS, DEFAULT_AVATAR, GENDERS, GLASSES, HAIRS, HATS, HEIGHTS, HEIGHT_SCALE, OUTFITS, SKIN_TONES, presetFor, randomAvatar, type Avatar, type Choice } from '../game/avatar'
 import { EXPRESSIONS, EXPRESSION_NAMES, GESTURES, GESTURE_FOR, type Clip, type Expression } from '../game/people3d/expressions'
-import { Person3D } from '../game/people3d/Person3D'
+import { MODEL_FOR, Person3D } from '../game/people3d/Person3D'
 import { Button, UiRoot } from '../ui'
 import { registerTools } from './webmcp'
 
 // /characters/: the character playground. Plays with the modeled people
-// (public/characters/base.glb, built in Blender by
-// scripts/characters/build_base.py) live:
+// (public/characters/man.glb and woman.glb, built in Blender by
+// scripts/characters/build_base.py --gender) live:
 //  - look, body shape, bone sizes, every face key, clips, speed, scrub;
 //  - drop any .glb on the page to try it (works on the deployed site too);
-//  - in `bun run dev`, saving base.glb (e.g. Ctrl+S in Blender with
+//  - in `bun run dev`, saving man.glb / woman.glb (e.g. Ctrl+S in Blender with
 //    scripts/characters/blender_autoexport.py) reloads the model here.
 // Settings stay in localStorage. URL: ?ui=0 hides the panel,
-// ?shot=face|torso, ?expr=<name>, ?seed=<n>, ?only=new, ?pose=Clip&t=0.5.
+// ?shot=face|torso, ?expr=<name>, ?seed=<n>, ?pose=Clip&t=0.5.
 
 const params = new URLSearchParams(location.search)
 const KEY = 'nakanaka.playground'
-const BASE_URL = '/characters/base.glb'
 
 function seeded(seed: number) {
   let s = seed >>> 0 || 1
@@ -42,7 +40,6 @@ export interface Settings {
   clip: string
   speed: number
   scrub: number | null
-  compare: boolean
   shot: 'full' | 'face' | 'torso'
   spin: boolean
 }
@@ -61,7 +58,6 @@ const DEFAULTS: Settings = {
   clip: 'Idle',
   speed: 1,
   scrub: null,
-  compare: true,
   shot: 'full',
   spin: false,
 }
@@ -81,25 +77,9 @@ function initial(): Settings {
   if (expr && expr in EXPRESSIONS) s = { ...s, expression: expr, face: null }
   const shot = params.get('shot')
   if (shot === 'face' || shot === 'torso') s = { ...s, shot }
-  if (params.get('only') === 'new') s = { ...s, compare: false }
   if (params.get('talk') === '1') s = { ...s, talking: true }
   if (params.get('walk') === '1') s = { ...s, clip: 'Walk' }
   return s
-}
-
-function Toy({ avatar, walking }: { avatar: Avatar; walking: boolean }) {
-  const rig = useRef<AvatarRig>(emptyRig())
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    const r = rig.current
-    const sw = walking ? Math.sin(t * 7) * 0.5 : 0
-    if (r.legL) r.legL.rotation.x = sw
-    if (r.legR) r.legR.rotation.x = -sw
-    if (r.armL) r.armL.rotation.x = -sw * 0.8
-    if (r.armR) r.armR.rotation.x = sw * 0.8
-    if (r.body) r.body.position.y = Math.sin(t * 2) * 0.01
-  })
-  return <AvatarFigure avatar={avatar} rig={rig} />
 }
 
 function Spin({ on, children }: { on: boolean; children: React.ReactNode }) {
@@ -116,7 +96,7 @@ function Spin({ on, children }: { on: boolean; children: React.ReactNode }) {
 type Info = { clips: string[]; faceKeys: string[]; parts: string[]; bones: string[] }
 
 function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: string; gesture: Clip | null; gestureKey: number; onInfo: (i: Info) => void }) {
-  const gap = s.compare ? 0.85 : 0
+  const gap = 0
   const hs = HEIGHT_SCALE[s.avatar.height]
   const pose = params.get('pose')
   const freeze = pose ? { clip: pose as Clip, t: Number(params.get('t') ?? 0.5) } : s.scrub !== null ? { clip: s.clip as Clip, t: s.scrub } : undefined
@@ -135,7 +115,7 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
     'LeftLeg': arm(s.legs),
     'RightLeg': arm(s.legs),
   }
-  const target: [number, number, number] = s.shot === 'face' ? [gap, 1.64 * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : [0, 1.0, 0]
+  const target: [number, number, number] = s.shot === 'face' ? [gap, 1.51 * hs, 0] : s.shot === 'torso' ? [gap, 1.15, 0] : [0, 1.0, 0]
   return (
     <>
       <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
@@ -143,13 +123,6 @@ function Stage({ s, url, gesture, gestureKey, onInfo }: { s: Settings; url: stri
         <orthographicCamera attach="shadow-camera" args={[-3, 3, 3, -3, 0.5, 20]} />
       </directionalLight>
       <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
-      {s.compare && (
-        <group position={[-gap, 0, 0]}>
-          <Spin on={s.spin}>
-            <Toy avatar={s.avatar} walking={walking} />
-          </Spin>
-        </group>
-      )}
       <group position={[gap, 0, 0]}>
         <Spin on={s.spin}>
           <Suspense fallback={null}>
@@ -190,7 +163,7 @@ export function Characters() {
   const setAvatar = (p: Partial<Avatar>) => setS((o) => ({ ...o, avatar: { ...o.avatar, ...p } }))
   useEffect(() => localStorage.setItem(KEY, JSON.stringify(s)), [s])
 
-  // Model source: base.glb (reloaded when it changes in dev) or a dropped file.
+  // Model source: man.glb / woman.glb (reloaded when it changes in dev) or a dropped file.
   const [version, setVersion] = useState(0)
   const [dropped, setDropped] = useState<{ url: string; name: string } | null>(null)
   const [reloadedAt, setReloadedAt] = useState<string | null>(null)
@@ -198,14 +171,15 @@ export function Characters() {
     const hot = import.meta.hot
     if (!hot) return
     const on = (d: { file: string }) => {
-      if (!d.file.endsWith('base.glb')) return
+      if (!/\.glb$/.test(d.file)) return
       setVersion((v) => v + 1)
       setReloadedAt(new Date().toLocaleTimeString())
     }
     hot.on('characters:changed', on)
     return () => hot.off?.('characters:changed', on)
   }, [])
-  const url = dropped?.url ?? (version ? `${BASE_URL}?v=${version}` : BASE_URL)
+  const file = MODEL_FOR[s.avatar.gender]
+  const url = dropped?.url ?? (version ? `${file}?v=${version}` : file)
   const load = (f: File | undefined) => {
     if (!f || !/\.(glb|gltf)$/i.test(f.name)) return
     if (dropped) URL.revokeObjectURL(dropped.url)
@@ -254,12 +228,12 @@ export function Characters() {
   const showUi = params.get('ui') !== '0'
   const panel = showUi && window.innerWidth > 900 ? 400 : 0
   const hs = HEIGHT_SCALE[s.avatar.height]
-  const gx = s.compare ? 0.85 : 0
+  const gx = 0
   const cam =
     s.shot === 'torso'
       ? { position: [gx + 1.2, 1.3, 2.2] as [number, number, number], fov: 30 }
       : s.shot === 'face'
-        ? { position: [gx, 1.7 * hs, 1.25] as [number, number, number], fov: 30 }
+        ? { position: [gx, 1.53 * hs, 1.2] as [number, number, number], fov: 30 }
         : { position: [0, 1.45, 5.6] as [number, number, number], fov: 32 }
   const gestureClips = new Set(GESTURES.map((g) => g.clip as string))
   const loops = info.clips.filter((c) => !gestureClips.has(c))
@@ -281,7 +255,7 @@ export function Characters() {
       }}
     >
       <div style={{ position: 'absolute', top: 0, bottom: 0, right: 0, left: panel }}>
-        <Canvas key={s.shot} shadows dpr={[1, 2]} camera={cam} gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping }}>
+        <Canvas key={s.shot + s.avatar.gender} shadows dpr={[1, 2]} camera={cam} gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping }}>
           <color attach="background" args={['#efe6d6']} />
           <Stage s={s} url={url} gesture={gesture} gestureKey={gestureKey} onInfo={setInfo} />
         </Canvas>
@@ -302,7 +276,7 @@ export function Characters() {
 
             <Section title="Model · モデル">
               <div style={{ fontSize: 13, lineHeight: 1.5, opacity: 0.9, width: '100%' }}>
-                {dropped ? <>Showing <b>{dropped.name}</b> (dropped file).</> : <>Showing <b>base.glb</b>{import.meta.hot ? ', reloads when the file changes' : ''}.</>}
+                {dropped ? <>Showing <b>{dropped.name}</b> (dropped file).</> : <>Showing <b>{file.split('/').pop()}</b>{import.meta.hot ? ', reloads when the file changes' : ''}.</>}
                 {reloadedAt && !dropped && <> Reloaded {reloadedAt}.</>}
                 <br />
                 {info.clips.length} clips · {info.faceKeys.length} face keys · {info.parts.length} parts · {info.bones.length} bones
@@ -315,7 +289,7 @@ export function Characters() {
               </label>
               {dropped && (
                 <Button size="sm" onClick={() => setDropped(null)}>
-                  Back to base.glb
+                  Back to the built-in model
                 </Button>
               )}
             </Section>
@@ -419,9 +393,6 @@ export function Characters() {
                   {v === 'full' ? 'Full body' : v === 'face' ? 'Face' : 'Torso'}
                 </Button>
               ))}
-              <Button size="sm" aria-pressed={s.compare} onClick={() => set({ compare: !s.compare })}>
-                Toy beside
-              </Button>
               <Button size="sm" aria-pressed={s.spin} onClick={() => set({ spin: !s.spin })}>
                 Turntable
               </Button>

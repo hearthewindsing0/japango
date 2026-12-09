@@ -2,13 +2,15 @@
 
 Open your character .blend in Blender, go to the Scripting tab, open this
 file and press Run (once per Blender session). From then on, every Ctrl+S
-also exports public/characters/base.glb with the game's settings, and the
+also exports the model with the game's settings (woman.glb if the .blend's
+name has "woman" in it, man.glb for "man", else base.glb), and the
 playground at http://localhost:5173/characters/ (`bun run dev`) reloads
 the model by itself a moment later.
 
 Change OUT below to export somewhere else, e.g. a second model to compare.
 To make the .blend in the first place:
-    blender -b -P scripts/characters/build_base.py -- --blend character.blend
+    blender -b -P scripts/characters/build_base.py -- --gender female --blend woman.blend
+    blender -b -P scripts/characters/build_base.py -- --gender male --blend man.blend
 """
 
 import os
@@ -19,13 +21,22 @@ from bpy.app.handlers import persistent
 # The repo's public/characters/base.glb, found next to this script when it
 # was opened from the repo; otherwise set the full path here.
 _here = os.path.dirname(bpy.data.texts[-1].filepath) if bpy.data.texts and bpy.data.texts[-1].filepath else os.getcwd()
-OUT = os.path.abspath(os.path.join(_here, '..', '..', 'public', 'characters', 'base.glb'))
+DIR = os.path.abspath(os.path.join(_here, '..', '..', 'public', 'characters'))
+OUT = None  # set a full path here to always export there
+
+
+def target():
+    if OUT:
+        return OUT
+    name = os.path.basename(bpy.data.filepath).lower()
+    return os.path.join(DIR, 'woman.glb' if 'woman' in name else 'man.glb' if 'man' in name else 'base.glb')
 
 
 def export(*_):
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    out = target()
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.export_scene.gltf(
-        filepath=OUT,
+        filepath=out,
         export_format='GLB',
         export_animation_mode='NLA_TRACKS',
         export_morph=True,
@@ -36,7 +47,7 @@ def export(*_):
         export_force_sampling=True,
         export_def_bones=False,
     )
-    print('Naka Naka: exported', OUT)
+    print('Naka Naka: exported', out)
 
 
 @persistent

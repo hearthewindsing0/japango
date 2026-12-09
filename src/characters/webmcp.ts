@@ -56,7 +56,7 @@ function describe(api: PlaygroundApi) {
     talking: s.talking,
     say: s.say,
     animation: { loop: s.clip, speed: s.speed, holdFrame: s.scrub },
-    view: { shot: s.shot, toyBeside: s.compare, turntable: s.spin },
+    view: { shot: s.shot, turntable: s.spin },
   }
 }
 
@@ -225,19 +225,17 @@ export function tools(api: PlaygroundApi): Tool[] {
     },
     {
       name: 'set_view',
-      description: 'Camera and stage: shot full|face|torso, toyBeside shows the old toy figure next to it, turntable spins the character.',
+      description: 'Camera and stage: shot full|face|torso, turntable spins the character.',
       inputSchema: {
         type: 'object',
         properties: {
           shot: { type: 'string', enum: ['full', 'face', 'torso'] },
-          toyBeside: { type: 'boolean' },
           turntable: { type: 'boolean' },
         },
       },
       execute: async (input) => {
         const p: Partial<Settings> = {}
         if (input.shot === 'full' || input.shot === 'face' || input.shot === 'torso') p.shot = input.shot
-        if (typeof input.toyBeside === 'boolean') p.compare = input.toyBeside
         if (typeof input.turntable === 'boolean') p.spin = input.turntable
         api.set(p)
         return { ok: true, view: describe(api).view }
