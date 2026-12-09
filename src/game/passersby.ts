@@ -8,6 +8,7 @@
 // 〜っす of a young worker, an older lady's 〜わね. All scripted, so talking
 // to them is free.
 import type { Look } from './character'
+import { ageOf, dayPart, KINDS, type CrowdKind, type DayPart } from './crowd-mix'
 import { FAMILY, GIVEN_F, GIVEN_M, JOBS } from './everyday'
 import type { Approach, ApproachLine, LifePerson } from './life'
 import { styleOf, type SpeechStyle } from './speech-style'
@@ -454,6 +455,131 @@ const GUEST_RECOMMEND: Record<'bar' | 'cafe' | 'shop' | 'museum' | 'train', { po
   },
 }
 
+/** What someone out on the street says about what they're doing, by the
+ *  kind of person they are (crowd-mix.ts) and the part of the day: polite
+ *  to a stranger, or casual. Only the parts of the day they're out in. */
+type Topics = { polite: ApproachLine[]; casual: ApproachLine[] }
+export const KIND_TOPICS: Record<CrowdKind, Partial<Record<DayPart, Topics>>> = {
+  office: {
+    morning: {
+      polite: [L('これから会社です。今日は朝から会議で…', 'On my way to the office. Meetings from first thing today…'), L('朝はいつもこの道を通るんです。', 'I always come this way in the morning.')],
+      casual: [L('今から出社。眠い〜。', 'Heading in to work. So sleepy.')],
+    },
+    day: {
+      polite: [L('お昼休みなんです。どこも混んでますね。', 'It’s my lunch break. Everywhere is packed.'), L('ちょっと取引先に行くところです。', 'I’m just on my way to see a client.')],
+      casual: [L('昼休み！ランチどこ行こうかな。', 'Lunch break! Where should I eat?')],
+    },
+    evening: {
+      polite: [L('やっと仕事が終わりました。', 'Work’s finally over.'), L('これから会社の飲み会なんです。', 'I’m off to a drinking party with work.')],
+      casual: [L('やっと終わった〜。一杯飲んで帰ろうかな。', 'Finally done. Maybe one drink before I head home.')],
+    },
+    late: {
+      polite: [L('終電に間に合うかな…。', 'I wonder if I’ll make the last train…'), L('二次会の帰りなんです。', 'I’m on my way back from the after-party.')],
+      casual: [L('やば、終電ギリギリ！', 'Crap, I’m cutting it close for the last train!')],
+    },
+  },
+  pupil: {
+    morning: {
+      polite: [L('今から学校です。', 'I’m on my way to school.')],
+      casual: [L('やばい、遅刻しそう！', 'Oh no, I’m going to be late!')],
+    },
+    day: {
+      polite: [L('学校の帰りです。', 'I’m on my way home from school.')],
+      casual: [L('部活終わった〜。おなかすいた。', 'Club practice is over. I’m starving.')],
+    },
+    evening: {
+      polite: [L('塾の帰りなんです。', 'I’m on my way back from cram school.')],
+      casual: [L('今から塾。だるい〜。', 'Cram school now. Ugh.')],
+    },
+  },
+  young: {
+    day: {
+      polite: [L('友だちと待ち合わせなんです。', 'I’m meeting a friend.')],
+      casual: [L('今日、授業休みなんだ。', 'No classes today.'), L('友だち待ってるとこ。', 'Just waiting for a friend.')],
+    },
+    evening: {
+      polite: [L('これからアルバイトなんです。', 'I’ve got my part-time job now.')],
+      casual: [L('今からバイト。めんどくさ〜。', 'Off to my part-time job. What a drag.')],
+    },
+    late: {
+      polite: [L('みんなでカラオケに行くところです。', 'We’re all heading to karaoke.')],
+      casual: [L('みんなでカラオケ行くとこ！', 'We’re all off to karaoke!')],
+    },
+  },
+  visitor: {
+    day: {
+      polite: [L('ヒルズの展望台に行ってきたんです。', 'I’ve just been up the observation deck at the Hills.'), L('美術館を見に来ました。', 'I came to see the art museum.')],
+      casual: [L('今日デートなんだ。ミッドタウン行くの。', 'I’m on a date today. We’re going to Midtown.')],
+    },
+    evening: {
+      polite: [L('夜景を見てから帰ります。', 'I’ll see the night view, then head home.')],
+      casual: [L('夜景見てから帰る！', 'Seeing the night view before I go home!')],
+    },
+  },
+  nightlife: {
+    evening: {
+      polite: [L('今夜はクラブに行くんです。', 'I’m going to a club tonight.')],
+      casual: [L('これから友だちと飲みに行くんだ。', 'I’m going drinking with friends.')],
+    },
+    late: {
+      polite: [L('ちょっと飲みすぎました…。', 'I drank a little too much…')],
+      casual: [L('終電逃しちゃった。もう朝まで飲むしかない！', 'Missed the last train. Guess we’re drinking till morning!'), L('次どこ行く？もう一軒行こうよ！', 'Where next? Let’s hit one more place!')],
+    },
+    morning: {
+      polite: [L('始発で帰ります。さすがに疲れました。', 'I’m taking the first train home. I’m worn out.')],
+      casual: [L('始発待ち…。眠すぎる。', 'Waiting for the first train… so sleepy.')],
+    },
+  },
+  nightWorker: {
+    evening: {
+      polite: [L('これから出勤です。', 'I’m just heading in to work.')],
+      casual: [L('今から仕事。今夜も長いよ〜。', 'Off to work. Another long night.')],
+    },
+    late: {
+      polite: [L('お店、よかったら寄っていってください。', 'Do drop by our place if you like.')],
+      casual: [L('今、休憩中なんだ。', 'I’m on my break right now.')],
+    },
+    morning: {
+      polite: [L('やっと仕事が終わりました。帰って寝ます。', 'Work’s finally over. Going home to sleep.')],
+      casual: [L('やっと上がり。帰って寝る〜。', 'Finally off. Home to sleep.')],
+    },
+  },
+  earlyBird: {
+    morning: {
+      polite: [L('毎朝この辺を走ってるんです。', 'I run around here every morning.'), L('朝の散歩は気持ちいいですね。', 'Morning walks feel good, don’t they.')],
+      casual: [L('朝ランしてるんだ。気持ちいいよ。', 'I’m on a morning run. It feels great.')],
+    },
+  },
+  worker: {
+    morning: {
+      polite: [L('これから現場です。', 'I’m heading to the work site.')],
+      casual: [L('朝から配達。今日も忙しいよ。', 'Deliveries since the morning. Busy again today.')],
+    },
+    day: {
+      polite: [L('配達の途中なんです。すみません。', 'I’m in the middle of a delivery. Sorry.')],
+      casual: [L('配達中なんだ。ごめんね。', 'I’m on a delivery. Sorry.')],
+    },
+    evening: {
+      polite: [L('夜勤なんです。これからです。', 'I’m on the night shift. Just starting.')],
+      casual: [L('夜の配達、けっこう稼げるんだよ。', 'Night deliveries pay pretty well.')],
+    },
+    late: {
+      polite: [L('夜勤なんです。まだまだですよ。', 'I’m on the night shift. Long way to go.')],
+      casual: [L('夜の配達、けっこう稼げるんだよ。', 'Night deliveries pay pretty well.')],
+    },
+  },
+  resident: {
+    day: {
+      polite: [L('買い物の帰りなんです。', 'I’m on my way back from shopping.'), L('この辺に住んでるんですよ。', 'I live around here.')],
+      casual: [L('近所に住んでるんだ。スーパー行くとこ。', 'I live nearby. Off to the supermarket.')],
+    },
+    evening: {
+      polite: [L('子どもを迎えに行くところです。', 'I’m on my way to pick up my kid.')],
+      casual: [L('今から夕飯の買い物。', 'Off to buy things for dinner.')],
+    },
+  },
+}
+
 /** Who someone in a place is: their job there, or what they're there for. */
 export type Role = 'bartender' | 'barista' | 'clerk' | 'museumStaff' | 'guard' | 'stationStaff' | 'barGuest' | 'cafeGuest' | 'shopper' | 'visitor' | 'rider'
 
@@ -523,6 +649,12 @@ export const BANKS: { bank: Bank; voices: (v: Voice, name: string) => boolean }[
   { bank: MUSEUM_STAFF, voices: () => true },
   { bank: GUARD, voices: () => true },
   { bank: STATION_STAFF, voices: () => true },
+  ...Object.values(KIND_TOPICS).flatMap((parts) =>
+    Object.values(parts).flatMap((t) => [
+      { bank: { topic: t.polite } as Bank, voices: () => true },
+      { bank: { topic: t.casual } as Bank, voices: (v: Voice, n: string) => !v.older && n !== '青山龍星' },
+    ]),
+  ),
   ...Object.values(GUEST_RECOMMEND).flatMap((r) => [
     { bank: { recommend: r.polite } as Bank, voices: () => true },
     { bank: { recommend: r.casual } as Bank, voices: (v: Voice, n: string) => !v.older && n !== '青山龍星' },
@@ -551,8 +683,15 @@ function seeded(seed: number) {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296)
 }
 
+/** A street walker's kind (crowd-mix.ts) and the Tokyo hour when you
+ *  walk up to them, so what they are and say fits the time of day. */
+export interface OnStreet {
+  kind: CrowdKind
+  hour: number
+}
+
 /** A passer-by: who they are and what they say if you walk up. */
-export function passerby(id: string, seed: number, look: Look, female?: boolean, heardAs?: string, style?: SpeechStyle): LifePerson {
+export function passerby(id: string, seed: number, look: Look, female?: boolean, heardAs?: string, style?: SpeechStyle, street?: OnStreet): LifePerson {
   const r = seeded(seed)
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)]
   const woman = female ?? (look.longHair ? r() < 0.85 : r() < 0.25)
@@ -561,12 +700,27 @@ export function passerby(id: string, seed: number, look: Look, female?: boolean,
   // Someone you overheard keeps the name you heard (no honorific).
   const heard = heardAs?.replace(/(さん|くん|ちゃん|様)$/, '').trim()
   if (heard) [family, familyEn, name, nameEn] = ['', '', heard, heard]
-  const age = Math.round(18 + r() * r() * 55)
-  const job = age < 23 ? pick(JOBS.other.slice(0, 2)) : age > 66 ? 'retiree' : pick(r() < 0.6 ? JOBS.office : r() < 0.7 ? JOBS.service : JOBS.other)
-  const busy = r() < 0.15
+  const kind = street && KINDS[street.kind]
+  let age: number
+  let job: string
+  let busy: boolean
+  if (kind) {
+    age = ageOf(street.kind, r)
+    job = pick(kind.jobs)
+    if (job === 'retiree' && age < 60) age = 60 + Math.floor(r() * 20)
+    busy = r() < kind.busy
+  } else {
+    age = Math.round(18 + r() * r() * 55)
+    job = age < 23 ? pick(JOBS.other.slice(0, 2)) : age > 66 ? 'retiree' : pick(r() < 0.6 ? JOBS.office : r() < 0.7 ? JOBS.service : JOBS.other)
+    busy = r() < 0.15
+  }
   const gender = woman ? 'female' : 'male'
   const speaks = style ?? styleOf({ id, age, gender, occupation: job })
   const casual = !busy && (speaks.register === 'casual' || speaks.register === 'rough')
+  let lines = bankFor(speaks, age, woman, busy)
+  // What they're up to at this hour, in their own manner.
+  const topics = street && KIND_TOPICS[street.kind][dayPart(street.hour)]
+  if (topics && !busy) lines = { ...lines, topic: speaks.register === 'casual' || speaks.register === 'rough' ? topics.casual : topics.polite }
   return {
     id,
     name,
@@ -586,7 +740,7 @@ export function passerby(id: string, seed: number, look: Look, female?: boolean,
       topics: [],
       knows: [],
       avoids: '',
-      lines: bankFor(speaks, age, woman, busy),
+      lines,
     },
   }
 }

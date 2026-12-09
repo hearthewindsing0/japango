@@ -1,34 +1,28 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { UMBRELLAS, crowdAttributes, crowdDepthMaterial, crowdGeometry, crowdMaterial, packColor, randomLook, type Look } from './character'
+import { UMBRELLAS, crowdAttributes, crowdDepthMaterial, crowdGeometry, crowdMaterial, packColor, type Look } from './character'
+import { KIND_NAMES, lookOf, mixAt, mostOf, placeOf, type CrowdKind, type StreetTime } from './crowd-mix'
 import { lifeLive, streetLive } from './life'
 import { inReach } from './lod'
 import { tileGroundAt, type MapTile } from './map'
 import { passerby } from './passersby'
 import { MODELED_RANGE, people } from './people3d/mode'
 import { Person, type PersonState } from './Talkers'
-import { streetLevel, type FlowTime, type PeopleFlow } from './people-flow'
+import type { PeopleFlow } from './people-flow'
 
-// Passers-by walking the sidewalks and footpaths. How many are out comes
-// from measured people counts for the square kilometer around the tile, by
-// month, hour and weekday or holiday (people-flow.ts), less in the rain;
-// in the rain they carry umbrellas.
+// Passers-by walking the sidewalks and footpaths. Who is out and how many
+// follows the hour, the day of the week and the place (crowd-mix.ts): office
+// workers at rush hour and lunch, school kids, shoppers and sightseers in
+// the afternoon, the night crowd and the people who work it after dark, the
+// first-train stragglers and joggers at dawn. Fewer in the rain, and those
+// out carry umbrellas.
 
 // Most walkers a tile can hold (a busy 256 m square in Roppongi).
 const MAX = 400
 const PER_WALKER = 25
 /** Most passers-by drawn as modeled people at once (preview). */
 const MODELED_WALKERS = 12
-
-/** Share of the crowd out at a given Tokyo hour (0-23), 0..1. Only a
- *  fallback now, for maps fetched before they had people-flow data. */
-export function crowdLevel(hour: number) {
-  // Rough shape of Roppongi foot traffic: a morning commute, a lunch peak,
-  // and a long evening that runs past midnight.
-  const curve = [0.35, 0.3, 0.22, 0.12, 0.06, 0.06, 0.12, 0.3, 0.55, 0.5, 0.45, 0.55, 0.8, 0.7, 0.55, 0.55, 0.6, 0.7, 0.85, 0.95, 1, 0.95, 0.8, 0.55]
-  return curve[Math.max(0, Math.min(23, Math.floor(hour)))]
-}
 
 interface Walker {
   line: number[] // flat x, y points
@@ -39,6 +33,11 @@ interface Walker {
   side: number // lateral offset
   phase: number // walk cycle
   look: Look
+  female: boolean
+  /** What kind of person (crowd-mix.ts), and their place in the queue of
+   *  that kind: the first ones are out first as the street fills. */
+  kind: CrowdKind
+  rank: number
   umbrella: string
   /** Stable id, so the same walker is the same person (passersby.ts). */
   id: string
@@ -144,9 +143,9 @@ function keepOffBigRoads(lines: { p: number[]; busy: number }[], map: MapTile) {
   return out
 }
 
-export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: THREE.Plane[]; flow?: PeopleFlow; when: FlowTime; rain: number }) {
+export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: THREE.Plane[]; flow?: PeopleFlow; when: StreetTime; rain: number }) {
   const lines = useMemo(() => walkLines(tile), [tile])
-  const walkers = useMemo<Walker[]>(() => {
+  const { walkers, full } = useMemo(() => {
     // Seeded so the same people appear each visit.
     let seed = 12345 + tile.col * 7919 + tile.row * 104729
     const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
@@ -160,9 +159,18 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
     const weights = lines.map((l) => l.len[l.len.length - 1] * l.busy * onTile(l))
     const total = weights.reduce((a, w) => a + w, 0)
     const out: Walker[] = []
-    // About one walker per 25 m of busy sidewalk.
-    const n = Math.min(MAX, Math.round(total / PER_WALKER))
-    for (let i = 0; i < n && total > 0; i++) {
+    // A full street: about one walker per 25 m of busy sidewalk. Each kind
+    // of person gets as many as can ever be out at once (a Saturday night's
+    // drinkers, a weekday's 8:30 office crowd), so the tile keeps more people
+    // than are ever out together; most are at home at any hour.
+    const full = Math.min(MAX, Math.round(total / PER_WALKER))
+    const kinds: CrowdKind[] = []
+    if (total > 0) for (const k of KIND_NAMES) for (let j = 0; j < Math.ceil(full * mostOf(k)); j++) kinds.push(k)
+    const ranks = new Map<CrowdKind, number>()
+    for (let i = 0; i < kinds.length; i++) {
+      const kind = kinds[i]
+      const rank = ranks.get(kind) ?? 0
+      ranks.set(kind, rank + 1)
       let pick = rand() * total
       let li = 0
       for (; li < lines.length - 1; li++) {
@@ -171,17 +179,22 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
         pick -= l
       }
       const l = lines[li]
+      const who = lookOf(kind, rand)
       out.push({
         line: l.line,
         len: l.len,
         d: rand() * l.len[l.len.length - 1],
         dir: rand() < 0.5 ? 1 : -1,
-        speed: 1.1 + rand() * 0.6,
+        speed: who.speed,
         side: (rand() - 0.5) * 1.2,
         phase: rand() * Math.PI * 2,
-        look: randomLook(rand),
+        look: who.look,
+        female: who.female,
+        kind,
+        rank,
         umbrella: UMBRELLAS[Math.floor(rand() * UMBRELLAS.length)],
-        id: `crowd:${tile.col}:${tile.row}:${i}`,
+        // The kind is in the id, so the same id is always the same person.
+        id: `crowd:${tile.col}:${tile.row}:${kind}:${rank}`,
         seed: Math.floor(rand() * 4294967296),
         x: 0,
         y: 0,
@@ -189,9 +202,13 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
         on: false,
       })
     }
-    return out
-  }, [lines])
+    return { walkers: out, full }
+  }, [lines, tile])
 
+  const hourNow = useRef(when.hour)
+  useEffect(() => {
+    hourNow.current = when.hour
+  }, [when.hour])
   // Shared with useApproachable: everyone on this tile is someone you can
   // walk up to and talk to.
   useEffect(() => {
@@ -203,7 +220,7 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       // Walk lines run on into the next tile, but each tile only draws its
       // own ground (clipped at the edges): past it, they're out of sight.
       const seen = (w: Walker) => w.x >= tile.x0 && w.x < tile.x1 && w.y >= tile.y0 && w.y < tile.y1
-      for (const w of walkers) if (w.on && seen(w) && Math.abs(w.x - f.x) < 8 && Math.abs(w.y - f.y) < 8) out.push({ id: w.id, x: w.x, y: w.y, walking: true, person: () => passerby(w.id, w.seed, w.look) })
+      for (const w of walkers) if (w.on && seen(w) && Math.abs(w.x - f.x) < 8 && Math.abs(w.y - f.y) < 8) out.push({ id: w.id, x: w.x, y: w.y, walking: true, person: () => passerby(w.id, w.seed, w.look, w.female, undefined, undefined, { kind: w.kind, hour: hourNow.current }) })
       return out
     })
     return () => {
@@ -211,9 +228,11 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
     }
   }, [walkers, tile])
 
-  const measured = streetLevel(flow, (tile.x0 + tile.x1) / 2, (tile.y0 + tile.y1) / 2, when)
-  const level = (measured ?? crowdLevel(when.hour)) * (rain > 0 ? 0.6 : 1)
-  const count = Math.round(walkers.length * level)
+  // Who's out now: how many of each kind, for this place and time.
+  const place = useMemo(() => placeOf(flow, (tile.x0 + tile.x1) / 2, (tile.y0 + tile.y1) / 2, when.month), [flow, tile, when.month])
+  const mix = mixAt(place, when, rain)
+  const outOf = {} as Record<CrowdKind, number>
+  for (const k of KIND_NAMES) outOf[k] = Math.round(full * mix.out[k])
   const wet = rain > 0
 
   // Everyone on the tile is one instanced mesh (see character.ts): the same
@@ -269,7 +288,6 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
     const close: [number, Walker][] = []
     const pl = lifeLive.player
     const shown = standSet.current
-    for (let i = count; i < walkers.length; i++) walkers[i].on = false
     let k = 0
     let recolor = false
     const draw = (i: number, w: Walker, swing: number) => {
@@ -283,9 +301,11 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
       }
       k++
     }
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i]
-      w.on = true
+      // Out now, or at home. Someone talking to you stays till you're done.
+      w.on = w.rank < outOf[w.kind] || lifeLive.paused.has(w.id)
+      if (!w.on) continue
       // Stopped to talk to the player: stand still and face them.
       if (lifeLive.paused.has(w.id)) {
         if (modeled) talking.push(w)
@@ -381,7 +401,7 @@ export function Crowd({ tile, clip, flow, when, rain }: { tile: MapTile; clip: T
 function StandIn({ w, tile }: { w: Walker; tile: MapTile }) {
   const g = useRef<THREE.Group>(null)
   // Same person (and voice) as passersby.ts makes them.
-  const female = useMemo(() => passerby(w.id, w.seed, w.look).gender === 'female', [w])
+  const female = w.female
   useFrame(() => {
     g.current?.position.set(w.x, tileGroundAt(tile, w.x, w.y), w.y)
     if (g.current) g.current.rotation.y = w.facing
