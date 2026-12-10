@@ -129,7 +129,7 @@ const PEOPLE_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['key', 'name', 'family', 'nameEn', 'age', 'gender', 'occupation', 'personality', 'mood', 'speech', 'style', 'appearance', 'look', 'voice', 'home', 'work', 'relations', 'approach'],
+        required: ['key', 'name', 'family', 'nameEn', 'age', 'gender', 'occupation', 'personality', 'mood', 'speech', 'appearance', 'look', 'voice', 'home', 'work', 'relations'],
         properties: {
           key: { type: 'string', description: 'Short lowercase romaji id, unique in the circle, e.g. "saki"' },
           name: { type: 'string', description: 'Given name in Japanese' },
@@ -141,7 +141,6 @@ const PEOPLE_SCHEMA = {
           personality: { type: 'string', description: 'A few English words' },
           mood: { type: 'string', description: 'Their mood today, a few English words' },
           speech: { type: 'string', description: 'How they talk, in English: register, dialect, habits' },
-          style: { ...STYLE_SCHEMA, description: 'How they talk, as data: register with a stranger, dialect, slang, habits' },
           appearance: { type: 'string', description: 'One English sentence on how they look and dress' },
           look: {
             type: 'object',
@@ -161,6 +160,29 @@ const PEOPLE_SCHEMA = {
               properties: { key: { type: 'string' }, is: { type: 'string', description: 'English, e.g. "best friend", "coworker", "younger sister"' } },
             },
           },
+        },
+      },
+    },
+  },
+}
+
+// Pass 1b: how each of them talks, and what happens when the player walks
+// up. Asked separately from the people: in one schema the two together
+// compile to a grammar larger than the API accepts.
+const VOICE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['people'],
+  properties: {
+    people: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['key', 'style', 'approach'],
+        properties: {
+          key: { type: 'string', description: 'The person\'s key from the list' },
+          style: { ...STYLE_SCHEMA, description: 'How they talk, as data: register with a stranger, dialect, slang, habits' },
           approach: {
             type: 'object',
             additionalProperties: false,
@@ -209,13 +231,25 @@ function checkPeople(out) {
     const home = byId.get(x.home)
     if (!home || !['home', 'away', 'exit'].includes(home.kind)) p.push(`${x.key}: home "${x.home}" is not a home, map edge or station exit`)
     if (x.work && !byId.has(x.work)) p.push(`${x.key}: work "${x.work}" is not a place id`)
-    for (const k of x.approach.knows) if (!byId.has(k)) p.push(`${x.key}: knows "${k}" is not a place id`)
     for (const r of x.relations) if (!keys.has(r.key)) p.push(`${x.key}: relation to unknown "${r.key}"`)
     if (VOICE_NAMES.includes(x.name) || VOICES[`${x.family}${x.name}`]) p.push(`${x.key}: named after a voice (${x.family}${x.name})`)
-    for (const [k, ls] of Object.entries(x.approach.lines)) if (!ls.length) p.push(`${x.key}: no ${k} lines`)
-    if (x.style && x.approach.register !== (x.style.register === 'rough' ? 'casual' : x.style.register)) p.push(`${x.key}: approach.register should match style.register (${x.style.register}, rough counts as casual)`)
   }
   return p
+}
+
+function checkVoices(keys) {
+  return (out) => {
+    const p = []
+    const got = new Set(out.people.map((x) => x.key))
+    for (const k of keys) if (!got.has(k)) p.push(`${k}: missing`)
+    for (const x of out.people) {
+      if (!keys.includes(x.key)) p.push(`${x.key}: not one of ${keys.join(', ')}`)
+      for (const k of x.approach.knows) if (!byId.has(k)) p.push(`${x.key}: knows "${k}" is not a place id`)
+      for (const [k, ls] of Object.entries(x.approach.lines)) if (!ls.length) p.push(`${x.key}: no ${k} lines`)
+      if (x.approach.register !== (x.style.register === 'rough' ? 'casual' : x.style.register)) p.push(`${x.key}: approach.register should match style.register (${x.style.register}, rough counts as casual)`)
+    }
+    return p
+  }
 }
 
 // ---- Pass 2: their weekday ----
@@ -392,12 +426,7 @@ for (let i = 0; n < CIRCLES; i++) {
 
   const cast = await ask(
     STYLE,
-    `Write one circle of 4 to 8 people: ${seed}. Vary ages, jobs, temperaments and the way they talk: in a circle, give people clearly different speech styles (one keeps keigo, one speaks heavy slang, one has a regional dialect such as Kansai-ben or Hakata-ben, one is blunt...), as fits who they are.
-
-"style" is how they talk, as data. ${REGISTER_GUIDE}
-Put in "toward" only where someone breaks that pattern (stays polite with friends, is casual with their boss). Their homes are in the area, or a map edge or station exit if they live elsewhere and come in. Give each a few relations to others in the circle.
-
-"approach" is what happens when the player, a stranger learning Japanese, walks up to them: how open they are, how much English they speak and how they take to foreigners (like real Roppongi: most know a little English and are polite but reserved; give each circle one or two who speak English well and are welcoming, since beginners lean on them, and maybe one who refuses to use English), what they like talking about, places they know (ids), and a bank of short lines (2 or 3 each) in their own voice (the register in style.register, with their dialect and habits) for greeting the player, recommending a place, giving directions, chatting about one of their topics, and saying goodbye. ${TALK_RULES}
+    `Write one circle of 4 to 8 people: ${seed}. Vary ages, jobs, temperaments and the way they talk: in a circle, give people clearly different speech styles (one keeps keigo, one speaks heavy slang, one has a regional dialect such as Kansai-ben or Hakata-ben, one is blunt...), as fits who they are; say how in "speech". Their homes are in the area, or a map edge or station exit if they live elsewhere and come in. Give each a few relations to others in the circle.
 
 Pick each person a voice from this list that fits their age and manner:
 ${Object.entries(VOICES)
@@ -409,6 +438,25 @@ The voice names are not character names. ${others ? `Don't reuse these names alr
     `${id} people`,
   )
   if (!cast) continue
+  const keys = cast.people.map((x) => x.key)
+  const talk = await ask(
+    STYLE,
+    `This circle: ${cast.circle}
+${cast.people.map((x) => `- ${x.key}: ${x.family}${x.name}, ${x.age}, ${x.gender}, ${x.occupation}; ${x.personality}; talks: ${x.speech}`).join('\n')}
+
+For each of them, by key, write how they talk and what happens when the player walks up.
+
+"style" is how they talk, as data, matching what is said above. ${REGISTER_GUIDE}
+Put in "toward" only where someone breaks that pattern (stays polite with friends, is casual with their boss).
+
+"approach" is what happens when the player, a stranger learning Japanese, walks up to them: how open they are, how much English they speak and how they take to foreigners (like real Roppongi: most know a little English and are polite but reserved; give each circle one or two who speak English well and are welcoming, since beginners lean on them, and maybe one who refuses to use English), what they like talking about, places they know (ids), and a bank of short lines (2 or 3 each) in their own voice (the register in style.register, with their dialect and habits) for greeting the player, recommending a place, giving directions, chatting about one of their topics, and saying goodbye. ${TALK_RULES}`,
+    VOICE_SCHEMA,
+    checkVoices(keys),
+    `${id} voices`,
+  )
+  if (!talk) continue
+  const talkOf = new Map(talk.people.map((x) => [x.key, x]))
+  for (const x of cast.people) Object.assign(x, { style: talkOf.get(x.key).style, approach: talkOf.get(x.key).approach })
   const who = cast.people
     .map((x) => `- ${x.key}: ${x.family}${x.name}, ${x.age}, ${x.occupation}; ${x.personality}; lives at ${label(byId.get(x.home))}${x.work ? `, works at ${label(byId.get(x.work))}` : ''}; ${x.relations.map((r) => `${r.is} of ${r.key}`).join(', ')}`)
     .join('\n')
