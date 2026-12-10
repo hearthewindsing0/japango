@@ -49,7 +49,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { FREE_ACCOUNT, FREE_GUEST, FREE_PER_IP, PER_MINUTE, type AiAllowance } from '../src/game/free-ai'
 import { ENGLISH_TEXT, FOREIGNERS_TEXT, type English, type Foreigners } from '../src/game/english'
-import { chatMessages, parseReply, persona, type NpcProfile, type ReplyRequest, type Turn } from '../src/game/npc-prompt'
+import { chatMessages, parseReply, persona, replySchema, type NpcProfile, type ReplyRequest, type Turn } from '../src/game/npc-prompt'
 import { AI_REPLY_YEN } from '../src/game/shop'
 import { DIALECTS, LISTENERS, REGISTERS, type Listener, type Register, type SpeechStyle } from '../src/game/speech-style'
 import {
@@ -80,8 +80,9 @@ const EVER = 'ever'
 
 /** Small, quick and cheap is right for one or two spoken sentences. */
 export const MODEL = 'claude-haiku-5-5'
-/** The reply's JSON is ~150-250 tokens; this leaves room, and caps cost. */
-const MAX_TOKENS = 400
+/** The reply's JSON is ~150-300 tokens (Japanese, a tip, facts); this
+ *  leaves room so it's never cut off mid-JSON, and still caps cost. */
+const MAX_TOKENS = 800
 /** Free replies a day for everyone together, when the var isn't set
  *  (~$5 at ~$0.0005 a reply). */
 const DEFAULT_DAILY = 10000
@@ -340,7 +341,11 @@ async function ask(env: AiEnv, r: ReplyRequest) {
     thinking: { type: 'disabled' },
     system: persona(r),
     messages: chatMessages(r.turns),
+    // Always the reply's JSON, however the history reads (replySchema).
+    output_config: { format: { type: 'json_schema', schema: replySchema(r.story) } },
   })
+  // Cut off mid-JSON: our limit, not their fault (nothing used, not abuse).
+  if (res.stop_reason === 'max_tokens') throw new Error('reply cut off at max_tokens')
   const text = res.content.find((c) => c.type === 'text')
   return text?.type === 'text' ? text.text : ''
 }

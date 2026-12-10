@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parseReply, persona } from '../src/game/npc-prompt'
+import { parseReply, persona, replySchema } from '../src/game/npc-prompt'
 import { cleanRequest } from './npc-reply'
 
 const person = { id: 'story:linh', name: 'リン', family: '', nameEn: 'Linh', age: 22, gender: 'female', occupation: 'konbini clerk', personality: 'blunt', mood: 'tired' }
@@ -27,5 +27,17 @@ describe('story beats in live replies', () => {
   test('the reply carries the ending', () => {
     expect(parseReply('{"ja":"またね","ending":"date"}').ending).toBe('date')
     expect(parseReply('{"ja":"うん"}').ending).toBe('')
+  })
+  test('the reply schema holds every field, and "ending" only in a story', () => {
+    const plain = replySchema()
+    expect(plain.required).toEqual(['ja', 'en', 'heard_en', 'heard_register', 'tip', 'end', 'tone', 'facts', 'suggest'])
+    expect(plain.additionalProperties).toBe(false)
+    expect(replySchema(story).required).toContain('ending')
+  })
+  test('a plain-text answer: lost on the game AI, kept from your own AI', () => {
+    expect(() => parseReply('ありがとう！気をつけてね。')).toThrow()
+    expect(parseReply('ありがとう！気をつけてね。', true).ja).toBe('ありがとう！気をつけてね。')
+    // Broken JSON is still broken, even from your own AI.
+    expect(() => parseReply('{"ja": "あ', true)).toThrow()
   })
 })

@@ -183,7 +183,7 @@ export async function npcReply(
     throw new Error(res.status === 401 ? 'Your key was refused. Reconnect it under 🔑 Own key.' : (msg ?? `They didn’t answer (${res.status}). Try again.`))
   }
   const text = ai.provider === 'anthropic' ? (body.content?.find((c) => c.type === 'text')?.text ?? '') : (body.choices?.[0]?.message?.content ?? '')
-  return parseReply(text)
+  return parseReply(text, true)
 }
 
 // OpenRouter's model list: openRouterModelsQuery (src/query/queries.ts).
