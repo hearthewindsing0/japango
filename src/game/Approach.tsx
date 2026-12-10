@@ -21,7 +21,7 @@ import { chatFace } from './people3d/mode'
 import { hush, speak, useListen } from './speech'
 import { useBag } from '../state/bag'
 import { styleOf } from './speech-style'
-import { ARCS, arcOf, finishBeat, liveBeat, storyCtx } from './story/engine'
+import { ARCS, arcOf, finishBeat, liveBeat, storyBrief, storyCtx } from './story/engine'
 
 // Walking up to someone: a "Join the conversation" prompt (Space, or tap
 // it), then they greet you and you talk back. Say it out loud (hold V, or
@@ -327,15 +327,31 @@ export function Approach({
     if (ai || gameLive) {
       setChat({ ...c, log, heard: { ja }, thinking: true, error: null })
       try {
-        const ctx = { place: place.where, time: place.time }
+        // In a story beat, the AI steers it and says which ending it reached.
+        const beat = c.story && storyChoices(c)
+        // Said in their own words: the ideas move along the beat anyway, so
+        // they don't sit on the opening lines.
+        if (beat && c.story && !beat.choices.some((ch) => ch.ja === ja)) {
+          const on = beat.choices.find((ch) => beat.beat.nodes[ch.to])
+          if (on) setChat((now) => (now?.story ? { ...now, story: { ...now.story, node: on.to } } : now))
+        }
+        const ctx = { place: place.where, time: place.time, story: beat ? storyBrief(beat.arc, beat.beat) : undefined }
         const r = ai
           ? await reply.mutateAsync({ ai, person: c.person, group: c.group, turns: log, ctx })
           : await game.mutateAsync({ person: c.person, group: c.group, turns: log, ctx, pay: payCard })
+        // The ending is the game's to check: only one of the beat's own.
+        const ended = beat && r.ending && beat.beat.outcomes[r.ending] ? r.ending : null
+        if (beat && ended) {
+          const p = c.person
+          const tone = (useChat.getState().chat?.story?.tone ?? 0) + TONE[r.tone]
+          finishBeat(beat.arc, beat.beat, ended, tone, { name: `${p.family}${p.name}`, nameEn: p.nameEn, job: p.occupation, age: p.age })
+        }
         setChat((now) =>
           now && now.person.id === c.person.id
             ? {
                 ...now,
-                step: r.end ? 'bye' : 'live',
+                ...(beat && now.story && { story: ended ? undefined : { ...now.story, tone: now.story.tone + TONE[r.tone] }, storyDone: now.storyDone || !!ended }),
+                step: r.end || ended ? 'bye' : 'live',
                 line: { ja: r.ja, en: r.en },
                 turn,
                 log: [...log, { who: 'npc', ja: r.ja }],
@@ -366,6 +382,17 @@ export function Approach({
   }
 
   const mic = useListen((text) => void say(text))
+
+  /** With live replies, a story choice is just something to say: the AI
+   *  answers it, and the choices move on to ideas for the next turn. */
+  const sayChoice = async (i: number) => {
+    const c = useChat.getState().chat
+    const s = c && storyChoices(c)
+    const ch = s?.choices[i]
+    if (!c?.story || !s || !ch) return
+    if (s.beat.nodes[ch.to]) setChat({ ...c, story: { ...c.story, node: ch.to } })
+    await say(ch.ja)
+  }
 
   // Space to join, Escape to leave, hold V to speak.
   useEffect(() => {
@@ -650,6 +677,7 @@ export function Approach({
               Say or type anything. For now they understand the questions below; with your own key they answer whatever you say.
             </p>
           )}
+          {story && live && <p className="px-1 text-[0.75em] text-paper-dim">Ideas: pick one, or say anything.</p>}
           {story ? (
             <ChoiceList
               key={`story:${chat.story!.node}:${chat.turn}`}
@@ -657,7 +685,7 @@ export function Approach({
               numbered
               subtle={compact}
               items={story.choices.map((r) => ({ label: r.ja, hint: english ? r.en : undefined, disabled: chat.thinking }))}
-              onChoose={storyChoose}
+              onChoose={(i) => (live ? void sayChoice(i) : storyChoose(i))}
             />
           ) : (
             <ChoiceList

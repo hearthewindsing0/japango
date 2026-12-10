@@ -65,6 +65,14 @@ export interface Beat {
   when: (t: { minute: number; weekday: number; now: number }, s: ArcState) => boolean
   /** The first node (by the arc's flags, e.g. a second visit). */
   start: string | ((c: StoryCtx) => string)
+  /** For live AI replies (npc-prompt.ts storyText): what the meeting is
+   *  for, what to bring up, and when each outcome is reached. The AI picks
+   *  the ending; the game checks it's one of these. */
+  live: {
+    goal: (c: StoryCtx) => string
+    points: string[]
+    endings: Record<string, string>
+  }
   /** If you miss this beat's meet-up: their text, and a new meet-up. */
   missed?: { text: Line; plan: NonNullable<Outcome['plan']> }
   nodes: Record<string, Node>

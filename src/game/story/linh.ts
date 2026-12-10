@@ -30,6 +30,22 @@ export const LINH_ARC: Arc = {
       // Evening shift break, 18:00–23:00, not on Wednesdays (her day off).
       when: ({ minute, weekday }) => weekday !== 3 && minute >= 18 * 60 && minute < 23 * 60,
       start: (c) => (c.flags.has('met') ? 'again' : 'start'),
+      live: {
+        goal: (c) =>
+          `You're Linh, on your 15-minute break outside the 7-Eleven where you work, in your striped uniform, drinking a canned coffee. ${c.flags.has('met') ? 'You met the player here before and recognize them.' : 'You have never met the player.'} You find out they're learning Japanese like you, you trade stories about learning, and if they're friendly you invite them to study together. The player ${c.phone ? 'has a Japanese phone, so you can swap numbers (LINE).' : 'has no Japanese phone yet, so you can’t swap numbers: tell them to give you their number once they get one (there’s a phone shop across the crossing).'}`,
+        points: [
+          'You’re on a short break and can only talk for a few minutes',
+          'You’re from Hanoi and learning Japanese too, at a language school in Azabu',
+          'Ask which Japanese word they hated learning; yours is させていただきます (way too long)',
+          'Invite them to study together at the Starbucks in Tokyo Midtown: you’re there 2 to 5 PM on any of the next three days',
+        ],
+        endings: {
+          'date-contact': 'they agreed to study together and you swapped numbers (only possible if they have a phone)',
+          date: 'they agreed to study together, without swapping numbers',
+          busy: 'they turned down studying together, or were cold or rude to you, and you go back to work',
+          brief: 'they said goodbye before you got to invite them',
+        },
+      },
       nodes: {
         again: {
           say: { ja: 'あ、また会ったね！今日も休憩中。笑', en: 'Oh, it’s you again! On my break again. Ha.' },
@@ -122,6 +138,20 @@ export const LINH_ARC: Arc = {
       // At her table 14:00–17:00 on the days of the plan.
       when: ({ minute, now }, s) => planOpen(s, now) && minute >= 14 * 60 && minute < 17 * 60,
       start: 'start',
+      live: {
+        goal: () =>
+          'You’re Linh, at your usual table in the Starbucks in Tokyo Midtown, for the study date you set up with the player on your break. You’re a bit tired from last night’s shift but happy they came. You teach them konbini Japanese and ask them to check your English.',
+        points: [
+          'Quiz them on konbini phrases: 温めますか (heat it up?), 袋いりますか (need a bag?), ポイントカードはお持ちですか (got a point card? answer ないです)',
+          'Ask them to check an English sentence of yours: "I am nervous for the exam." (it should be "about the exam")',
+          'Admit your JLPT N3 is in three weeks and you’re nervous',
+          'Tell them about eating Kit Kats before exams in Japan, because キットカット sounds like きっと勝つ',
+        ],
+        endings: {
+          good: 'you’ve studied together and talked about your exam, and you say goodbye warmly',
+          cold: 'they were cold or rude to you, or left early, so you cut the study date short',
+        },
+      },
       missed: {
         text: { ja: 'あれ、スタバ来なかったね…。忙しかった？明日からまた三日間、二時〜五時にいるよ。', en: 'Huh, you didn’t make it to Starbucks… Busy? I’m there again 2–5 for three days from tomorrow.' },
         plan: (now) => studyPlan(now),
@@ -195,6 +225,7 @@ export const LINH_ARC: Arc = {
         },
       },
       outcomes: {
+        cold: { say: { ja: 'あ、ごめん、もう帰らなきゃ。じゃあね。', en: 'Oh, sorry, I have to head home. Bye.' }, next: 'drunk', flags: ['study-cold'], warmth: -2 },
         good: {
           say: { ja: '今日はありがとう！また連絡するね。', en: 'Thanks for today! I’ll be in touch.' },
           next: 'drunk',

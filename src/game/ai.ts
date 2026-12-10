@@ -15,14 +15,21 @@ import { loadAvatar } from './avatar'
 import { briefFor } from './bonds'
 import { englishOf } from './english'
 import type { LifePerson } from './life'
-import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type Turn } from './npc-prompt'
+import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type StoryBrief, type Turn } from './npc-prompt'
 import { listenerFrom, styleOf } from './speech-style'
 import { useTalkSettings } from '../state/talk'
 
 export type { Reply, Turn } from './npc-prompt'
 
+/** Where and when the talk is, and the story beat it's in, if any. */
+export interface ReplyCtx {
+  place: string
+  time: string
+  story?: StoryBrief
+}
+
 /** What the prompt needs to play this person (npc-prompt.ts). */
-export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }): ReplyRequest {
+export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: ReplyCtx): ReplyRequest {
   const { id, name, family, nameEn, age, gender, occupation, personality, mood, approach: a } = p
   return {
     person: {
@@ -49,6 +56,7 @@ export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], 
     time: ctx.time,
     player: loadAvatar()?.kana || undefined,
     bond: briefFor(p),
+    story: ctx.story,
   }
 }
 
@@ -136,7 +144,7 @@ export async function npcReply(
   p: LifePerson,
   group: LifePerson[],
   turns: Turn[],
-  ctx: { place: string; time: string },
+  ctx: ReplyCtx,
 ): Promise<Reply> {
   const req = replyRequest(p, group, turns, ctx)
   const system = persona(req)
@@ -187,6 +195,6 @@ export const npcReplyMutation = mutationOptions({
   mutationKey: ['ai', 'reply'],
   networkMode: 'always',
   retry: 0,
-  mutationFn: (v: { ai: AiSettings; person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: { place: string; time: string } }) =>
+  mutationFn: (v: { ai: AiSettings; person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: ReplyCtx }) =>
     npcReply(v.ai, v.person, v.group, v.turns, v.ctx),
 })
