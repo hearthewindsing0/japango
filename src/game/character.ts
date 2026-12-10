@@ -31,8 +31,9 @@ const n = (segments: number, detail: number, min = 3) => Math.max(min, Math.roun
 
 // Diorama toy figures (see /looks/, option 2): soft rounded blocks, a big
 // soft-cube head, dot eyes. About three heads tall.
-// detail 0 is the far crowd (Crowd.tsx): plain boxes, 12 triangles instead
-// of ~100, for people too far off to see the rounded corners.
+// detail 0 is the far crowd (Crowd.tsx): the fewest faces that still read
+// as a chibi person (plain boxes for the rounded ones), for people a few
+// pixels tall.
 const rbox = (w: number, h: number, d: number, r: number, detail: number) =>
   detail <= 0
     ? flat(new THREE.BoxGeometry(w, h, d))
@@ -57,12 +58,12 @@ const merge = (parts: THREE.BufferGeometry[]) => {
 // stand-in while a model loads.
 
 /** A sphere squashed to an ellipsoid. */
-const ball = (rx: number, ry: number, rz: number, d: number, w = 14, h = 10) => new THREE.SphereGeometry(1, n(w, d, 6), n(h, d, 4)).scale(rx, ry, rz)
+const ball = (rx: number, ry: number, rz: number, d: number, w = 14, h = 10) => new THREE.SphereGeometry(1, d <= 0 ? 5 : n(w, d, 6), d <= 0 ? 3 : n(h, d, 4)).scale(rx, ry, rz)
 /** A capsule from y0 down to y1 at x (limbs). */
 const limb = (x: number, top: number, bottom: number, r: number, d: number, z = 0) =>
-  new THREE.CapsuleGeometry(r, Math.max(0.01, top - bottom - 2 * r), 2, n(8, d, 5)).translate(x, (top + bottom) / 2, z)
+  new THREE.CapsuleGeometry(r, Math.max(0.01, top - bottom - 2 * r), d <= 0 ? 1 : 2, d <= 0 ? 4 : n(8, d, 5)).translate(x, (top + bottom) / 2, z)
 /** A round, lathed body section through (radius, y) points, flattened front to back. */
-const lathe = (pts: [number, number][], depth: number, d: number) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n(14, d, 6)).scale(1, 1, depth)
+const lathe = (pts: [number, number][], depth: number, d: number) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), d <= 0 ? 5 : n(14, d, 6)).scale(1, 1, depth)
 
 /** The head and hair are built at this size and spot... */
 const HEAD = { y: 1.36, r: 0.25 }
@@ -72,7 +73,7 @@ const HEAD_AT = { y: 1.235, k: 0.66 }
 const atHead = (make: (d: number) => THREE.BufferGeometry) => (d: number) => flat(make(d)).translate(0, -HEAD.y, 0).scale(HEAD_AT.k, HEAD_AT.k, HEAD_AT.k).translate(0, HEAD_AT.y, 0)
 /** The head: round on top, narrowing to a soft anime chin. */
 function head(d: number) {
-  const g = new THREE.SphereGeometry(HEAD.r, n(18, d, 8), n(14, d, 6))
+  const g = new THREE.SphereGeometry(HEAD.r, d <= 0 ? 7 : n(18, d, 8), d <= 0 ? 5 : n(14, d, 6))
   const pos = g.getAttribute('position')
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / HEAD.r
@@ -86,13 +87,13 @@ function head(d: number) {
 /** Short hair: a cap over the top and back, a fringe of locks over the
  *  forehead, and a lock in front of each ear. */
 function shortHair(d: number) {
-  const cap = new THREE.SphereGeometry(HEAD.r * 1.09, n(18, d, 8), n(10, d, 5), 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1.04, 1, 1.02).translate(0, HEAD.y + 0.01, -0.01)
+  const cap = new THREE.SphereGeometry(HEAD.r * 1.09, d <= 0 ? 7 : n(18, d, 8), d <= 0 ? 3 : n(10, d, 5), 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1.04, 1, 1.02).translate(0, HEAD.y + 0.01, -0.01)
   // The back comes lower than the front.
   const back = ball(0.25, 0.17, 0.15, d).translate(0, HEAD.y - 0.06, -0.12)
   const locks = [-0.14, -0.05, 0.05, 0.14].map((x, i) =>
-    new THREE.ConeGeometry(0.06, 0.15, n(6, d, 4)).rotateX(Math.PI).rotateZ(x * 0.9).translate(x, HEAD.y + 0.1 - (i % 2) * 0.02, 0.2 - Math.abs(x) * 0.25),
+    new THREE.ConeGeometry(0.06, 0.15, d <= 0 ? 3 : n(6, d, 4)).rotateX(Math.PI).rotateZ(x * 0.9).translate(x, HEAD.y + 0.1 - (i % 2) * 0.02, 0.2 - Math.abs(x) * 0.25),
   )
-  const sides = [-1, 1].map((sx) => new THREE.ConeGeometry(0.05, 0.22, n(6, d, 4)).rotateX(Math.PI).translate(sx * 0.225, HEAD.y - 0.04, 0.05))
+  const sides = [-1, 1].map((sx) => new THREE.ConeGeometry(0.05, 0.22, d <= 0 ? 3 : n(6, d, 4)).rotateX(Math.PI).translate(sx * 0.225, HEAD.y - 0.04, 0.05))
   return merge([cap, back, ...locks, ...sides])
 }
 /** Long hair: down the back past the shoulders, and long locks framing the face. */
