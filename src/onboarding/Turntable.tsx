@@ -1,25 +1,36 @@
 import { ContactShadows } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { AvatarFigure, emptyRig, type AvatarRig } from '../game/AvatarFigure'
 import { HEIGHT_SCALE, type Avatar } from '../game/avatar'
+import type { Clip, Expression, FaceKey } from '../game/people3d/expressions'
+import { Person3D } from '../game/people3d/Person3D'
 
-// The character creator's stage: the player's toy figure on a little
-// wooden turntable that turns slowly on its own. Drag to spin it. The
-// camera leans in for the face and hair, and the figure hops when you
-// change something and waves when you get to the name.
+// The character creator's stage: the player's modeled person (the same
+// chibi anime model as the character playground and the street, see
+// game/people3d) on a little wooden turntable that turns slowly on its
+// own. Drag to spin it. The camera leans in for the face and hair, and the
+// person hops when you change something and waves when you get to the name.
 
 export type Shot = 'full' | 'face'
 
+export interface StageLook {
+  expression: Expression
+  /** Hand-set face keys (from an agent's set_face), over the expression. */
+  face?: Partial<Record<FaceKey, number>> | null
+  talking?: boolean
+  say?: string
+  gesture: Clip | null
+  gestureKey: number
+}
+
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-function Stage({ avatar, shot, wave, spin }: { avatar: Avatar; shot: Shot; wave: boolean; spin: React.RefObject<{ angle: number; vel: number; dragging: boolean }> }) {
+function Stage({ avatar, shot, wave, spin, look: pose }: { avatar: Avatar; shot: Shot; wave: boolean; spin: React.RefObject<{ angle: number; vel: number; dragging: boolean }>; look: StageLook }) {
   const table = useRef<THREE.Group>(null)
   const hop = useRef<THREE.Group>(null)
-  const rig = useRef<AvatarRig>(emptyRig())
   const camera = useThree((s) => s.camera)
-  const look = useRef({ y: 0.95, d: 7.6, h: 1.75 })
+  const look = useRef({ y: 0.95, d: 7.2, h: 1.6 })
   const hopT = useRef(1)
   const key = JSON.stringify({ ...avatar, name: '', kana: '' })
   const last = useRef(key)
@@ -28,12 +39,13 @@ function Stage({ avatar, shot, wave, spin }: { avatar: Avatar; shot: Shot; wave:
     last.current = key
   }, [key])
 
-  useFrame(({ clock }, dtRaw) => {
+  useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
     const sp = spin.current
     // Turns slowly on its own; a drag flings it, then it eases back.
-    if (wave && !sp.dragging) {
-      // Saying hello: turn to face the camera.
+    if ((wave || shot === 'face') && !sp.dragging && Math.abs(sp.vel) < 1) {
+      // Saying hello, or a close look at the face: turn to the camera
+      // (a flick still spins it round first).
       const front = Math.round(sp.angle / (Math.PI * 2)) * Math.PI * 2
       sp.angle = damp(sp.angle, front, 3, dt)
       sp.vel = 0
@@ -42,9 +54,11 @@ function Stage({ avatar, shot, wave, spin }: { avatar: Avatar; shot: Shot; wave:
       sp.angle += sp.vel * dt
     }
     if (table.current) table.current.rotation.y = sp.angle
-    // Camera: whole figure, or close on the face.
+    // Camera: whole person, or close on the face (chibi anime face height,
+    // as in the playground's faceY).
     const k = HEIGHT_SCALE[avatar.height]
-    const want = shot === 'face' ? { y: 1.6 * k, d: 4.6, h: 1.85 * k } : { y: 0.95, d: 7.6, h: 1.75 }
+    const head = avatar.headSize ?? 1
+    const want = shot === 'face' ? { y: (1.42 + 0.08 * head) * k, d: 3.6, h: (1.6 + 0.08 * head) * k } : { y: 0.98 * k, d: 6.4, h: 1.55 }
     const l = look.current
     l.y = damp(l.y, want.y, 4, dt)
     l.d = damp(l.d, want.d, 4, dt)
@@ -54,28 +68,24 @@ function Stage({ avatar, shot, wave, spin }: { avatar: Avatar; shot: Shot; wave:
     // A little hop after each change.
     hopT.current = Math.min(1, hopT.current + dt * 2.6)
     const u = hopT.current
-    if (hop.current) hop.current.position.y = u < 1 ? Math.sin(u * Math.PI) * 0.22 : 0
-    const t = clock.elapsedTime
-    const r = rig.current
-    // Breathing, and a wave hello on the name step.
-    if (r.body) r.body.position.y = Math.sin(t * 2) * 0.012
-    if (r.armR) {
-      const up = wave ? 1 : 0
-      r.armR.rotation.z = damp(r.armR.rotation.z, up * 2.5, 6, dt)
-      r.armR.rotation.x = wave ? Math.sin(t * 7) * 0.25 : damp(r.armR.rotation.x, 0, 6, dt)
-    }
-    if (r.armL) r.armL.rotation.z = Math.sin(t * 2) * -0.03
-    if (r.legL) r.legL.rotation.x = u < 1 ? Math.sin(u * Math.PI) * 0.2 : 0
-    if (r.legR) r.legR.rotation.x = u < 1 ? -Math.sin(u * Math.PI) * 0.2 : 0
+    if (hop.current) hop.current.position.y = u < 1 ? Math.sin(u * Math.PI) * 0.18 : 0
   })
+
+  // A wave hello on the name step.
+  const [waves, setWaves] = useState(0)
+  useEffect(() => {
+    if (wave) setWaves((n) => n + 1)
+  }, [wave])
+  const gesture = wave ? ('Wave' as Clip) : pose.gesture
+  const gestureKey = wave ? 1000 + waves : pose.gestureKey
 
   return (
     <>
-      <hemisphereLight args={['#fff6e8', '#c9b49a', 1.5]} />
-      <directionalLight position={[3, 6, 4]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0005}>
+      <hemisphereLight args={['#fff6e8', '#c9b49a', 1.6]} />
+      <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#ffe6c4" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0005}>
         <orthographicCamera attach="shadow-camera" args={[-2, 2, 2, -2, 0.5, 15]} />
       </directionalLight>
-      <directionalLight position={[-4, 3, -2]} intensity={0.6} color="#dfe8ff" />
+      <directionalLight position={[-4, 3, -2]} intensity={0.7} color="#dfe8ff" />
       <group ref={table}>
         {/* The turntable: a wooden disc on a slimmer base. */}
         <mesh position={[0, -0.08, 0]} receiveShadow castShadow>
@@ -91,7 +101,9 @@ function Stage({ avatar, shot, wave, spin }: { avatar: Avatar; shot: Shot; wave:
           <meshLambertMaterial color="#c99b6d" />
         </mesh>
         <group ref={hop}>
-          <AvatarFigure avatar={avatar} rig={rig} />
+          <Suspense fallback={null}>
+            <Person3D key={avatar.gender /* another model file: start its clips afresh */} avatar={avatar} expression={wave ? 'happy' : pose.expression} face={wave ? undefined : pose.face ?? undefined} talking={pose.talking} say={pose.say} gesture={gesture} gestureKey={gestureKey} />
+          </Suspense>
         </group>
       </group>
       <ContactShadows position={[0, -0.3, 0]} opacity={0.35} scale={5} blur={2.6} far={1} />
@@ -100,7 +112,7 @@ function Stage({ avatar, shot, wave, spin }: { avatar: Avatar; shot: Shot; wave:
 }
 
 /** The turntable in its own canvas; fills its parent. */
-export function Turntable({ avatar, shot, wave }: { avatar: Avatar; shot: Shot; wave: boolean }) {
+export function Turntable({ avatar, shot, wave, look }: { avatar: Avatar; shot: Shot; wave: boolean; look: StageLook }) {
   const spin = useRef({ angle: 0.5, vel: 0.35, dragging: false })
   const drag = useRef<{ x: number; t: number } | null>(null)
   return (
@@ -132,8 +144,9 @@ export function Turntable({ avatar, shot, wave }: { avatar: Avatar; shot: Shot; 
         spin.current.dragging = false
       }}
     >
-      <Canvas shadows camera={{ fov: 30, near: 0.1, far: 50, position: [0, 1.75, 7.6] }} gl={{ antialias: true, alpha: true }} dpr={[1, 2]}>
-        <Stage avatar={avatar} shot={shot} wave={wave} spin={spin} />
+      {/* preserveDrawingBuffer: agents can take a snapshot (WebMCP). */}
+      <Canvas shadows camera={{ fov: 30, near: 0.1, far: 50, position: [0, 1.6, 7.2] }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping }} dpr={[1, 2]}>
+        <Stage avatar={avatar} shot={shot} wave={wave} spin={spin} look={look} />
       </Canvas>
     </div>
   )

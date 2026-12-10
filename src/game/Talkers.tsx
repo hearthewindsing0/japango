@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { PARTS, UMBRELLAS, hasPart, paintOf, randomLook, type Look } from './character'
 import { lifeLive, streetLive } from './life'
 import { hashId, passerby } from './passersby'
-import { avatarFromLook, chatFace, MODELED_RANGE, usePeopleMode } from './people3d/mode'
+import { avatarFromLook, chatFace, MODELED_RANGE } from './people3d/mode'
 import { Person3D } from './people3d/Person3D'
 import { isSpeaking } from './speech'
 import { talkLive, type Talk } from './talk'
@@ -122,7 +122,7 @@ function stateOf(spot: string, who: number): PersonState {
   return s?.spot !== spot ? null : s.s === who ? 'speak' : 'listen'
 }
 
-type Limb = 'armL' | 'armR'
+type Limb = 'armL' | 'armR' | 'handL' | 'handR'
 
 /** What someone is doing, for how they move. */
 export type PersonState = 'speak' | 'listen' | 'walk' | null
@@ -137,16 +137,15 @@ interface PersonArgs {
   female?: boolean
 }
 
-/** One person: a toy, or a modeled person when that preview is on and
- *  they're near the player (people3d/). */
+/** One person: a modeled person near the player (people3d/), the simple
+ *  chibi build (character.ts) farther off. */
 export function Person(props: PersonArgs) {
-  const mode = usePeopleMode()
   const here = useRef<THREE.Group>(null)
   const [near, setNear] = useState(false)
   const check = useRef(props.phase % 0.5)
   const v = useMemo(() => new THREE.Vector3(), [])
   useFrame((_, dt) => {
-    if (mode !== 'modeled' || !here.current) return
+    if (!here.current) return
     check.current -= dt
     if (check.current > 0) return
     check.current = 0.5
@@ -157,7 +156,7 @@ export function Person(props: PersonArgs) {
     const want = near ? d < MODELED_RANGE + 3 : d < MODELED_RANGE
     if (want !== near) setNear(want)
   })
-  return <group ref={here}>{mode === 'modeled' && near ? <ModeledPerson {...props} /> : <ToyPerson {...props} />}</group>
+  return <group ref={here}>{near ? <ModeledPerson {...props} /> : <SimplePerson {...props} />}</group>
 }
 
 function ModeledPerson({ look, state, id, female }: PersonArgs) {
@@ -179,13 +178,15 @@ function ModeledPerson({ look, state, id, female }: PersonArgs) {
   )
 }
 
-/** One toy person, standing on the spot: talking hands when they speak, a nod
+/** One simple chibi person (character.ts), standing on the spot: talking hands when they speak, a nod
  *  when they listen, arms swinging when they walk. */
-function ToyPerson({ look, phase, rain, state }: PersonArgs) {
+function SimplePerson({ look, phase, rain, state }: PersonArgs) {
   const body = useRef<THREE.Group>(null)
   const armL = useRef<THREE.Group>(null)
   const armR = useRef<THREE.Group>(null)
-  const limbs: Partial<Record<string, React.RefObject<THREE.Group | null>>> = { armL, armR }
+  const handL = useRef<THREE.Group>(null)
+  const handR = useRef<THREE.Group>(null)
+  const limbs: Partial<Record<string, React.RefObject<THREE.Group | null>>> = { armL, armR, handL, handR }
   const umbrella = UMBRELLAS[Math.floor(look.height * 1000) % UMBRELLAS.length]
   const parts = useMemo(
     () => PARTS.filter((p) => hasPart(look, p.name, rain)).map((spec) => ({ spec, geo: spec.make(0.8) })),
@@ -206,6 +207,9 @@ function ToyPerson({ look, phase, rain, state }: PersonArgs) {
     const swing = Math.sin(time * 8.5) * 0.45
     if (armR.current) armR.current.rotation.x = speaking ? -0.5 - Math.sin(time * 5) * 0.25 : walking ? swing : 0
     if (armL.current) armL.current.rotation.x = speaking ? -0.2 - Math.sin(time * 3.3 + 1) * 0.15 : walking ? -swing : 0
+    // Hands go with their arms.
+    if (handL.current && armL.current) handL.current.rotation.x = armL.current.rotation.x
+    if (handR.current && armR.current) handR.current.rotation.x = armR.current.rotation.x
     if (body.current) {
       body.current.rotation.x = speaking ? Math.sin(time * 6) * 0.03 : listening ? Math.max(0, Math.sin(time * 1.7)) * 0.05 : 0
       body.current.position.y = walking ? Math.abs(Math.sin(time * 8.5)) * 0.04 : Math.sin(time * 1.3) * 0.006
@@ -221,7 +225,7 @@ function ToyPerson({ look, phase, rain, state }: PersonArgs) {
       <group ref={body}>
         {parts.map(({ spec, geo }) => {
           const color = paintOf(look, spec.paint, umbrella)
-          const mat = spec.paint === 'eyes' ? <meshBasicMaterial color={color} /> : <meshLambertMaterial color={color} />
+          const mat = spec.paint === 'eyes' || spec.paint === 'shine' ? <meshBasicMaterial color={color} /> : <meshLambertMaterial color={color} />
           const limb = spec.pivot ? limbs[spec.name as Limb] : undefined
           if (!spec.pivot || !limb)
             return (

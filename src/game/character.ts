@@ -7,10 +7,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // geometry already placed in the body; limbs swing about a pivot (hip or
 // shoulder) while walking.
 
-export type PartName = 'legL' | 'legR' | 'torso' | 'armL' | 'armR' | 'head' | 'hair' | 'longHair' | 'eyes' | 'backpack' | 'umbrella'
+export type PartName = 'legL' | 'legR' | 'hips' | 'torso' | 'armL' | 'armR' | 'handL' | 'handR' | 'head' | 'hair' | 'longHair' | 'eyes' | 'shine' | 'backpack' | 'umbrella'
 
-/** What colors a part: clothes, skin, hair, or a fixed color. */
-export type PartPaint = 'pants' | 'shirt' | 'skin' | 'hair' | 'bag' | 'umbrella' | 'eyes'
+/** What colors a part: clothes, skin, hair, or a fixed color (eyes are
+ *  dark, their shine white). */
+export type PartPaint = 'pants' | 'shirt' | 'skin' | 'hair' | 'bag' | 'umbrella' | 'eyes' | 'shine'
 
 export interface PartSpec {
   name: PartName
@@ -30,8 +31,9 @@ const n = (segments: number, detail: number, min = 3) => Math.max(min, Math.roun
 
 // Diorama toy figures (see /looks/, option 2): soft rounded blocks, a big
 // soft-cube head, dot eyes. About three heads tall.
-// detail 0 is the far crowd (Crowd.tsx): plain boxes, 12 triangles instead
-// of ~100, for people too far off to see the rounded corners.
+// detail 0 is the far crowd (Crowd.tsx): the fewest faces that still read
+// as a chibi person (plain boxes for the rounded ones), for people a few
+// pixels tall.
 const rbox = (w: number, h: number, d: number, r: number, detail: number) =>
   detail <= 0
     ? flat(new THREE.BoxGeometry(w, h, d))
@@ -48,66 +50,134 @@ const merge = (parts: THREE.BufferGeometry[]) => {
   parts.forEach((g) => g.dispose())
   return out
 }
-/** A leg with its shoe, standing at x. */
-const leg = (x: number, d: number) => merge([rbox(0.19, 0.46, 0.21, 0.07, d).translate(x, 0.33, 0), rbox(0.21, 0.14, 0.3, 0.06, d).translate(x, 0.07, 0.03)])
-/** An arm with its hand, hanging from the shoulder at x. */
-const arm = (x: number, d: number) => rbox(0.14, 0.42, 0.16, 0.065, d).translate(x, 0.84, 0)
+// Chibi anime figures, the simple build of the modeled people
+// (people3d/, chibi-*.glb): a big round head with a soft V chin, a cap of
+// hair with a fringe, tall anime eyes with a shine, a slim body on thin
+// limbs. Drawn wherever a modeled person would cost too much: the far
+// crowd (one instanced mesh, Crowd.tsx), station crowds, and as the
+// stand-in while a model loads.
+
+/** A sphere squashed to an ellipsoid. */
+const ball = (rx: number, ry: number, rz: number, d: number, w = 14, h = 10) => new THREE.SphereGeometry(1, d <= 0 ? 5 : n(w, d, 6), d <= 0 ? 3 : n(h, d, 4)).scale(rx, ry, rz)
+/** A capsule from y0 down to y1 at x (limbs). */
+const limb = (x: number, top: number, bottom: number, r: number, d: number, z = 0) =>
+  new THREE.CapsuleGeometry(r, Math.max(0.01, top - bottom - 2 * r), d <= 0 ? 1 : 2, d <= 0 ? 4 : n(8, d, 5)).translate(x, (top + bottom) / 2, z)
+/** A round, lathed body section through (radius, y) points, flattened front to back. */
+const lathe = (pts: [number, number][], depth: number, d: number) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), d <= 0 ? 5 : n(14, d, 6)).scale(1, 1, depth)
+
+/** The head and hair are built at this size and spot... */
+const HEAD = { y: 1.36, r: 0.25 }
+/** ...then moved to where they sit, at this size (before TOY_SCALE),
+ *  matching the modeled people's proportions. */
+const HEAD_AT = { y: 1.235, k: 0.66 }
+const atHead = (make: (d: number) => THREE.BufferGeometry) => (d: number) => flat(make(d)).translate(0, -HEAD.y, 0).scale(HEAD_AT.k, HEAD_AT.k, HEAD_AT.k).translate(0, HEAD_AT.y, 0)
+/** The head: round on top, narrowing to a soft anime chin. */
+function head(d: number) {
+  const g = new THREE.SphereGeometry(HEAD.r, d <= 0 ? 7 : n(18, d, 8), d <= 0 ? 5 : n(14, d, 6))
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / HEAD.r
+    // Below the eyes the cheeks come in to a V chin.
+    const k = y < 0 ? 1 - 0.38 * Math.pow(-y, 1.6) : 1
+    pos.setXYZ(i, pos.getX(i) * k * 1.02, pos.getY(i) * (y < 0 ? 0.92 : 0.96), pos.getZ(i) * (y < 0 ? 0.9 + 0.08 * k : 0.94))
+  }
+  g.computeVertexNormals()
+  return g.translate(0, HEAD.y, 0)
+}
+/** Short hair: a cap over the top and back, a fringe of locks over the
+ *  forehead, and a lock in front of each ear. */
+function shortHair(d: number) {
+  const cap = new THREE.SphereGeometry(HEAD.r * 1.09, d <= 0 ? 7 : n(18, d, 8), d <= 0 ? 3 : n(10, d, 5), 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1.04, 1, 1.02).translate(0, HEAD.y + 0.01, -0.01)
+  // The back comes lower than the front.
+  const back = ball(0.25, 0.17, 0.15, d).translate(0, HEAD.y - 0.06, -0.12)
+  const locks = [-0.14, -0.05, 0.05, 0.14].map((x, i) =>
+    new THREE.ConeGeometry(0.06, 0.15, d <= 0 ? 3 : n(6, d, 4)).rotateX(Math.PI).rotateZ(x * 0.9).translate(x, HEAD.y + 0.1 - (i % 2) * 0.02, 0.2 - Math.abs(x) * 0.25),
+  )
+  const sides = [-1, 1].map((sx) => new THREE.ConeGeometry(0.05, 0.22, d <= 0 ? 3 : n(6, d, 4)).rotateX(Math.PI).translate(sx * 0.225, HEAD.y - 0.04, 0.05))
+  return merge([cap, back, ...locks, ...sides])
+}
+/** Long hair: down the back past the shoulders, and long locks framing the face. */
+function longHair(d: number) {
+  const fall = lathe(
+    [
+      [0.0, HEAD.y - 0.42],
+      [0.2, HEAD.y - 0.4],
+      [0.24, HEAD.y - 0.2],
+      [0.25, HEAD.y],
+      [0.0, HEAD.y + 0.05],
+    ],
+    0.5,
+    d,
+  ).translate(0, 0, -0.1)
+  const sides = [-1, 1].map((sx) => limb(sx * 0.21, HEAD.y - 0.02, HEAD.y - 0.36, 0.05, d, 0.06))
+  return merge([fall, ...sides])
+}
+/** Tall anime eyes, just proud of the face. */
+const eyes = (d: number) => merge([-1, 1].map((sx) => ball(0.036, 0.052, 0.02, d, 10, 8).translate(sx * 0.09, HEAD.y - 0.035, 0.212)))
+/** A white shine in the top outer corner of each eye. */
+const shine = (d: number) => merge([-1, 1].map((sx) => ball(0.013, 0.015, 0.01, d, 6, 4).translate(sx * 0.1, HEAD.y - 0.015, 0.23)))
+const HIP_X = 0.065
+const SHOULDER = { x: 0.135, y: 1.0 }
 
 const TOY_PARTS: PartSpec[] = [
-  // Legs (and shoes) hang from the hips.
-  { name: 'legL', paint: 'pants', pivot: [-0.12, 0.56, 0], swing: 1, shadow: true, make: (d) => leg(-0.12, d) },
-  { name: 'legR', paint: 'pants', pivot: [0.12, 0.56, 0], swing: -1, shadow: true, make: (d) => leg(0.12, d) },
-  { name: 'torso', paint: 'shirt', shadow: true, make: (d) => rbox(0.52, 0.56, 0.34, 0.13, d).translate(0, 0.82, 0) },
-  { name: 'backpack', paint: 'bag', optional: true, shadow: true, make: (d) => rbox(0.36, 0.4, 0.16, 0.07, d).translate(0, 0.86, -0.24) },
-  // Arms hang from the shoulders and swing against the legs.
-  { name: 'armL', paint: 'shirt', pivot: [-0.34, 1.04, 0], swing: -0.8, shadow: true, make: (d) => arm(-0.34, d) },
-  { name: 'armR', paint: 'shirt', pivot: [0.34, 1.04, 0], swing: 0.8, shadow: true, make: (d) => arm(0.34, d) },
-  // Head and hands, in skin.
+  // Thin legs with small round shoes, hanging from the hips.
+  ...([-1, 1] as const).map((sx): PartSpec => ({
+    name: sx < 0 ? 'legL' : 'legR',
+    paint: 'pants',
+    pivot: [sx * HIP_X, 0.62, 0],
+    swing: -sx,
+    shadow: true,
+    make: (d) => merge([limb(sx * HIP_X, 0.66, 0.05, 0.055, d), ball(0.06, 0.045, 0.1, d, 10, 6).translate(sx * HIP_X, 0.04, 0.03)]),
+  })),
+  { name: 'hips', paint: 'pants', shadow: true, make: (d) => lathe([[0.0, 0.56], [0.11, 0.58], [0.135, 0.65], [0.125, 0.72], [0.0, 0.72]], 0.72, d) },
+  // A slim body, narrow at the waist, with a neck.
   {
-    name: 'head',
-    paint: 'skin',
+    name: 'torso',
+    paint: 'shirt',
     shadow: true,
     make: (d) =>
-      merge([
-        rbox(0.56, 0.52, 0.5, 0.2, d).translate(0, 1.37, 0),
-        new THREE.SphereGeometry(0.075, n(12, d), n(8, d)).translate(-0.34, 0.6, 0),
-        new THREE.SphereGeometry(0.075, n(12, d), n(8, d)).translate(0.34, 0.6, 0),
-      ]),
+      lathe(
+        [
+          [0.0, 0.7],
+          [0.13, 0.7],
+          [0.112, 0.82],
+          [0.135, 0.94],
+          [0.13, 1.0],
+          [0.05, 1.04],
+          [0.0, 1.04],
+        ],
+        0.68,
+        d,
+      ),
   },
-  // Short hair: a cap on top, a block at the back and a fringe.
-  {
-    name: 'hair',
-    paint: 'hair',
-    make: (d) =>
-      merge([
-        rbox(0.6, 0.2, 0.55, 0.09, d).translate(0, 1.6, -0.02),
-        rbox(0.6, 0.32, 0.14, 0.06, d).translate(0, 1.47, -0.2),
-        rbox(0.46, 0.1, 0.08, 0.035, d).translate(0.06, 1.53, 0.23),
-      ]),
-  },
-  // Long hair down the back, with locks framing the face.
-  {
-    name: 'longHair',
-    paint: 'hair',
-    optional: true,
-    make: (d) =>
-      merge([
-        rbox(0.6, 0.62, 0.16, 0.07, d).translate(0, 1.33, -0.19),
-        rbox(0.1, 0.5, 0.42, 0.045, d).translate(-0.27, 1.3, 0.02),
-        rbox(0.1, 0.5, 0.42, 0.045, d).translate(0.27, 1.3, 0.02),
-      ]),
-  },
-  {
-    name: 'eyes',
-    paint: 'eyes',
-    make: (d) => merge([new THREE.CapsuleGeometry(0.028, 0.04, 2, n(8, d)).translate(-0.11, 1.38, 0.252), new THREE.CapsuleGeometry(0.028, 0.04, 2, n(8, d)).translate(0.11, 1.38, 0.252)]),
-  },
+  { name: 'backpack', paint: 'bag', optional: true, shadow: true, make: (d) => rbox(0.22, 0.27, 0.11, 0.05, d).translate(0, 0.87, -0.14) },
+  // Arms hang from the shoulders and swing against the legs; hands in skin.
+  ...([-1, 1] as const).map((sx): PartSpec => ({
+    name: sx < 0 ? 'armL' : 'armR',
+    paint: 'shirt',
+    pivot: [sx * SHOULDER.x, SHOULDER.y, 0],
+    swing: sx * 0.8,
+    shadow: true,
+    make: (d) => limb(sx * (SHOULDER.x + 0.02), SHOULDER.y + 0.03, 0.62, 0.04, d),
+  })),
+  ...([-1, 1] as const).map((sx): PartSpec => ({
+    name: sx < 0 ? 'handL' : 'handR',
+    paint: 'skin',
+    pivot: [sx * SHOULDER.x, SHOULDER.y, 0],
+    swing: sx * 0.8,
+    make: (d) => ball(0.04, 0.05, 0.035, d, 8, 6).translate(sx * (SHOULDER.x + 0.025), 0.58, 0),
+  })),
+  { name: 'head', paint: 'skin', shadow: true, make: (d) => merge([atHead(head)(d), limb(0, 1.12, 1.0, 0.035, d)]) },
+  { name: 'hair', paint: 'hair', shadow: true, make: atHead(shortHair) },
+  { name: 'longHair', paint: 'hair', optional: true, shadow: true, make: atHead(longHair) },
+  { name: 'eyes', paint: 'eyes', make: atHead(eyes) },
+  { name: 'shine', paint: 'shine', make: atHead(shine) },
   {
     name: 'umbrella',
     paint: 'umbrella',
     optional: true,
     shadow: true,
-    make: (d) => flat(new THREE.ConeGeometry(0.62, 0.3, n(10, d, 6)).translate(0.1, 2.15, 0.05)),
+    make: (d) => flat(new THREE.ConeGeometry(0.62, 0.3, n(10, d, 6)).translate(0.1, 1.75, 0.05)),
   },
 ]
 
@@ -118,7 +188,7 @@ const TOY_SCALE = 1.15
 export const PARTS: PartSpec[] = TOY_PARTS.map((p) => ({
   ...p,
   pivot: p.pivot?.map((v) => v * TOY_SCALE) as PartSpec['pivot'],
-  make: (d: number) => p.make(d).scale(TOY_SCALE, TOY_SCALE, TOY_SCALE),
+  make: (d: number) => flat(p.make(d)).scale(TOY_SCALE, TOY_SCALE, TOY_SCALE),
 }))
 
 /** The player's look. */
@@ -187,6 +257,8 @@ export function paintOf(look: Look, paint: PartPaint, umbrella = '#f5f6fa') {
       return umbrella
     case 'eyes':
       return EYES
+    case 'shine':
+      return '#ffffff'
   }
 }
 
@@ -205,7 +277,7 @@ export function hasPart(look: Look, name: PartName, rain: boolean) {
 // about; the vertex shader poses each person from three small per-person
 // attributes. One draw call per tile, plus one for shadows.
 
-const PAINT_INDEX: Record<PartPaint, number> = { pants: 0, shirt: 1, skin: 2, hair: 3, bag: 4, umbrella: 5, eyes: 6 }
+const PAINT_INDEX: Record<PartPaint, number> = { pants: 0, shirt: 1, skin: 2, hair: 3, bag: 4, umbrella: 5, eyes: 6, shine: 7 }
 const OPTIONAL_INDEX: Partial<Record<PartName, number>> = { backpack: 1, longHair: 2, umbrella: 3 }
 
 /** All parts merged, with per-vertex paint, limb pivot and optional-part ids. */
@@ -298,7 +370,7 @@ export function crowdMaterial(clip: THREE.Plane[]) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
   vPaint = aPaint < 0.5 ? crowdUnpack(iColorsA.x) : aPaint < 1.5 ? crowdUnpack(iColorsA.y) : aPaint < 2.5 ? crowdUnpack(iColorsA.z)
-    : aPaint < 3.5 ? crowdUnpack(iColorsB.x) : aPaint < 4.5 ? crowdUnpack(iColorsB.y) : aPaint < 5.5 ? crowdUnpack(iColorsB.z) : vec3(0.012);`,
+    : aPaint < 3.5 ? crowdUnpack(iColorsB.x) : aPaint < 4.5 ? crowdUnpack(iColorsB.y) : aPaint < 5.5 ? crowdUnpack(iColorsB.z) : aPaint < 6.5 ? vec3(0.012) : vec3(1.0);`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPaint;')

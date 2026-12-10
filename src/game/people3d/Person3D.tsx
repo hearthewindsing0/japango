@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { HEIGHT_SCALE, type Avatar } from '../avatar'
+import { HEIGHT_SCALE, tuneBones, type Avatar } from '../avatar'
 import { STREET_LOOK, bodyTypeOf, type AnimeLook, type Shading } from './styles'
 import { EXPRESSIONS, MOUTH_KEYS, VISEMES, type Clip, type Expression, type FaceKey } from './expressions'
 
@@ -375,7 +375,7 @@ const PART = /^(Body|Body_[\w-]+|Skirt_[\w-]+|Dress_[\w-]+|HeadMesh|Face|Shoes|H
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones, timeScale = 1, shading = 'anime', outline = 0, anime = STREET_LOOK, onInfo }: PersonProps) {
+export function Person3D({ avatar, expression: expressionProp = 'neutral', talking: talkingProp = false, say, speed: speedProp = 0, gesture = null, gestureKey = 0, stance: stanceProp = 'Idle', castShadow = true, drive, freeze, url, parts, paint: paintOver, face: faceOver, shape, bones: bonesProp, timeScale = 1, shading = 'anime', outline = 0, anime = STREET_LOOK, onInfo }: PersonProps) {
   const gltf = useGLTF(url ?? MODEL_FOR[avatar.gender] ?? MODEL_URL)
   // Each person gets its own skeleton and materials over shared geometry.
   const { root, faces, built, meshes, mixer, actions, boneMap } = useMemo(() => {
@@ -401,6 +401,9 @@ export function Person3D({ avatar, expression: expressionProp = 'neutral', talki
     return { root, faces, built, meshes, mixer, actions, boneMap }
   }, [gltf])
 
+  // Bone sizes: as given (playground), else the avatar's own tune.
+  const { headSize, handSize, armSize, legSize } = avatar
+  const bones = useMemo(() => bonesProp ?? tuneBones({ headSize, handSize, armSize, legSize }), [bonesProp, headSize, handSize, armSize, legSize])
   // A body type's leg length, under any bone sizes given.
   const typed = avatar.body && meshes.some((m) => m.part === 'Body_' + avatar.body) ? bodyTypeOf(avatar.gender, avatar.body) : undefined
   const legs = typed?.legs ?? 1
