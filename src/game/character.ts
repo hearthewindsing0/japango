@@ -30,8 +30,12 @@ const n = (segments: number, detail: number, min = 3) => Math.max(min, Math.roun
 
 // Diorama toy figures (see /looks/, option 2): soft rounded blocks, a big
 // soft-cube head, dot eyes. About three heads tall.
+// detail 0 is the far crowd (Crowd.tsx): plain boxes, 12 triangles instead
+// of ~100, for people too far off to see the rounded corners.
 const rbox = (w: number, h: number, d: number, r: number, detail: number) =>
-  new RoundedBoxGeometry(w, h, d, Math.max(1, Math.round(3 * detail)), Math.min(r, Math.min(w, h, d) / 2 - 0.001))
+  detail <= 0
+    ? flat(new THREE.BoxGeometry(w, h, d))
+    : new RoundedBoxGeometry(w, h, d, Math.max(1, Math.round(3 * detail)), Math.min(r, Math.min(w, h, d) / 2 - 0.001))
 /** Non-indexed, like RoundedBoxGeometry, so all parts merge together. */
 const flat = (g: THREE.BufferGeometry) => {
   if (!g.index) return g
