@@ -81,17 +81,16 @@ jobs:
         run: bun scripts/life/places.mjs
       - name: Write the people and their days
         run: |
-          # A long run outlives GitHub's identity token (about 5 minutes),
-          # and the SDK signs in again from the token file when its access
-          # token runs out, so keep the file fresh in the background.
+          # GitHub's identity token lasts about 5 minutes and can be traded
+          # only once, and the SDK signs in again from the token file when
+          # its access token runs out. So take a new token now (the one from
+          # the sign-in step is minutes old) and every 2 minutes after.
           if [ -n "$ANTHROPIC_IDENTITY_TOKEN_FILE" ]; then
-            (
-              while sleep 180; do
-                curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-                  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" \
-                  && mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
-              done
-            ) &
+            get() { curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" \
+              && mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" "$ANTHROPIC_IDENTITY_TOKEN_FILE"; }
+            get
+            ( while sleep 120; do get; done ) &
           fi
           bun scripts/life/write-life.mjs --circles=${{ inputs.circles }} ${{ inputs.redo && '--redo' || '' }} ${{ inputs.talks_only && '--talks-only' || '' }}
       # Keep the circles that were written even if a later one failed.
