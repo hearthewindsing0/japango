@@ -4,11 +4,11 @@ import * as THREE from 'three'
 import { UMBRELLAS, crowdAttributes, crowdDepthMaterial, crowdGeometry, crowdMaterial, packColor, type Look } from './character'
 import { KIND_NAMES, lookOf, mixAt, mostOf, placeOf, type CrowdKind, type StreetTime } from './crowd-mix'
 import { lifeLive, streetLive } from './life'
-import { QUALITY } from './quality'
 import { inReach } from './lod'
 import { tileGroundAt, type MapTile } from './map'
 import { passerby } from './passersby'
 import { MODELED_RANGE, people } from './people3d/mode'
+import { LOW_POWER, QUALITY } from './quality'
 import { Person, type PersonState } from './Talkers'
 import type { PeopleFlow } from './people-flow'
 
@@ -25,11 +25,13 @@ import type { PeopleFlow } from './people-flow'
 const MAX = Math.round(400 * QUALITY.crowd)
 const PER_WALKER = 25 / QUALITY.crowd
 /** Crowd build detail (character.ts) near the player and past NEAR_DETAIL
- *  meters: plain boxes far off, where a person is a few pixels tall. */
+ *  meters: the simple chibi at its fewest faces far off, where a person
+ *  is a few pixels tall. */
 const DETAIL = [0.34, 0]
 const NEAR_DETAIL = 45
-/** Most passers-by drawn as modeled people at once (preview). */
-const MODELED_WALKERS = 12
+/** Most passers-by drawn as modeled people at once (the nearest ones);
+ *  the rest are the simple chibi build. Fewer on phones. */
+const MODELED_WALKERS = LOW_POWER ? 10 : 24
 
 interface Walker {
   line: number[] // flat x, y points

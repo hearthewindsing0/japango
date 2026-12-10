@@ -2,7 +2,6 @@ import { ContactShadows } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { AVATAR_SCALE, AvatarFigure } from '../game/AvatarFigure'
 import { HEIGHT_SCALE, type Avatar } from '../game/avatar'
 import type { Clip, Expression, FaceKey } from '../game/people3d/expressions'
 import { Person3D } from '../game/people3d/Person3D'
@@ -102,14 +101,7 @@ function Stage({ avatar, shot, wave, spin, look: pose }: { avatar: Avatar; shot:
           <meshLambertMaterial color="#c99b6d" />
         </mesh>
         <group ref={hop}>
-          {/* The toy stands in while the model loads. */}
-          <Suspense
-            fallback={
-              <group scale={AVATAR_SCALE * 0.8}>
-                <AvatarFigure avatar={avatar} />
-              </group>
-            }
-          >
+          <Suspense fallback={null}>
             <Person3D key={avatar.gender /* another model file: start its clips afresh */} avatar={avatar} expression={wave ? 'happy' : pose.expression} face={wave ? undefined : pose.face ?? undefined} talking={pose.talking} say={pose.say} gesture={gesture} gestureKey={gestureKey} />
           </Suspense>
         </group>

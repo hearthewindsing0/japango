@@ -1,48 +1,27 @@
 import { BODY_TYPES } from './styles'
-import { useEffect, useState } from 'react'
+import { LOW_POWER } from '../quality'
 import type { Avatar, Build, HairStyle, Height, Outfit } from '../avatar'
 import type { Look } from '../character'
 import type { Expression } from './expressions'
 
-// Which people the game draws: today's toys, or the modeled people
-// (Person3D). A preview switch for now, so both can be compared in the
-// same street: ?people=modeled (or toy) in the URL, or Shift+P in the game.
-// The choice is kept in this browser.
+// Everyone is drawn as a chibi anime person (Henry, 2026-12-10: no more
+// blocky toys): modeled people (Person3D) near the player, and the simple
+// chibi build (character.ts) farther off, where thousands are drawn as one
+// instanced mesh. The old toy/modeled switch (?people=, Shift+P) is gone;
+// PeopleMode stays so callers keep working.
 
-export type PeopleMode = 'toy' | 'modeled'
-const KEY = 'japango.people'
-const EVENT = 'japango:people'
+export type PeopleMode = 'modeled'
 
-function initial(): PeopleMode {
-  const q = new URLSearchParams(location.search).get('people')
-  if (q === 'modeled' || q === 'toy') {
-    localStorage.setItem(KEY, q)
-    return q
-  }
-  return localStorage.getItem(KEY) === 'modeled' ? 'modeled' : 'toy'
-}
-
-export const people = { mode: initial() }
-
-export function setPeopleMode(m: PeopleMode) {
-  people.mode = m
-  localStorage.setItem(KEY, m)
-  window.dispatchEvent(new Event(EVENT))
-}
+export const people = { mode: 'modeled' as PeopleMode }
 
 export function usePeopleMode(): PeopleMode {
-  const [m, setM] = useState(people.mode)
-  useEffect(() => {
-    const on = () => setM(people.mode)
-    window.addEventListener(EVENT, on)
-    return () => window.removeEventListener(EVENT, on)
-  }, [])
-  return m
+  return 'modeled'
 }
 
 /** Modeled people are drawn only this close to the player (meters);
- *  farther out the toys stand in, which are far cheaper. */
-export const MODELED_RANGE = 22
+ *  farther out the simple chibi build stands in, which is far cheaper.
+ *  Phones get a smaller ring. */
+export const MODELED_RANGE = LOW_POWER ? 22 : 32
 
 /** The face of whoever is talking with the player (set by Approach.tsx). */
 export const chatFace = { id: '', expression: 'neutral' as Expression }
