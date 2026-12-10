@@ -9,14 +9,12 @@
 # Signing in to the Claude API, without a stored key: GitHub gives each run a
 # short-lived identity token, and the Anthropic SDK trades it for an access
 # token through workload identity federation. One-time setup in the Claude
-# Console (Settings > Workload identity > Connect workload > GitHub Actions):
-#   - issuer https://token.actions.githubusercontent.com (discovery)
-#   - rule with subject prefix
-#     repo:hearthewindsing0@268776739/nakanaka@1464781344:ref:refs/heads/main
-#     (GitHub now puts the owner and repo IDs in the subject; the repo was
-#     called japango until 2026-12, so an older rule says japango), audience
-#     https://api.anthropic.com, scope workspace:developer, and no
-#     event_name claim, so both pushes and manual runs can sign in
+# Console (platform.claude.com/keys/workload-identity > Connect workload >
+# GitHub Actions), redone 2026-12-10 in the Naka Naka org after the rename:
+#   - rule nakanaka-gh-actions: GitHub owner hearthewindsing0 (numeric ID
+#     268776739), repository nakanaka, branch refs/heads/main; it must allow
+#     both push and manual (workflow_dispatch) runs; one workspace
+#   - service account nakanaka-conversations
 # The rule, organization, service account and workspace IDs below are that
 # setup's (they aren't secret). Repository variables of the same names
 # override them.
@@ -58,10 +56,10 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: 'false'
-      FEDERATION_RULE: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID || 'fdrl_01T5XFwJ7McLYY82fDczBjWb' }}
-      ORGANIZATION: ${{ vars.ANTHROPIC_ORGANIZATION_ID || '1a3e9e83-d269-4efb-a5c2-45d2526e4aa2' }}
-      SERVICE_ACCOUNT: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID || 'svac_015WB58YXMX7QY8Y1r1VUrqB' }}
-      WORKSPACE: ${{ vars.ANTHROPIC_WORKSPACE_ID || 'wrkspc_01HZPyjjTo7hpoCcPfiRnSC8' }}
+      FEDERATION_RULE: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID || 'fdrl_01UNAhap6SQSABUkBS6NXfp9' }}
+      ORGANIZATION: ${{ vars.ANTHROPIC_ORGANIZATION_ID || '5112f997-eab8-4aa8-9d04-ddb9e55cb41f' }}
+      SERVICE_ACCOUNT: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID || 'svac_01X9HgVA9E6mptY3XyYUz6Bp' }}
+      WORKSPACE: ${{ vars.ANTHROPIC_WORKSPACE_ID || 'wrkspc_01L2hBhzg9BLBjPyq2v5VNrt' }}
     services:
       voicevox:
         image: voicevox/voicevox_engine:cpu-latest
