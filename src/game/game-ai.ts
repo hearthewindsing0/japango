@@ -6,7 +6,7 @@
 import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
 import { queryClient } from '../query/client'
 import { HttpError, getJson, sendJson } from '../query/http'
-import { replyRequest, type Reply, type Turn } from './ai'
+import { replyRequest, type Reply, type ReplyCtx, type Turn } from './ai'
 import type { AiAllowance } from './free-ai'
 import type { LifePerson } from './life'
 import { playerId } from '../state/player'
@@ -43,7 +43,7 @@ export class GameAiError extends Error {
 }
 
 /** What this person says next, from the game's AI. */
-export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: { place: string; time: string }, pay: boolean): Promise<Reply> {
+export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: ReplyCtx, pay: boolean): Promise<Reply> {
   const body = { ...replyRequest(p, group, turns, ctx), player: playerId(), ...(pay && { pay: 'card' }) }
   const send = (turnstile?: string) =>
     sendJson<{ reply: Reply; paid: number; allowance: AiAllowance }>('/api/ai/reply', { ...body, ...(turnstile && { turnstile }) }, 'POST', {
@@ -87,6 +87,6 @@ export const gameReplyMutation = mutationOptions({
   mutationKey: ['ai', 'game-reply'],
   networkMode: 'always',
   retry: 0,
-  mutationFn: (v: { person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: { place: string; time: string }; pay: boolean }) =>
+  mutationFn: (v: { person: LifePerson; group: LifePerson[]; turns: Turn[]; ctx: ReplyCtx; pay: boolean }) =>
     gameReply(v.person, v.group, v.turns, v.ctx, v.pay),
 })

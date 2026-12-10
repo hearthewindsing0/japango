@@ -5,6 +5,7 @@ import { useBag } from '../../state/bag'
 import { bondOf, meet } from '../bonds'
 import { tokyoMinute } from '../life'
 import type { Arc, ArcState, Beat, Outcome, StoryCtx } from './types'
+import type { StoryBrief } from '../npc-prompt'
 import { LINH_ARC } from './linh'
 
 // The story engine: which beat of each arc you're on, whether that person
@@ -66,6 +67,12 @@ export const sameTokyoDay = (a: number, b: number) => Math.floor((a + 9 * 3600_0
 
 export function storyCtx(arc: Arc): StoryCtx {
   return { phone: !!useBag.getState().items.phone, flags: new Set(arcState(arc).flags) }
+}
+
+/** The beat as the live AI is told it. */
+export function storyBrief(arc: Arc, beat: Beat): StoryBrief {
+  const c = storyCtx(arc)
+  return { goal: beat.live.goal(c), points: beat.live.points, endings: Object.entries(beat.live.endings).map(([key, when]) => ({ key, when })) }
 }
 
 /** A beat ended: apply what it changes. `tone` is the sum of your choices. */

@@ -178,7 +178,20 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
           heard: list(bd.heard, 6, 160),
         }
       : undefined
-  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined, bond }
+  // A story beat: what it's for, what to bring up, how it can end.
+  const sb = b?.story
+  const story =
+    sb && typeof sb === 'object' && Array.isArray(sb.endings)
+      ? {
+          goal: str(sb.goal, 600),
+          points: list(sb.points, 8, 200),
+          endings: sb.endings
+            .slice(0, 6)
+            .map((e) => ({ key: str(e?.key, 30), when: str(e?.when, 240) }))
+            .filter((e) => /^[a-z0-9-]+$/.test(e.key) && e.when),
+        }
+      : undefined
+  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined, bond, story }
 }
 
 const daily = (env: AiEnv) => {

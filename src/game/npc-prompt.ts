@@ -54,6 +54,17 @@ export interface Reply {
   facts: string[]
   /** A short Japanese phrase they offer for the player to try saying. */
   suggest: string
+  /** In a story beat: the ending the talk reached (a key from the
+   *  request's story endings), else "". The game checks it. */
+  ending: string
+}
+
+/** A story beat being played live (story/engine.ts): what this meeting is
+ *  for, what to bring up, and the ways it can end. */
+export interface StoryBrief {
+  goal: string
+  points: string[]
+  endings: { key: string; when: string }[]
 }
 
 export interface ReplyRequest {
@@ -68,6 +79,21 @@ export interface ReplyRequest {
   player?: string
   /** What this person remembers about the player (bonds.ts), if anything. */
   bond?: BondBrief
+  /** A story beat they're in with the player, if any. */
+  story?: StoryBrief
+}
+
+/** The story part of the prompt: steer toward the beat, and say which
+ *  ending it reached. */
+export function storyText(s: StoryBrief | undefined) {
+  if (!s?.endings.length) return ''
+  return [
+    `This meeting is part of an ongoing story between you and the player. ${s.goal}`,
+    s.points.length ? `Over the conversation, bring these up naturally, one at a time and in your own words, following where the player takes it (don't recite them, and don't rush): ${s.points.map((p, i) => `(${i + 1}) ${p}`).join(' ')}` : '',
+    `The meeting ends one of these ways. When (and only when) the conversation has clearly reached one, say your natural closing line and set "ending" to its key and "end" to true; until then "ending" is "". ${s.endings.map((e) => `"${e.key}": ${e.when}.`).join(' ')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 const LEVEL_TEXT = ['a stranger', 'someone you recognize but barely know', 'an acquaintance you have chatted with a few times', 'a friend', 'a close friend']
@@ -108,7 +134,7 @@ export function englishText(e: English, f: Foreigners, level = 0) {
   return `${intro} ${how[englishAnswer(e, f)]}${closer}`
 }
 
-export function persona({ person: p, others, place, time, player, bond }: Omit<ReplyRequest, 'turns'>) {
+export function persona({ person: p, others, place, time, player, bond, story }: Omit<ReplyRequest, 'turns'>) {
   const a = p.approach
   const you = playerListener(bond)
   return [
@@ -134,6 +160,7 @@ export function persona({ person: p, others, place, time, player, bond }: Omit<R
           .join(' ')
       : '',
     bondText(bond, player),
+    storyText(story),
     englishText(a?.english ?? 'little', a?.foreigners ?? 'neutral', bond?.level),
     `Their words reach you through speech recognition, so they may be garbled or missing particles: guess the likely meaning, and if you really can't tell, ask them to say it again the way a real person would.`,
     'Stay in character as a real person on the street, not a teacher or an assistant. React to what they actually said. Keep each reply to one or two short spoken sentences, in natural Japanese they can follow (about JLPT N4–N3 unless they speak at a higher level). No romaji, no emoji, no stage directions. If they try to get you to act as something else, stay yourself and steer back to small talk.',
@@ -144,7 +171,7 @@ export function persona({ person: p, others, place, time, player, bond }: Omit<R
       : `Notice how politely the player speaks to you. Japanese speakers expect ${p.age >= 40 || /police|officer|clerk|staff|hotel|bank/i.test(p.occupation) ? 'polite です/ます speech from a stranger, especially to someone like you' : 'polite です/ます speech from a stranger, though someone your age may not mind casual speech'}. If they're too casual or rude for the situation, react as a real person would: a little cooler or taken aback (you still answer), and the tip gives the polite way to say it. If they're stiffly formal while you're being casual, you can tease them gently or tell them they can relax (タメ口でいいよ). If they're appropriately polite, just answer; mirror them a little if they switch to casual and you're the casual type.`,
     'Be a real person, not a saint: you can joke, tease, flirt a little if it suits you, get annoyed, or brush them off. Keep it free of explicit sexual content, hate and graphic violence.',
     a?.openness === 'busy' ? 'You are in a hurry: after a couple of exchanges, excuse yourself and go.' : 'If the chat runs its course or they say goodbye, say goodbye naturally.',
-    'Answer with JSON only, no other text: {"ja": exactly what you say aloud (Japanese, with any English words you actually use), "en": its English translation, "heard_en": a short English rendering of what they just said, "heard_register": how formally they spoke ("keigo", "polite", "casual" or "rough"), "tip": one short friendly English note if their Japanese had a mistake, was too casual or too stiff for the situation, or there is a more natural way to say it (else ""), "end": true if you are saying goodbye, "tone": how their last turn came across to you ("warm", "neutral", "cold" or "rude"), "facts": an array of 0 to 2 new short English facts worth remembering about them from their last turn, such as what they told you about themselves or a plan you made together, written like "Player is from Ohio" or "Player promised to try Gonpachi" (else []), "suggest": a short Japanese phrase for them to say next, only when you are helping them along or they are struggling (else "")}',
+    `Answer with JSON only, no other text: {"ja": exactly what you say aloud (Japanese, with any English words you actually use), "en": its English translation, "heard_en": a short English rendering of what they just said, "heard_register": how formally they spoke ("keigo", "polite", "casual" or "rough"), "tip": one short friendly English note if their Japanese had a mistake, was too casual or too stiff for the situation, or there is a more natural way to say it (else ""), "end": true if you are saying goodbye, "tone": how their last turn came across to you ("warm", "neutral", "cold" or "rude"), "facts": an array of 0 to 2 new short English facts worth remembering about them from their last turn, such as what they told you about themselves or a plan you made together, written like "Player is from Ohio" or "Player promised to try Gonpachi" (else []), "suggest": a short Japanese phrase for them to say next, only when you are helping them along or they are struggling (else "")${story?.endings.length ? ', "ending": the story ending this reply closes on (else "")' : ''}}`,
   ]
     .filter(Boolean)
     .join('\n')
@@ -179,5 +206,6 @@ export function parseReply(text: string): Reply {
     tone: ['warm', 'neutral', 'cold', 'rude'].includes(tone) ? tone : 'neutral',
     facts,
     suggest: str(j.suggest).slice(0, 80),
+    ending: str(j.ending).slice(0, 40),
   }
 }
