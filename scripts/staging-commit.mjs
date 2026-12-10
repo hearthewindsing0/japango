@@ -3,7 +3,16 @@
 // Deploy production, so it ships exactly what was checked on staging.
 import { execFileSync } from 'node:child_process'
 
-const wrangler = (...args) => JSON.parse(execFileSync('bunx', ['wrangler', ...args, '--env', 'staging', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }))
+// Wrangler can print plain lines to stdout even with --json (e.g. "There is
+// a newer version of Wrangler available ..." after a config warning), so
+// parse only the JSON object in the output.
+const wrangler = (...args) => {
+  const out = execFileSync('bunx', ['wrangler', ...args, '--env', 'staging', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  const start = out.indexOf('{')
+  const end = out.lastIndexOf('}')
+  if (start < 0 || end < start) throw new Error(`wrangler ${args.join(' ')} printed no JSON:\n${out}`)
+  return JSON.parse(out.slice(start, end + 1))
+}
 
 const deployment = wrangler('deployments', 'status')
 const versions = (deployment.versions ?? []).filter((v) => v.percentage > 0)
