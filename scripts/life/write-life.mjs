@@ -21,7 +21,6 @@
 // already written, keeping who they are and their days.
 // Signs in like fetch-conversations.mjs (workload identity federation, or
 // ANTHROPIC_API_KEY).
-import Anthropic from '@anthropic-ai/sdk'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { AREA_ID } from '../area.mjs'
@@ -29,7 +28,7 @@ import { VOICES } from '../voices.mjs'
 import { checkCircle, fixMeets, PLACE_KINDS_SOCIAL } from './plan.mjs'
 import { habits, listenerFrom, REGISTER_GUIDE, REGISTER_TEXT, registerFor, STYLE_SCHEMA } from '../../src/game/speech-style.ts'
 import { EXEMPLARS, SPOKEN_RULES } from '../../src/game/spoken-japanese.ts'
-import { MODEL as TALK_MODEL, ask as askOpus, qaOf, refine, summary } from '../realism.mjs'
+import { MODEL as TALK_MODEL, ask as askOpus, client, qaOf, refine, summary } from '../realism.mjs'
 
 const MODEL = 'claude-haiku-5-5'
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
@@ -78,7 +77,6 @@ ${listOf(['exit'])}
 Map edges (the street goes on to the rest of Tokyo; for people who live or work outside the area):
 ${listOf(['away'])}`
 
-const client = new Anthropic()
 
 async function ask(system, prompt, schema, check, tag) {
   let feedback = ''

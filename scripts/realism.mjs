@@ -12,7 +12,9 @@ export const MODEL = 'claude-opus-5-5'
 /** Dollars per million tokens (input, output, cache write, cache read). */
 const PRICE = { in: 4, out: 20, write: 5, read: 0.2 }
 
-const client = new Anthropic()
+// One client for the whole run: with workload identity each client trades
+// the identity token on its own, and GitHub's token can be traded only once.
+export const client = new Anthropic()
 const spent = { calls: 0, in: 0, out: 0, write: 0, read: 0 }
 let fallbacks = true
 
