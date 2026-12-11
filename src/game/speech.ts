@@ -147,7 +147,16 @@ function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   said.add(u)
   u.addEventListener('end', () => said.delete(u))
   u.addEventListener('error', () => said.delete(u))
+  // A clip that failed holds the audio element: let it go, so the voice
+  // isn't talking over (or under) a dead player.
+  if (media && playing === media) {
+    media.removeAttribute('src')
+    media.load()
+    playing = null
+  }
+  if (speechSynthesis.paused) speechSynthesis.resume()
   speechSynthesis.speak(u)
+  if (voiceLog) setTimeout(() => voiceLog(`system voice state: speaking ${speechSynthesis.speaking} pending ${speechSynthesis.pending} paused ${speechSynthesis.paused}`), 1500)
 }
 
 const BASE = import.meta.env.BASE_URL
@@ -187,16 +196,6 @@ export function unlockVoice() {
   if (unlocked) return
   unlocked = true
   voiceLog?.('unlock on tap')
-  // Safari 16.4+: play like a media app, so the ring/silent switch doesn't
-  // mute the game (it does for the default "ambient" session).
-  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
-  if (session) {
-    try {
-      session.type = 'playback'
-    } catch {
-      /* older Safari */
-    }
-  }
   if (media && !playing) {
     media.src = SILENT
     media.play().catch(() => (unlocked = false))
@@ -250,7 +249,7 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
   }
   if (mine === turn) systemVoice(text, p, onEnd)
 }
-voiceLog?.(`voice log on · audioSession ${'audioSession' in navigator ? 'yes' : 'no'} · speechSynthesis ${typeof speechSynthesis !== 'undefined' ? 'yes' : 'no'}`)
+voiceLog?.(`voice log on · speechSynthesis ${typeof speechSynthesis !== 'undefined' ? 'yes' : 'no'}`)
 
 /** Whether a line is being said right now (for moving lips). */
 export const isSpeaking = () => (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
@@ -259,5 +258,7 @@ export const hush = () => {
   turn++
   playing?.pause()
   playing = null
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+  // Only when something is being said: on iPhones a cancel() right before
+  // the next speak() can leave the voice stuck, silent.
+  if (typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel()
 }
