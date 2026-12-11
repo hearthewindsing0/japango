@@ -144,6 +144,43 @@ const elevenOn = () => queryClient.fetchQuery(elevenCastQuery()).catch(() => fal
 let playing: HTMLAudioElement | null = null
 let turn = 0
 
+/** One audio element for every line. iPhones only let a page play sound
+ *  that a tap started: a fresh \`new Audio()\` after waiting seconds for a
+ *  reply is refused (and the browser voice stays silent too). An element
+ *  that played once inside a tap may play again later, so this one is
+ *  unlocked on the first tap (unlockVoice) and reused. */
+const media = typeof Audio !== 'undefined' ? new Audio() : null
+const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA'
+let unlocked = false
+
+/** On the first tap or key: unlock sound for lines that come later. */
+export function unlockVoice() {
+  if (unlocked) return
+  unlocked = true
+  // Safari 16.4+: play like a media app, so the ring/silent switch doesn't
+  // mute the game (it does for the default "ambient" session).
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (session) {
+    try {
+      session.type = 'playback'
+    } catch {
+      /* older Safari */
+    }
+  }
+  if (media && !playing) {
+    media.src = SILENT
+    media.play().catch(() => (unlocked = false))
+  }
+  // The browser voice too: a silent, empty line said inside the tap.
+  if (typeof speechSynthesis !== 'undefined' && !speechSynthesis.speaking) {
+    const u = new SpeechSynthesisUtterance(' ')
+    u.volume = 0
+    speechSynthesis.speak(u)
+  }
+}
+if (typeof window !== 'undefined')
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlockVoice, { capture: true, passive: true })
+
 /**
  * Say a line out loud in the person's voice: their ElevenLabs clip (made
  * ahead of time), else their VOICEVOX clip, else the browser's own voice.
@@ -155,10 +192,11 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
   const play = (url: string) =>
     new Promise<boolean>((resolve) => {
       if (mine !== turn) return resolve(true)
-      const a = new Audio(url)
+      const a = media ?? new Audio()
       playing = a
       a.onended = () => onEnd?.()
       a.onerror = () => resolve(false)
+      a.src = url
       a.play().then(
         () => resolve(true),
         () => resolve(false),
