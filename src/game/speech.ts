@@ -118,6 +118,8 @@ const pickVoice = () => {
 }
 if (typeof speechSynthesis !== 'undefined') speechSynthesis.addEventListener?.('voiceschanged', () => (jaVoice = undefined))
 
+const said = new Set<SpeechSynthesisUtterance>()
+
 /** The browser's own voice: the last resort, pitched to roughly fit. */
 function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   if (typeof speechSynthesis === 'undefined') return onEnd?.()
@@ -130,10 +132,21 @@ function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   const age = p?.age ?? 35
   u.pitch = Math.min(2, Math.max(0.1, (female ? 1.25 : 0.75) + (age < 25 ? 0.15 : age > 60 ? -0.15 : 0)))
   u.rate = age > 60 ? 0.9 : age < 25 ? 1.1 : 1
-  if (onEnd) {
-    u.onend = () => onEnd()
-    u.onerror = () => onEnd()
+  const all = speechSynthesis.getVoices()
+  voiceLog?.(`system voice: ${v?.name ?? 'none'} (${all.filter((x) => x.lang.startsWith('ja')).length} ja of ${all.length}) "${text.slice(0, 12)}"`)
+  u.onstart = () => voiceLog?.('system voice started')
+  u.onend = () => {
+    voiceLog?.('system voice ended')
+    onEnd?.()
   }
+  u.onerror = (e) => {
+    voiceLog?.(`system voice error ${e.error}`)
+    onEnd?.()
+  }
+  // Kept until it's said: Safari can drop an utterance nothing points to.
+  said.add(u)
+  u.addEventListener('end', () => said.delete(u))
+  u.addEventListener('error', () => said.delete(u))
   speechSynthesis.speak(u)
 }
 
@@ -143,6 +156,22 @@ const elevenOn = () => queryClient.fetchQuery(elevenCastQuery()).catch(() => fal
 
 let playing: HTMLAudioElement | null = null
 let turn = 0
+
+/** ?voicelog: what each line tried and what happened, on screen (for
+ *  phones, which have no console to read). */
+const voiceLog =
+  typeof location !== 'undefined' && new URLSearchParams(location.search).has('voicelog')
+    ? (() => {
+        const box = document.createElement('pre')
+        box.style.cssText = 'position:fixed;left:4px;top:4px;z-index:99999;max-width:96vw;max-height:40vh;overflow:auto;margin:0;padding:4px 6px;font:11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.75);pointer-events:none;white-space:pre-wrap'
+        const lines: string[] = []
+        return (msg: string) => {
+          if (!box.isConnected) document.body.appendChild(box)
+          lines.push(`${new Date().toISOString().slice(14, 21)} ${msg}`)
+          box.textContent = lines.slice(-18).join('\n')
+        }
+      })()
+    : null
 
 /** One audio element for every line. iPhones only let a page play sound
  *  that a tap started: a fresh \`new Audio()\` after waiting seconds for a
@@ -157,6 +186,7 @@ let unlocked = false
 export function unlockVoice() {
   if (unlocked) return
   unlocked = true
+  voiceLog?.('unlock on tap')
   // Safari 16.4+: play like a media app, so the ring/silent switch doesn't
   // mute the game (it does for the default "ambient" session).
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
@@ -186,6 +216,7 @@ if (typeof window !== 'undefined')
  * ahead of time), else their VOICEVOX clip, else the browser's own voice.
  */
 export async function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
+  voiceLog?.(`speak "${text.slice(0, 12)}" ${p ? voiceFor(p) : 'no voice'}`)
   hush()
   const mine = ++turn
   const voice = p ? voiceFor(p) : null
@@ -195,11 +226,20 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
       const a = media ?? new Audio()
       playing = a
       a.onended = () => onEnd?.()
-      a.onerror = () => resolve(false)
+      a.onerror = () => {
+        voiceLog?.(`clip error ${a.error?.code ?? '?'} ${url.slice(-40)}`)
+        resolve(false)
+      }
       a.src = url
       a.play().then(
-        () => resolve(true),
-        () => resolve(false),
+        () => {
+          voiceLog?.(`clip playing ${url.slice(-40)}`)
+          resolve(true)
+        },
+        (e: unknown) => {
+          voiceLog?.(`clip refused ${e instanceof Error ? e.name : e} ${url.slice(-40)}`)
+          resolve(false)
+        },
       )
     })
   if (voice) {
@@ -210,6 +250,7 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
   }
   if (mine === turn) systemVoice(text, p, onEnd)
 }
+voiceLog?.(`voice log on · audioSession ${'audioSession' in navigator ? 'yes' : 'no'} · speechSynthesis ${typeof speechSynthesis !== 'undefined' ? 'yes' : 'no'}`)
 
 /** Whether a line is being said right now (for moving lips). */
 export const isSpeaking = () => (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
