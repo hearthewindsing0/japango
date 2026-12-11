@@ -419,7 +419,10 @@ export default function App() {
   useEffect(() => {
     if (import.meta.env.DEV) Object.assign(((window as unknown as { japango: object }).japango ??= {}), { ug })
   }, [ug])
-  useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted, credits: soundCredits })
+  // The character creator is a quiet studio: no street sound behind it. The
+  // city stays on the title (its turning view of Roppongi) and fades back in
+  // on the walk up the station stairs (arrive).
+  useAmbience({ map, focus, under, when, night: sky.night, rain: sky.rain, muted: muted || phase === 'create', credits: soundCredits })
   // Walking up to someone to talk (Space), which pauses listening in.
   const chatting = useChat((s) => !!s.chat)
   // Bring-your-own-AI settings (ai.ts), and finishing an OpenRouter sign-in
