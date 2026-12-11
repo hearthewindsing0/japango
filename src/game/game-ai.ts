@@ -3,6 +3,7 @@
 // for players who haven't brought their own AI (ai.ts). How many are left is a query, ['ai', 'allowance'];
 // each reply's answer brings the new count with it.
 
+import { voiceNote } from './speech'
 import { mutationOptions, queryOptions, useQuery } from '@tanstack/react-query'
 import { queryClient } from '../query/client'
 import { HttpError, getJson, sendJson } from '../query/http'
@@ -46,7 +47,7 @@ export class GameAiError extends Error {
 export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[], ctx: ReplyCtx, pay: boolean): Promise<Reply> {
   const body = { ...replyRequest(p, group, turns, ctx), player: playerId(), ...(pay && { pay: 'card' }) }
   const send = (turnstile?: string) =>
-    sendJson<{ reply: Reply; paid: number; allowance: AiAllowance }>('/api/ai/reply', { ...body, ...(turnstile && { turnstile }) }, 'POST', {
+    sendJson<{ reply: Reply; voiced?: string; paid: number; allowance: AiAllowance }>('/api/ai/reply', { ...body, ...(turnstile && { turnstile }) }, 'POST', {
       credentials: 'same-origin',
     })
   /** A Turnstile token, when free replies need the human check. */
@@ -69,6 +70,7 @@ export async function gameReply(p: LifePerson, group: LifePerson[], turns: Turn[
       got = await send(await check({ ...a.allowance, human: false }))
     }
     queryClient.setQueryData(allowanceQuery().queryKey, got.allowance)
+    voiceNote(`server voice: ${got.voiced ?? 'n/a'}`)
     // The card's balance changed.
     if (got.paid) void queryClient.invalidateQueries({ queryKey: ['card'] })
     return got.reply

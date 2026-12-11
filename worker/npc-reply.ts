@@ -114,23 +114,28 @@ const VOICED_PER_DAY = 1500
  * reply, but play a clip. Best effort: on any failure the reply still goes,
  * and the game falls back to the browser's voice.
  */
-async function voiceReply(env: AiEnv, day: string, voice: string | undefined, text: string) {
-  if (!env.ELEVENLABS_API_KEY || !env.DATA || !voice || !text) return false
+async function voiceReply(env: AiEnv, day: string, voice: string | undefined, text: string): Promise<string> {
+  if (!env.ELEVENLABS_API_KEY) return 'no ElevenLabs key'
+  if (!env.DATA) return 'no R2'
+  if (!voice || !text) return 'no voice'
   const key = elevenClipPath(voice, text)
   try {
-    if (await env.DATA.head(key)) return true
-    const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, string>>()) ?? {}
-    if (!cast[voice]) return false
-    if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return false
+    if (await env.DATA.head(key)) return 'ok'
+    const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, { id?: string } | string>>()) ?? {}
+    const entry = cast[voice]
+    const id = typeof entry === 'string' ? entry : entry?.id
+    if (!id) return `not cast: ${voice}`
+    if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return 'daily cap'
     const audio = await Promise.race([
-      elevenSpeak(env.ELEVENLABS_API_KEY, cast[voice], text),
+      elevenSpeak(env.ELEVENLABS_API_KEY, id, text),
       new Promise<never>((_, no) => setTimeout(() => no(new Error('timed out')), 8000)),
     ])
     await env.DATA.put(key, audio, { httpMetadata: { contentType: 'audio/mpeg' } })
-    return true
+    return 'ok'
   } catch (e) {
-    console.error('voicing a reply failed', e instanceof Error ? e.message : e)
-    return false
+    const msg = e instanceof Error ? e.message : String(e)
+    console.error('voicing a reply failed', msg)
+    return `failed: ${msg.slice(0, 80)}`
   }
 }
 

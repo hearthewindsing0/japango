@@ -163,6 +163,9 @@ const BASE = import.meta.env.BASE_URL
 /** Whether the street has its ElevenLabs voices (the cast file is there). */
 const elevenOn = () => queryClient.fetchQuery(elevenCastQuery()).catch(() => false)
 
+/** A line in the ?voicelog box, from elsewhere (game-ai.ts). */
+export const voiceNote = (msg: string) => voiceLog?.(msg)
+
 let playing: HTMLAudioElement | null = null
 let turn = 0
 
