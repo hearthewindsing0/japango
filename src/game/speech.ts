@@ -191,18 +191,62 @@ const media = typeof Audio !== 'undefined' ? new Audio() : null
 const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA'
 let unlocked = false
 
+/** Clips play through Web Audio, the way the city sounds do: on iPhones an
+ *  <audio> element told to play seconds after the tap is refused or stays
+ *  silent, but an AudioContext started inside a tap keeps playing. */
+let ctx: AudioContext | null = null
+let source: AudioBufferSourceNode | null = null
+const clips = new Map<string, Promise<AudioBuffer | null>>()
+
+/** A clip, decoded; null when there isn't one (a missing clip comes back as
+ *  the site's page, not audio). */
+function clip(url: string) {
+  let got = clips.get(url)
+  if (!got) {
+    got = fetch(url)
+      .then(async (r) => {
+        const type = r.headers.get('content-type') ?? ''
+        if (!r.ok || !/audio|mpeg|octet/.test(type)) {
+          voiceLog?.(`no clip (${r.status} ${type.split(';')[0]}) ${url.slice(-30)}`)
+          return null
+        }
+        return ctx!.decodeAudioData(await r.arrayBuffer())
+      })
+      .catch((e: unknown) => {
+        voiceLog?.(`clip failed ${e instanceof Error ? e.name : e} ${url.slice(-30)}`)
+        return null
+      })
+    clips.set(url, got)
+    if (clips.size > 60) clips.delete(clips.keys().next().value!)
+  }
+  return got
+}
+
 /** On the first tap or key: unlock sound for lines that come later. */
 export function unlockVoice() {
   if (unlocked) return
   unlocked = true
   voiceLog?.('unlock on tap')
+  if (!ctx && typeof AudioContext !== 'undefined') {
+    ctx = new AudioContext()
+    // A silent blip inside the tap, so iOS lets this context play later.
+    const b = ctx.createBufferSource()
+    b.buffer = ctx.createBuffer(1, 1, 22050)
+    b.connect(ctx.destination)
+    b.start()
+  }
   if (media && !playing) {
     media.src = SILENT
     media.play().catch(() => (unlocked = false))
   }
   // The browser voice too: a silent, empty line said inside the tap.
   if (typeof speechSynthesis !== 'undefined' && !speechSynthesis.speaking) {
-    const u = new SpeechSynthesisUtterance(' ')
+    // A real (if silent) word: iOS skips an empty one, and then doesn't
+    // count the tap as having unlocked the voice.
+    const u = new SpeechSynthesisUtterance('あ')
+    u.lang = 'ja-JP'
+    u.onstart = () => voiceLog?.('voice unlock started')
+    u.onend = () => voiceLog?.('voice unlock ended')
     u.volume = 0
     speechSynthesis.speak(u)
   }
@@ -219,7 +263,26 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
   hush()
   const mine = ++turn
   const voice = p ? voiceFor(p) : null
-  const play = (url: string) =>
+  const viaContext = async (url: string) => {
+    if (!ctx) return null
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {})
+    const buf = await clip(url)
+    if (!buf) return false
+    if (mine !== turn) return true
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.connect(ctx.destination)
+    src.onended = () => {
+      if (source === src) source = null
+      onEnd?.()
+    }
+    source = src
+    src.start()
+    voiceLog?.(`clip playing (web audio, ${ctx.state}) ${url.slice(-30)}`)
+    return true
+  }
+  const play = async (url: string) => (await viaContext(url)) ?? viaElement(url)
+  const viaElement = (url: string) =>
     new Promise<boolean>((resolve) => {
       if (mine !== turn) return resolve(true)
       const a = media ?? new Audio()
@@ -252,10 +315,19 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
 voiceLog?.(`voice log on · speechSynthesis ${typeof speechSynthesis !== 'undefined' ? 'yes' : 'no'}`)
 
 /** Whether a line is being said right now (for moving lips). */
-export const isSpeaking = () => (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
+export const isSpeaking = () => !!source || (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
 
 export const hush = () => {
   turn++
+  if (source) {
+    source.onended = null
+    try {
+      source.stop()
+    } catch {
+      /* already done */
+    }
+    source = null
+  }
   playing?.pause()
   playing = null
   // Only when something is being said: on iPhones a cancel() right before
