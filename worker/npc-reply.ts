@@ -75,6 +75,8 @@ import {
 import { sessionUser, type AuthEnv, type SessionUser } from './auth'
 import { refund, spend, userCard, type CardEnv } from './card'
 import { count, giveBack, minute, prune, take, tokyoDay, tokyoHour, tokyoWeek, type Counter } from './usage'
+import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
+import { elevenSpeak } from './elevenlabs'
 
 const EVER = 'ever'
 
@@ -95,6 +97,41 @@ export interface AiEnv extends CardEnv, AuthEnv, AbuseEnv {
   SITE_ORIGIN?: string
   /** Tests: a stand-in for api.anthropic.com. */
   ANTHROPIC_BASE_URL?: string
+  /** Voices live replies (voiceReply); without it they aren't voiced. */
+  ELEVENLABS_API_KEY?: string
+  /** The game's data: the voice cast, and where voiced replies are kept. */
+  DATA?: R2Bucket
+}
+
+/** Live replies voiced a day, for everyone together: caps ElevenLabs
+ *  credits (~40 characters a reply). */
+const VOICED_PER_DAY = 1500
+
+/**
+ * Voices a live reply in the person's ElevenLabs voice and keeps it in R2
+ * where the game looks for clips (elevenClipPath), before the reply goes
+ * back: iPhones won't start the browser's own voice after the wait for a
+ * reply, but play a clip. Best effort: on any failure the reply still goes,
+ * and the game falls back to the browser's voice.
+ */
+async function voiceReply(env: AiEnv, day: string, voice: string | undefined, text: string) {
+  if (!env.ELEVENLABS_API_KEY || !env.DATA || !voice || !text) return false
+  const key = elevenClipPath(voice, text)
+  try {
+    if (await env.DATA.head(key)) return true
+    const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, string>>()) ?? {}
+    if (!cast[voice]) return false
+    if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return false
+    const audio = await Promise.race([
+      elevenSpeak(env.ELEVENLABS_API_KEY, cast[voice], text),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error('timed out')), 8000)),
+    ])
+    await env.DATA.put(key, audio, { httpMetadata: { contentType: 'audio/mpeg' } })
+    return true
+  } catch (e) {
+    console.error('voicing a reply failed', e instanceof Error ? e.message : e)
+    return false
+  }
 }
 
 const json = (body: unknown, status = 200) =>
@@ -141,6 +178,7 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
     occupation: str(p.occupation, 60),
     personality: str(p.personality, 300),
     mood: str(p.mood, 120),
+    voice: typeof p.voice === 'string' && Object.hasOwn(VOICES, p.voice) ? p.voice : undefined,
     style: cleanStyle(p.style),
     approach:
       a && typeof a === 'object'
@@ -444,7 +482,8 @@ export async function npcReply(req: Request, env: AiEnv, url: URL, ctx?: Executi
   }
   try {
     const reply = parseReply(text)
-    return withPass(json({ reply, paid: paid?.yen ?? 0, allowance: await allowance(env, req, a) }))
+    const voiced = await voiceReply(env, a.day, r.person.voice, reply.ja)
+    return withPass(json({ reply, voiced, paid: paid?.yen ?? 0, allowance: await allowance(env, req, a) }))
   } catch {
     // The AI answered, but not with a reply: usually someone writing the
     // person's details or their lines to push it off its job. That reply

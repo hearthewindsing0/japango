@@ -17,6 +17,7 @@ import { englishOf } from './english'
 import type { LifePerson } from './life'
 import { chatMessages, parseReply, persona, type Reply, type ReplyRequest, type StoryBrief, type Turn } from './npc-prompt'
 import { listenerFrom, styleOf } from './speech-style'
+import { voiceFor } from './voices'
 import { useTalkSettings } from '../state/talk'
 
 export type { Reply, Turn } from './npc-prompt'
@@ -42,6 +43,7 @@ export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], 
       occupation,
       personality,
       mood,
+      voice: voiceFor(p),
       style: styleOf(p),
       approach: a && { openness: a.openness, register: a.register, topics: a.topics, knows: a.knows, avoids: a.avoids, ...englishOf(p) },
     },

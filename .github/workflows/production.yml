@@ -38,6 +38,8 @@ jobs:
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       # Live AI replies on the game's key (worker/npc-reply.ts).
       ANTHROPIC_WORKER_KEY: ${{ secrets.ANTHROPIC_WORKER_KEY }}
+      # Voices live AI replies (worker/npc-reply.ts), so iPhones hear them.
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       # Human check + abuse alerts (worker/abuse.ts).
       TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
@@ -99,14 +101,14 @@ jobs:
         # redirects to the new address (wrangler.redirect.toml).
         run: bunx wrangler deploy -c wrangler.redirect.toml
       - name: Take retired secrets off the Worker
-        # The invite gate and live ElevenLabs voice are gone; their keys
-        # come off the Worker so nothing could use them. (The ElevenLabs
-        # repository secret stays: the Voice lines workflow uses it to make
-        # the clips ahead of time.) ANTHROPIC_API_KEY is back, for the free
-        # AI replies, and is set by the next step.
+        # The invite gate is gone; its key comes off the Worker so nothing
+        # could use it. ELEVENLABS_API_KEY is back (live replies are voiced
+        # on the server: iPhones won't start the browser's own voice) and
+        # ANTHROPIC_API_KEY too, for the free AI replies; the next step sets
+        # both.
         run: |
           have=$(bunx wrangler secret list --env "" --format json 2>/dev/null || echo '[]')
-          for s in INVITE_CODES ELEVENLABS_API_KEY; do
+          for s in INVITE_CODES; do
             if echo "$have" | grep -q "\"$s\""; then echo "Removing $s"; echo y | bunx wrangler secret delete "$s" --env "" || true; fi
           done
       - name: Give the Worker its secrets

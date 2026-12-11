@@ -17,6 +17,8 @@ export interface NpcProfile {
   occupation: string
   personality: string
   mood: string
+  /** Their voice (voices.ts VOICES), so the server can voice live replies. */
+  voice?: string
   /** How they talk (speech-style.ts styleOf). */
   style?: SpeechStyle
   approach?: {
