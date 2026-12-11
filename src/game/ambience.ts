@@ -48,6 +48,8 @@ interface Inputs {
   night: number
   rain: number
   muted: boolean
+  /** In a conversation or listening in: the street fades to almost nothing. */
+  duck: boolean
   credits: Partial<Record<Kind, SoundCredit>>
 }
 
@@ -255,7 +257,7 @@ export function useAmbience(inputs: Inputs) {
 
     const update = () => {
       if (!ctx || !master) return
-      const { focus, when, night, rain, muted, under } = live.current
+      const { focus, when, night, rain, muted, under, duck } = live.current
       const { month } = when
       const { x, y } = focus.current
       const day = 1 - night
@@ -291,7 +293,7 @@ export function useAmbience(inputs: Inputs) {
         if (quiet && !el.paused) el.pause()
         else if (!quiet && el.paused) el.play().catch(() => {})
       }
-      master.gain.setTargetAtTime(muted || document.hidden ? 0 : 0.8, t, muted ? 0.05 : 0.4)
+      master.gain.setTargetAtTime(muted || document.hidden ? 0 : duck ? 0.05 : 0.8, t, muted ? 0.05 : duck ? 0.5 : 0.8)
     }
 
     // Stop using the speakers (and the CPU) while the tab is hidden.
