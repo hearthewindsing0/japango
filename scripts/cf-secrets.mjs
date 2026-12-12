@@ -43,6 +43,10 @@ const FROM = {
   // Staging and previews take their own key (STAGING_ANTHROPIC_WORKER_KEY,
   // ideally from a workspace with a low spend limit), never the live one.
   ANTHROPIC_API_KEY: staging ? 'STAGING_ANTHROPIC_WORKER_KEY' : 'ANTHROPIC_WORKER_KEY',
+  // Voicing live AI replies (worker/npc-reply.ts): iPhones won't start the
+  // browser's own voice after the wait for a reply, so the server makes the
+  // clip. The same key the Voice lines workflow uses.
+  ELEVENLABS_API_KEY: 'ELEVENLABS_API_KEY',
   // The human check in front of free AI replies and email links, and where
   // abuse alerts go (worker/abuse.ts). Both Turnstile keys or neither.
   TURNSTILE_SITE_KEY: 'TURNSTILE_SITE_KEY',

@@ -100,6 +100,8 @@ export interface Chat {
   heard: Heard | null
   thinking: boolean
   error: string | null
+  /** What they said when the reply failed, to say again with one tap. */
+  retry?: string
   /** How this meeting is going (bonds.ts): summed tone of your turns, and
    *  what they picked up about you. */
   warmth: number
@@ -374,7 +376,11 @@ export function Approach({
           return
         }
         const msg = e instanceof Error ? e.message : String(e)
-        setChat((now) => (now ? { ...now, thinking: false, error: msg } : now))
+        // No answer, so the line wasn't said: take it back out of the talk.
+        // Left in, the screen showed it under their previous answer (as if
+        // that answered it), and the next reply answered it instead of the
+        // newest line: the talk ran one step behind.
+        setChat((now) => (now && now.person.id === c.person.id ? { ...now, log: c.log, heard: c.heard, thinking: false, error: msg, retry: ja } : now))
       }
       return
     }
@@ -579,7 +585,14 @@ export function Approach({
           </span>
         </button>
       )}
-      {chat.error && <div className="corner-sm bg-shu px-3 py-1.5 text-sm text-white">{chat.error}</div>}
+      {chat.error &&
+        (chat.retry && !chat.thinking ? (
+          <button type="button" onClick={() => void say(chat.retry!)} className="corner-sm bg-shu px-3 py-1.5 text-left text-sm text-white" title="Say it again">
+            {chat.error} <span className="font-bold underline">Say 「{chat.retry}」 again</span>
+          </button>
+        ) : (
+          <div className="corner-sm bg-shu px-3 py-1.5 text-sm text-white">{chat.error}</div>
+        ))}
       {out && !bye && !ai && allowance && (
         <OutOfFree
           out={out}

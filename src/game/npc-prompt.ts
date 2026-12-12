@@ -17,6 +17,8 @@ export interface NpcProfile {
   occupation: string
   personality: string
   mood: string
+  /** Their voice (voices.ts VOICES), so the server can voice live replies. */
+  voice?: string
   /** How they talk (speech-style.ts styleOf). */
   style?: SpeechStyle
   approach?: {
@@ -186,10 +188,42 @@ export function chatMessages(turns: Turn[]) {
   return recent.map((t) => ({ role: t.who === 'player' ? ('user' as const) : ('assistant' as const), content: t.ja }))
 }
 
-export function parseReply(text: string): Reply {
+/** The reply's shape as a JSON schema, so the API can hold the model to it
+ *  (structured outputs). Without it, after a turn or two the model copies
+ *  the history (their earlier lines are plain Japanese) and answers in plain
+ *  text, which parseReply can't read: the player saw "They didn't catch
+ *  that" on every other line. */
+export function replySchema(story?: StoryBrief) {
+  const s = { type: 'string' }
+  const properties: Record<string, unknown> = {
+    ja: s,
+    en: s,
+    heard_en: s,
+    heard_register: { type: 'string', enum: ['keigo', 'polite', 'casual', 'rough'] },
+    tip: s,
+    end: { type: 'boolean' },
+    tone: { type: 'string', enum: ['warm', 'neutral', 'cold', 'rude'] },
+    facts: { type: 'array', items: s },
+    suggest: s,
+  }
+  if (story?.endings.length) properties.ending = s
+  return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false }
+}
+
+/** Their reply, from the model's answer. `lenient` (the player's own AI,
+ *  which may not hold to JSON): a plain-text answer is taken as what they
+ *  say, rather than lost. */
+export function parseReply(text: string, lenient = false): Reply {
   const s = text.indexOf('{')
   const e = text.lastIndexOf('}')
-  const j = JSON.parse(s >= 0 && e > s ? text.slice(s, e + 1) : text) as Record<string, unknown>
+  let j: Record<string, unknown>
+  try {
+    j = JSON.parse(s >= 0 && e > s ? text.slice(s, e + 1) : text) as Record<string, unknown>
+  } catch (err) {
+    const plain = text.trim()
+    if (!lenient || !plain || s >= 0) throw err
+    j = { ja: plain.slice(0, 200) }
+  }
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const ja = str(j.ja)
   if (!ja) throw new Error('empty reply')

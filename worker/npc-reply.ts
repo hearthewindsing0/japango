@@ -49,7 +49,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { FREE_ACCOUNT, FREE_GUEST, FREE_PER_IP, PER_MINUTE, type AiAllowance } from '../src/game/free-ai'
 import { ENGLISH_TEXT, FOREIGNERS_TEXT, type English, type Foreigners } from '../src/game/english'
-import { chatMessages, parseReply, persona, type NpcProfile, type ReplyRequest, type Turn } from '../src/game/npc-prompt'
+import { chatMessages, parseReply, persona, replySchema, type NpcProfile, type ReplyRequest, type Turn } from '../src/game/npc-prompt'
 import { AI_REPLY_YEN } from '../src/game/shop'
 import { DIALECTS, LISTENERS, REGISTERS, type Listener, type Register, type SpeechStyle } from '../src/game/speech-style'
 import {
@@ -75,13 +75,16 @@ import {
 import { sessionUser, type AuthEnv, type SessionUser } from './auth'
 import { refund, spend, userCard, type CardEnv } from './card'
 import { count, giveBack, minute, prune, take, tokyoDay, tokyoHour, tokyoWeek, type Counter } from './usage'
+import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
+import { elevenSpeak } from './elevenlabs'
 
 const EVER = 'ever'
 
 /** Small, quick and cheap is right for one or two spoken sentences. */
 export const MODEL = 'claude-haiku-5-5'
-/** The reply's JSON is ~150-250 tokens; this leaves room, and caps cost. */
-const MAX_TOKENS = 400
+/** The reply's JSON is ~150-300 tokens (Japanese, a tip, facts); this
+ *  leaves room so it's never cut off mid-JSON, and still caps cost. */
+const MAX_TOKENS = 800
 /** Free replies a day for everyone together, when the var isn't set
  *  (~$5 at ~$0.0005 a reply). */
 const DEFAULT_DAILY = 10000
@@ -94,6 +97,46 @@ export interface AiEnv extends CardEnv, AuthEnv, AbuseEnv {
   SITE_ORIGIN?: string
   /** Tests: a stand-in for api.anthropic.com. */
   ANTHROPIC_BASE_URL?: string
+  /** Voices live replies (voiceReply); without it they aren't voiced. */
+  ELEVENLABS_API_KEY?: string
+  /** The game's data: the voice cast, and where voiced replies are kept. */
+  DATA?: R2Bucket
+}
+
+/** Live replies voiced a day, for everyone together: caps ElevenLabs
+ *  credits (~40 characters a reply). */
+const VOICED_PER_DAY = 1500
+
+/**
+ * Voices a live reply in the person's ElevenLabs voice and keeps it in R2
+ * where the game looks for clips (elevenClipPath), before the reply goes
+ * back: iPhones won't start the browser's own voice after the wait for a
+ * reply, but play a clip. Best effort: on any failure the reply still goes,
+ * and the game falls back to the browser's voice.
+ */
+async function voiceReply(env: AiEnv, day: string, voice: string | undefined, text: string): Promise<string> {
+  if (!env.ELEVENLABS_API_KEY) return 'no ElevenLabs key'
+  if (!env.DATA) return 'no R2'
+  if (!voice || !text) return 'no voice'
+  const key = elevenClipPath(voice, text)
+  try {
+    if (await env.DATA.head(key)) return 'ok'
+    const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, { id?: string } | string>>()) ?? {}
+    const entry = cast[voice]
+    const id = typeof entry === 'string' ? entry : entry?.id
+    if (!id) return `not cast: ${voice}`
+    if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return 'daily cap'
+    const audio = await Promise.race([
+      elevenSpeak(env.ELEVENLABS_API_KEY, id, text),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error('timed out')), 8000)),
+    ])
+    await env.DATA.put(key, audio, { httpMetadata: { contentType: 'audio/mpeg' } })
+    return 'ok'
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    console.error('voicing a reply failed', msg)
+    return `failed: ${msg.slice(0, 80)}`
+  }
 }
 
 const json = (body: unknown, status = 200) =>
@@ -140,6 +183,7 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
     occupation: str(p.occupation, 60),
     personality: str(p.personality, 300),
     mood: str(p.mood, 120),
+    voice: typeof p.voice === 'string' && Object.hasOwn(VOICES, p.voice) ? p.voice : undefined,
     style: cleanStyle(p.style),
     approach:
       a && typeof a === 'object'
@@ -340,7 +384,11 @@ async function ask(env: AiEnv, r: ReplyRequest) {
     thinking: { type: 'disabled' },
     system: persona(r),
     messages: chatMessages(r.turns),
+    // Always the reply's JSON, however the history reads (replySchema).
+    output_config: { format: { type: 'json_schema', schema: replySchema(r.story) } },
   })
+  // Cut off mid-JSON: our limit, not their fault (nothing used, not abuse).
+  if (res.stop_reason === 'max_tokens') throw new Error('reply cut off at max_tokens')
   const text = res.content.find((c) => c.type === 'text')
   return text?.type === 'text' ? text.text : ''
 }
@@ -439,7 +487,8 @@ export async function npcReply(req: Request, env: AiEnv, url: URL, ctx?: Executi
   }
   try {
     const reply = parseReply(text)
-    return withPass(json({ reply, paid: paid?.yen ?? 0, allowance: await allowance(env, req, a) }))
+    const voiced = await voiceReply(env, a.day, r.person.voice, reply.ja)
+    return withPass(json({ reply, voiced, paid: paid?.yen ?? 0, allowance: await allowance(env, req, a) }))
   } catch {
     // The AI answered, but not with a reply: usually someone writing the
     // person's details or their lines to push it off its job. That reply

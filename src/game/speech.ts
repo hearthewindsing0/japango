@@ -118,6 +118,8 @@ const pickVoice = () => {
 }
 if (typeof speechSynthesis !== 'undefined') speechSynthesis.addEventListener?.('voiceschanged', () => (jaVoice = undefined))
 
+const said = new Set<SpeechSynthesisUtterance>()
+
 /** The browser's own voice: the last resort, pitched to roughly fit. */
 function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   if (typeof speechSynthesis === 'undefined') return onEnd?.()
@@ -130,38 +132,179 @@ function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   const age = p?.age ?? 35
   u.pitch = Math.min(2, Math.max(0.1, (female ? 1.25 : 0.75) + (age < 25 ? 0.15 : age > 60 ? -0.15 : 0)))
   u.rate = age > 60 ? 0.9 : age < 25 ? 1.1 : 1
-  if (onEnd) {
-    u.onend = () => onEnd()
-    u.onerror = () => onEnd()
+  const all = speechSynthesis.getVoices()
+  voiceLog?.(`system voice: ${v?.name ?? 'none'} (${all.filter((x) => x.lang.startsWith('ja')).length} ja of ${all.length}) "${text.slice(0, 12)}"`)
+  u.onstart = () => voiceLog?.('system voice started')
+  u.onend = () => {
+    voiceLog?.('system voice ended')
+    onEnd?.()
   }
+  u.onerror = (e) => {
+    voiceLog?.(`system voice error ${e.error}`)
+    onEnd?.()
+  }
+  // Kept until it's said: Safari can drop an utterance nothing points to.
+  said.add(u)
+  u.addEventListener('end', () => said.delete(u))
+  u.addEventListener('error', () => said.delete(u))
+  // A clip that failed holds the audio element: let it go, so the voice
+  // isn't talking over (or under) a dead player.
+  if (media && playing === media) {
+    media.removeAttribute('src')
+    media.load()
+    playing = null
+  }
+  if (speechSynthesis.paused) speechSynthesis.resume()
   speechSynthesis.speak(u)
+  if (voiceLog) setTimeout(() => voiceLog(`system voice state: speaking ${speechSynthesis.speaking} pending ${speechSynthesis.pending} paused ${speechSynthesis.paused}`), 1500)
 }
 
 const BASE = import.meta.env.BASE_URL
 /** Whether the street has its ElevenLabs voices (the cast file is there). */
 const elevenOn = () => queryClient.fetchQuery(elevenCastQuery()).catch(() => false)
 
+/** A line in the ?voicelog box, from elsewhere (game-ai.ts). */
+export const voiceNote = (msg: string) => voiceLog?.(msg)
+
 let playing: HTMLAudioElement | null = null
 let turn = 0
+
+/** ?voicelog: what each line tried and what happened, on screen (for
+ *  phones, which have no console to read). */
+const voiceLog =
+  typeof location !== 'undefined' && new URLSearchParams(location.search).has('voicelog')
+    ? (() => {
+        const box = document.createElement('pre')
+        box.style.cssText = 'position:fixed;left:4px;top:4px;z-index:99999;max-width:96vw;max-height:40vh;overflow:auto;margin:0;padding:4px 6px;font:11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.75);pointer-events:none;white-space:pre-wrap'
+        const lines: string[] = []
+        return (msg: string) => {
+          if (!box.isConnected) document.body.appendChild(box)
+          lines.push(`${new Date().toISOString().slice(14, 21)} ${msg}`)
+          box.textContent = lines.slice(-18).join('\n')
+        }
+      })()
+    : null
+
+/** One audio element for every line. iPhones only let a page play sound
+ *  that a tap started: a fresh \`new Audio()\` after waiting seconds for a
+ *  reply is refused (and the browser voice stays silent too). An element
+ *  that played once inside a tap may play again later, so this one is
+ *  unlocked on the first tap (unlockVoice) and reused. */
+const media = typeof Audio !== 'undefined' ? new Audio() : null
+const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA'
+let unlocked = false
+
+/** Clips play through Web Audio, the way the city sounds do: on iPhones an
+ *  <audio> element told to play seconds after the tap is refused or stays
+ *  silent, but an AudioContext started inside a tap keeps playing. */
+let ctx: AudioContext | null = null
+let source: AudioBufferSourceNode | null = null
+const clips = new Map<string, Promise<AudioBuffer | null>>()
+
+/** A clip, decoded; null when there isn't one (a missing clip comes back as
+ *  the site's page, not audio). */
+function clip(url: string) {
+  let got = clips.get(url)
+  if (!got) {
+    got = fetch(url)
+      .then(async (r) => {
+        const type = r.headers.get('content-type') ?? ''
+        if (!r.ok || !/audio|mpeg|octet/.test(type)) {
+          voiceLog?.(`no clip (${r.status} ${type.split(';')[0]}) ${url.slice(-30)}`)
+          return null
+        }
+        return ctx!.decodeAudioData(await r.arrayBuffer())
+      })
+      .catch((e: unknown) => {
+        voiceLog?.(`clip failed ${e instanceof Error ? e.name : e} ${url.slice(-30)}`)
+        return null
+      })
+    clips.set(url, got)
+    if (clips.size > 60) clips.delete(clips.keys().next().value!)
+  }
+  return got
+}
+
+/** On the first tap or key: unlock sound for lines that come later. */
+export function unlockVoice() {
+  if (unlocked) return
+  unlocked = true
+  voiceLog?.('unlock on tap')
+  if (!ctx && typeof AudioContext !== 'undefined') {
+    ctx = new AudioContext()
+    // A silent blip inside the tap, so iOS lets this context play later.
+    const b = ctx.createBufferSource()
+    b.buffer = ctx.createBuffer(1, 1, 22050)
+    b.connect(ctx.destination)
+    b.start()
+  }
+  if (media && !playing) {
+    media.src = SILENT
+    media.play().catch(() => (unlocked = false))
+  }
+  // The browser voice too: a silent, empty line said inside the tap.
+  if (typeof speechSynthesis !== 'undefined' && !speechSynthesis.speaking) {
+    // A real (if silent) word: iOS skips an empty one, and then doesn't
+    // count the tap as having unlocked the voice.
+    const u = new SpeechSynthesisUtterance('あ')
+    u.lang = 'ja-JP'
+    u.onstart = () => voiceLog?.('voice unlock started')
+    u.onend = () => voiceLog?.('voice unlock ended')
+    u.volume = 0
+    speechSynthesis.speak(u)
+  }
+}
+if (typeof window !== 'undefined')
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlockVoice, { capture: true, passive: true })
 
 /**
  * Say a line out loud in the person's voice: their ElevenLabs clip (made
  * ahead of time), else their VOICEVOX clip, else the browser's own voice.
  */
 export async function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
+  voiceLog?.(`speak "${text.slice(0, 12)}" ${p ? voiceFor(p) : 'no voice'}`)
   hush()
   const mine = ++turn
   const voice = p ? voiceFor(p) : null
-  const play = (url: string) =>
+  const viaContext = async (url: string) => {
+    if (!ctx) return null
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {})
+    const buf = await clip(url)
+    if (!buf) return false
+    if (mine !== turn) return true
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.connect(ctx.destination)
+    src.onended = () => {
+      if (source === src) source = null
+      onEnd?.()
+    }
+    source = src
+    src.start()
+    voiceLog?.(`clip playing (web audio, ${ctx.state}) ${url.slice(-30)}`)
+    return true
+  }
+  const play = async (url: string) => (await viaContext(url)) ?? viaElement(url)
+  const viaElement = (url: string) =>
     new Promise<boolean>((resolve) => {
       if (mine !== turn) return resolve(true)
-      const a = new Audio(url)
+      const a = media ?? new Audio()
       playing = a
       a.onended = () => onEnd?.()
-      a.onerror = () => resolve(false)
+      a.onerror = () => {
+        voiceLog?.(`clip error ${a.error?.code ?? '?'} ${url.slice(-40)}`)
+        resolve(false)
+      }
+      a.src = url
       a.play().then(
-        () => resolve(true),
-        () => resolve(false),
+        () => {
+          voiceLog?.(`clip playing ${url.slice(-40)}`)
+          resolve(true)
+        },
+        (e: unknown) => {
+          voiceLog?.(`clip refused ${e instanceof Error ? e.name : e} ${url.slice(-40)}`)
+          resolve(false)
+        },
       )
     })
   if (voice) {
@@ -172,13 +315,25 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
   }
   if (mine === turn) systemVoice(text, p, onEnd)
 }
+voiceLog?.(`voice log on · speechSynthesis ${typeof speechSynthesis !== 'undefined' ? 'yes' : 'no'}`)
 
 /** Whether a line is being said right now (for moving lips). */
-export const isSpeaking = () => (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
+export const isSpeaking = () => !!source || (!!playing && !playing.paused && !playing.ended) || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)
 
 export const hush = () => {
   turn++
+  if (source) {
+    source.onended = null
+    try {
+      source.stop()
+    } catch {
+      /* already done */
+    }
+    source = null
+  }
   playing?.pause()
   playing = null
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+  // Only when something is being said: on iPhones a cancel() right before
+  // the next speak() can leave the voice stuck, silent.
+  if (typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel()
 }
