@@ -7,15 +7,25 @@
 // voices a line that already has a clip (the game said it before), one of
 // the few "Huh?" lines, or an easier line the reply endpoint signed. Voiced
 // lines count against the same daily cap as live replies.
+//
+// &me=1: the player's own line (what they picked or typed), in their
+// character's voice. Any short text, so it has caps of its own: a few a
+// minute and PLAYER_PER_NETWORK a day per network, PLAYER_PER_DAY for
+// everyone, so it can never use up the street's voices.
 
 import { HUH_PREFACES, SLOW_SPEED, slowClipPath } from '../src/game/huh'
 import { VOICES, clipPath, elevenClipPath } from '../src/game/voices'
 import { elevenSpeak, MAX_CHARS } from './elevenlabs'
 import { castId, VOICED_PER_DAY, type AiEnv } from './npc-reply'
 import { minute, take, tokyoDay } from './usage'
+import { networkOf } from './abuse'
 
 /** Lines one network may have voiced a minute (cached ones are free). */
 const PER_MINUTE = 12
+/** The player's own lines voiced a day: per network, and for everyone. */
+const PLAYER_PER_NETWORK = 80
+const PLAYER_PER_DAY = 1000
+const PLAYER_CHARS = 120
 
 const enc = new TextEncoder()
 
@@ -54,18 +64,24 @@ export async function say(req: Request, env: AiEnv, url: URL): Promise<Response>
   const text = (url.searchParams.get('t') ?? '').trim()
   const slow = url.searchParams.get('slow') === '1'
   const sig = url.searchParams.get('sig') ?? ''
-  if (!Object.hasOwn(VOICES, voice) || !text || text.length > MAX_CHARS) return notFound('bad line')
+  const me = url.searchParams.get('me') === '1'
+  if (!Object.hasOwn(VOICES, voice) || !text || text.length > (me ? PLAYER_CHARS : MAX_CHARS)) return notFound('bad line')
   if (!env.DATA) return notFound('no R2')
   const key = slow ? slowClipPath(voice, text) : elevenClipPath(voice, text)
   const kept = await env.DATA.get(key)
   if (kept) return audio(kept.body)
   if (!env.ELEVENLABS_API_KEY) return notFound('no ElevenLabs key')
-  if (!(await mayVoice(env, voice, text, sig))) return notFound('not a line the game said')
-  const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
+  if (!me && !(await mayVoice(env, voice, text, sig))) return notFound('not a line the game said')
+  // A /64 for IPv6, so one home can't dodge it by changing address.
+  const ip = networkOf(req).narrow
   if (!(await take(env.DB, minute(), `say:${ip}`, PER_MINUTE))) return notFound('slow down')
   const id = await castId(env.DATA, voice)
   if (!id) return notFound('not cast')
-  if (!(await take(env.DB, tokyoDay(), 'ai:voice', VOICED_PER_DAY))) return notFound('daily cap')
+  const day = tokyoDay()
+  if (me) {
+    if (!(await take(env.DB, day, `say:me:${ip}`, PLAYER_PER_NETWORK))) return notFound('daily cap')
+    if (!(await take(env.DB, day, 'ai:voice:me', PLAYER_PER_DAY))) return notFound('daily cap')
+  } else if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return notFound('daily cap')
   try {
     const mp3 = await elevenSpeak(env.ELEVENLABS_API_KEY, id, text, undefined, slow ? SLOW_SPEED : undefined)
     await env.DATA.put(key, mp3, { httpMetadata: { contentType: 'audio/mpeg' } })

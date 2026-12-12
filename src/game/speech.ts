@@ -264,6 +264,8 @@ export interface SayHow {
   huh?: boolean
   slow?: boolean
   sig?: string
+  /** The player's own line (what they picked or typed), in their voice. */
+  me?: boolean
 }
 
 /**
@@ -317,7 +319,7 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
       )
     })
   if (voice && how.huh && (await elevenOn())) {
-    const q = new URLSearchParams({ v: voice, t: text, ...(how.slow && { slow: '1' }), ...(how.sig && { sig: how.sig }) })
+    const q = new URLSearchParams({ v: voice, t: text, ...(how.slow && { slow: '1' }), ...(how.sig && { sig: how.sig }), ...(how.me && { me: '1' }) })
     if (await play(`${BASE}api/voice/say?${q}`)) return
     // No slow clip: the browser's voice, slowly, rather than the usual pace.
     if (how.slow) {

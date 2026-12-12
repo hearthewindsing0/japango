@@ -78,6 +78,7 @@ import { count, giveBack, minute, prune, take, tokyoDay, tokyoHour, tokyoWeek, t
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
 import { elevenSpeak } from './elevenlabs'
 import { signLine } from './say'
+import { SLOW_SPEED, slowClipPath } from '../src/game/huh'
 
 const EVER = 'ever'
 
@@ -122,18 +123,19 @@ export async function castId(data: R2Bucket, voice: string) {
  * reply, but play a clip. Best effort: on any failure the reply still goes,
  * and the game falls back to the browser's voice.
  */
-async function voiceReply(env: AiEnv, day: string, voice: string | undefined, text: string): Promise<string> {
+async function voiceReply(env: AiEnv, day: string, voice: string | undefined, text: string, slow = false): Promise<string> {
   if (!env.ELEVENLABS_API_KEY) return 'no ElevenLabs key'
   if (!env.DATA) return 'no R2'
   if (!voice || !text) return 'no voice'
-  const key = elevenClipPath(voice, text)
+  // After "Huh?", said slowly, where the game will look for it (say.ts).
+  const key = slow ? slowClipPath(voice, text) : elevenClipPath(voice, text)
   try {
     if (await env.DATA.head(key)) return 'ok'
     const id = await castId(env.DATA, voice)
     if (!id) return `not cast: ${voice}`
     if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return 'daily cap'
     const audio = await Promise.race([
-      elevenSpeak(env.ELEVENLABS_API_KEY, id, text),
+      elevenSpeak(env.ELEVENLABS_API_KEY, id, text, undefined, slow ? SLOW_SPEED : undefined),
       new Promise<never>((_, no) => setTimeout(() => no(new Error('timed out')), 8000)),
     ])
     await env.DATA.put(key, audio, { httpMetadata: { contentType: 'audio/mpeg' } })
@@ -241,7 +243,7 @@ export function cleanRequest(body: unknown): ReplyRequest | null {
             .filter((e) => /^[a-z0-9-]+$/.test(e.key) && e.when),
         }
       : undefined
-  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined, bond, story }
+  return { person, others, turns, place: str(b?.place, 40) || 'Roppongi', time: str(b?.time, 60), player: str(b?.player, 30) || undefined, bond, story, simple: b?.simple === true }
 }
 
 const daily = (env: AiEnv) => {
@@ -495,7 +497,7 @@ export async function npcReply(req: Request, env: AiEnv, url: URL, ctx?: Executi
     const reply = parseReply(text)
     // Signed, so "Huh?" can have it voiced later, only if asked (say.ts).
     if (reply.easy) reply.easySig = await signLine(env, reply.easy)
-    const voiced = await voiceReply(env, a.day, r.person.voice, reply.ja)
+    const voiced = await voiceReply(env, a.day, r.person.voice, reply.ja, r.simple)
     return withPass(json({ reply, voiced, paid: paid?.yen ?? 0, allowance: await allowance(env, req, a) }))
   } catch {
     // The AI answered, but not with a reply: usually someone writing the

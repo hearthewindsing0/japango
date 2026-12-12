@@ -20,6 +20,9 @@ import { expressionFor } from './people3d/expressions'
 import { chatFace } from './people3d/mode'
 import { hush, speak, useListen } from './speech'
 import { HUH_ASK, HUH_PREFACE } from './huh'
+import { loadAvatar } from './avatar'
+import { voiceFor } from './voices'
+import { playerId } from '../state/player'
 import { toRomaji } from './romaji'
 import { usePrefs } from '../state/prefs'
 import { useBag } from '../state/bag'
@@ -127,6 +130,11 @@ export interface Chat {
   huh?: { of: string; n: number }
   /** An easier way to say their latest line (`of`), from a live reply. */
   easy?: { of: string; ja: string; en: string; romaji?: string; sig?: string }
+  /** The player has said "Huh?" in this chat: from then on they keep it
+   *  simple, say everything slowly, and the replies show romaji and English. */
+  slow?: boolean
+  /** Things the player could say next, from the latest live reply. */
+  replies?: { ja: string; en: string; romaji: string }[]
   /** A story beat being played (story/engine.ts): which, and where in its
    *  talk you are, with the sum of your choices' tone so far. */
   story?: { arc: string; beat: string; node: string; tone: number }
@@ -266,6 +274,7 @@ export function huh(muted = false) {
   const again = easy?.ja ?? c.line.ja
   setChat({
     ...c,
+    slow: true,
     huh: { of: c.line.ja, n: 1 },
     log: [...c.log, { who: 'player', ja: HUH_ASK.ja }, { who: 'npc', ja: `${pre.ja}${again}` }],
     heard: { ja: HUH_ASK.ja, en: HUH_ASK.en },
@@ -273,11 +282,31 @@ export function huh(muted = false) {
   })
   if (muted) return
   const p = c.person
-  speak(pre.ja, p, () => {
-    // Still on that line (they haven't moved on, or left).
+  // Still on that line (they haven't moved on, or left).
+  const still = () => {
     const now = useChat.getState().chat
-    if (now?.person.id === p.id && now.line.ja === c.line.ja) void speak(again, p, undefined, { huh: true, slow: true, sig: easy?.sig })
-  }, { huh: true })
+    return now?.person.id === p.id && now.line.ja === c.line.ja
+  }
+  void sayAsPlayer(HUH_ASK.ja).then(() => {
+    if (still()) void speak(pre.ja, p, () => still() && void speak(again, p, undefined, { huh: true, slow: true, sig: easy?.sig }), { huh: true })
+  })
+}
+
+/** The player's line being said, so their answer waits for it. */
+let playerTalk: Promise<void> = Promise.resolve()
+
+/** Says the player's line in their character's voice (what they picked or
+ *  typed; not what they said into the mic, which they just heard). */
+function sayAsPlayer(ja: string) {
+  const woman = loadAvatar()?.gender === 'woman'
+  const me = { id: `player:${playerId() ?? ''}`, gender: woman ? 'female' : 'male', age: 27 }
+  const who = { ...me, voice: voiceFor(me) } as unknown as LifePerson
+  playerTalk = new Promise<void>((done) => {
+    void speak(ja, who, () => done(), { huh: true, me: true })
+    // Never hold their answer up for long.
+    window.setTimeout(done, 6000)
+  })
+  return playerTalk
 }
 
 export function Approach({
@@ -370,9 +399,10 @@ export function Approach({
   }
 
   /** The player says something: out loud, typed, or a stock reply. */
-  const say = async (ja: string, stock?: Step) => {
+  const say = async (ja: string, stock?: Step, spoken = false) => {
     const c = useChat.getState().chat
     if (!c || c.thinking || !ja.trim()) return
+    if (!spoken && !muted) void sayAsPlayer(ja)
     const log: Turn[] = [...c.log, { who: 'player', ja }]
     const turn = c.turn + 1
     // Swapping numbers is the game's call, not the AI's (numberAnswer).
@@ -386,7 +416,7 @@ export function Approach({
       const intent = stock ?? matchIntent(ja)
       const step: Step = intent ?? 'again'
       const line = lineFor(now.person, step, turn)
-      return { ...now, step, line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja, as: stock ? undefined : intent ? AS[intent] : undefined }, thinking: false, error: null, suggest: '', out }
+      return { ...now, step, line, turn, log: [...log, { who: 'npc', ja: line.ja }], heard: { ja, as: stock ? undefined : intent ? AS[intent] : undefined }, thinking: false, error: null, suggest: '', replies: undefined, out }
     }
     if (ai || gameLive) {
       setChat({ ...c, log, heard: { ja }, thinking: true, error: null })
@@ -399,7 +429,7 @@ export function Approach({
           const on = beat.choices.find((ch) => beat.beat.nodes[ch.to])
           if (on) setChat((now) => (now?.story ? { ...now, story: { ...now.story, node: on.to } } : now))
         }
-        const ctx = { place: place.where, time: place.time, story: beat ? storyBrief(beat.arc, beat.beat) : undefined }
+        const ctx = { place: place.where, time: place.time, story: beat ? storyBrief(beat.arc, beat.beat) : undefined, simple: c.slow }
         const r = ai
           ? await reply.mutateAsync({ ai, person: c.person, group: c.group, turns: log, ctx })
           : await game.mutateAsync({ person: c.person, group: c.group, turns: log, ctx, pay: payCard })
@@ -425,6 +455,7 @@ export function Approach({
                 facts: [...now.facts, ...r.facts],
                 suggest: r.suggest,
                 suggestHelp: r.suggest ? { romaji: r.suggestRomaji, en: r.suggestEn } : undefined,
+                replies: r.replies.length ? r.replies : undefined,
                 easy: r.easy ? { of: r.ja, ja: r.easy, en: r.easyEn, romaji: r.easyRomaji || undefined, sig: r.easySig } : undefined,
                 out: null,
                 live: true,
@@ -451,7 +482,7 @@ export function Approach({
     setChat(scripted(c))
   }
 
-  const mic = useListen((text) => void say(text))
+  const mic = useListen((text) => void say(text, undefined, true))
 
   /** With live replies, a story choice is just something to say: the AI
    *  answers it, and the choices move on to ideas for the next turn. */
@@ -533,11 +564,20 @@ export function Approach({
     chatFace.expression = chat.thinking ? 'thinking' : expressionFor(chat.line.ja, chat.line.en)
   }, [chat])
 
-  // They say each line out loud.
+  // They say each line out loud, after the player's own line; slowly once
+  // the player has said "Huh?".
   const said = chat && !chat.thinking ? chat.line.ja : null
   useEffect(() => {
     const c = useChat.getState().chat
-    if (said && !muted && c) speak(said, c.person)
+    if (!said || muted || !c) return
+    let off = false
+    void playerTalk.then(() => {
+      const now = useChat.getState().chat
+      if (!off && now?.line.ja === said) void speak(said, now.person, undefined, now.slow ? { huh: true, slow: true } : {})
+    })
+    return () => {
+      off = true
+    }
   }, [said, muted])
   useEffect(() => hush, [])
 
@@ -583,6 +623,9 @@ export function Approach({
   const h = chat.heard
   // Compact: ask for a tip, ask how they are, or say goodbye; "more" for the rest.
   const story = chat.story ? storyChoices(chat) : null
+  // Live replies come with a few fitting things to say (plus swapping
+  // numbers, when that's on offer); scripted chats use the stock list.
+  const fitting: { ja: string; en: string; romaji?: string }[] | null = live && chat.replies?.length ? [...chat.replies, ...(replies.length > REPLIES.length ? [NUMBER_ASK] : [])] : null
   const shown = compact && !more ? [0, 2, 4, ...(replies.length > REPLIES.length ? [REPLIES.length] : [])] : replies.map((_, i) => i)
   // Already used up when the chat starts: say so up front.
   const out = chat.out ?? (gameOn && !gameLive && !chat.quiet ? 'free-used' : null)
@@ -591,7 +634,8 @@ export function Approach({
   const now = shownLine(chat, dict)
   // Romaji under what they say, and on the replies, for players who can't
   // read kana yet (the reading switch, F).
-  const hint = (r: { ja: string; en: string; romaji?: string }) => [romajiOn && (r.romaji || toRomaji(r.ja, dict)), english && r.en].filter(Boolean).join(' · ') || undefined
+  const helped = romajiOn || !!chat.slow
+  const hint = (r: { ja: string; en: string; romaji?: string }) => [helped && (r.romaji || toRomaji(r.ja, dict)), (english || chat.slow) && r.en].filter(Boolean).join(' · ') || undefined
   const tryRomaji = chat.suggest ? chat.suggestHelp?.romaji || toRomaji(chat.suggest, dict) : null
   const huhButton = !chat.thinking && asked < (english ? 1 : 2) && (
     <HuhButton asked={asked} compact={compact} onClick={() => huh(muted)} />
@@ -624,7 +668,7 @@ export function Approach({
           text={chat.thinking ? '……' : jaSegments(now.ja, dict)}
           english={chat.thinking ? undefined : now.en}
           showEnglish={english || asked >= 2}
-          furigana={(furigana || asked > 0) && !romajiOn}
+          furigana={(furigana || asked > 0 || !!chat.slow) && !romajiOn}
           romaji={romajiOn && !chat.thinking ? now.romaji : null}
           onWord={pickWord(onWord)}
         >
@@ -788,6 +832,16 @@ export function Approach({
               items={story.choices.map((r) => ({ label: r.ja, hint: hint(r), disabled: chat.thinking }))}
               onChoose={(i) => (live ? void sayChoice(i) : storyChoose(i))}
             />
+          ) : fitting ? (
+            // Live: a few things to say that fit what they just said.
+            <ChoiceList
+              key={`fit:${chat.turn}`}
+              autoFocus={!typed}
+              numbered
+              subtle={compact}
+              items={fitting.map((r) => ({ label: r.ja, hint: hint(r), disabled: chat.thinking }))}
+              onChoose={(i) => void say(fitting[i].ja, 'step' in fitting[i] ? (fitting[i] as typeof NUMBER_ASK).step : undefined)}
+            />
           ) : (
             <ChoiceList
               key={`${chat.step}:${chat.turn}`}
@@ -798,7 +852,7 @@ export function Approach({
               onChoose={(i) => choose(shown[i])}
             />
           )}
-          {compact && !more && !story && (
+          {compact && !more && !story && !fitting && (
             <button type="button" onClick={() => setMore(true)} className="self-start px-2 text-[0.8em] text-white/50 hover:text-white">
               もっと · more replies
             </button>
