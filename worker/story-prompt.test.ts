@@ -30,7 +30,7 @@ describe('story beats in live replies', () => {
   })
   test('the reply schema holds every field, and "ending" only in a story', () => {
     const plain = replySchema()
-    expect(plain.required).toEqual(['ja', 'en', 'heard_en', 'heard_register', 'tip', 'end', 'tone', 'facts', 'suggest'])
+    expect(plain.required).toEqual(['ja', 'en', 'heard_en', 'heard_register', 'tip', 'end', 'tone', 'facts', 'suggest', 'easy', 'easy_en', 'romaji', 'easy_romaji', 'suggest_romaji', 'suggest_en', 'replies'])
     expect(plain.additionalProperties).toBe(false)
     expect(replySchema(story).required).toContain('ending')
   })

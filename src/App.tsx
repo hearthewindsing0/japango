@@ -62,7 +62,7 @@ import { Thumbstick } from './game/Thumbstick'
 import { talkLive, useTalk, type Talk } from './game/talk'
 import { DEFAULT_AVATAR, loadAvatar, useAvatar, type Avatar } from './game/avatar'
 import { useChat } from './state/chat'
-import { setEnglish, setHelp, setMuted, usePrefs, wordHintSeen } from './state/prefs'
+import { setEnglish, setHelp, setMuted, nextReading, usePrefs, wordHintSeen } from './state/prefs'
 import { Creator } from './onboarding/Creator'
 import { Title } from './onboarding/Title'
 import { TitleCamera } from './onboarding/TitleCamera'
@@ -186,7 +186,9 @@ export default function App() {
   const [barOpen, setBarOpen] = useState(false)
   // Dictionary for furigana and tap-for-meaning.
   const dict = useQuery(dictQuery(AREA_ID)).data ?? null
-  const [furigana, setFurigana] = useState(false)
+  // How Japanese is read (F): plain, ふりがな, or romaji (romaji.ts).
+  const readMode = usePrefs((s) => s.reading)
+  const furigana = readMode === 'kana'
   const [word, setWord] = useState<WordPick | null>(null)
   // A hint about word cards until the player opens their first one.
   const wordHint = usePrefs((s) => s.wordHint)
@@ -285,7 +287,7 @@ export default function App() {
       if (e.key === '-' || e.key === '_') zoomBy(1.25)
       if (e.ctrlKey || e.metaKey) return
       if (e.key === 'm' || e.key === 'M') setBigMap((b) => !b)
-      if (e.key === 'f' || e.key === 'F') setFurigana((f) => !f)
+      if (e.key === 'f' || e.key === 'F') nextReading()
       if (e.key === 'n' || e.key === 'N') setMuted((m) => !m)
       if (e.key === 't' || e.key === 'T') setEnglish((v) => !v)
       if (e.key === 'h' || e.key === 'H') setHelp((h) => !h)
@@ -1038,7 +1040,7 @@ export default function App() {
                 ...(coarse ? [] : [{ id: 'keys', icon: '⌨', label: 'Keys', shortcut: 'H', onClick: () => { setPhoneOpen(false); setHelp(true) } }]),
               ]}
               switches={[
-                { id: 'furigana', icon: 'あ', label: 'ふりがな', shortcut: 'F', on: furigana, onClick: () => setFurigana((f) => !f) },
+                { id: 'furigana', icon: readMode === 'romaji' ? 'Ro' : 'あ', label: readMode === 'romaji' ? 'Romaji' : 'ふりがな', shortcut: 'F', on: readMode !== 'off', onClick: nextReading },
                 { id: 'english', icon: 'EN', label: 'English', shortcut: 'T', on: english, onClick: () => setEnglish((v) => !v) },
                 { id: 'sound', icon: muted ? '🔇' : '🔊', label: 'Sound', shortcut: 'N', on: !muted, onClick: () => setMuted((m) => !m) },
                 { id: 'smaller', icon: 'A−', label: 'Smaller', shortcut: '[', onClick: () => hud.step(-1) },
@@ -1217,11 +1219,11 @@ const HELP: [string, string][] = [
   ['Q / E, right-drag', 'Turn'],
   ['M', 'Big map'],
   ['C', 'KAERU IC card'],
-  ['F', 'Furigana'],
+  ['F', 'Furigana, romaji or neither'],
   ['N', 'Sound on/off'],
   ['T', 'English under talk'],
   ['Space', 'Talk to someone nearby'],
-  ['V (hold)', 'Speak Japanese while talking'],
+  ['Space (hold)', 'Speak Japanese while talking; let go to say it'],
   ['[ / ]', 'Smaller / bigger'],
   ['H', 'This list'],
   ['Tap a word', 'Word card'],

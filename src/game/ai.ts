@@ -27,6 +27,8 @@ export interface ReplyCtx {
   place: string
   time: string
   story?: StoryBrief
+  /** The player said "Huh?": keep it simple from now on. */
+  simple?: boolean
 }
 
 /** What the prompt needs to play this person (npc-prompt.ts). */
@@ -59,6 +61,7 @@ export function replyRequest(p: LifePerson, group: LifePerson[], turns: Turn[], 
     player: loadAvatar()?.kana || undefined,
     bond: briefFor(p),
     story: ctx.story,
+    simple: ctx.simple || undefined,
   }
 }
 
