@@ -35,6 +35,7 @@ import { authRoutes } from './auth'
 import { bonds } from './bonds'
 import { card } from './card'
 import { npcReply, type AiEnv } from './npc-reply'
+import { say } from './say'
 import { trainsLive } from './trains-live'
 
 interface Env extends AiEnv, AccessEnv {
@@ -170,6 +171,7 @@ export default {
     if (url.pathname === '/api/account' || url.pathname.startsWith('/api/account/')) return account(req, env, url.pathname.slice('/api/account'.length).replace(/^\//, ''))
     if (url.pathname === '/api/card' || url.pathname.startsWith('/api/card/')) return card(req, env, url.pathname.slice('/api/card'.length).replace(/^\//, ''))
     if (url.pathname === '/api/ai/reply') return npcReply(req, env, url, ctx)
+    if (url.pathname === '/api/voice/say') return say(req, env, url)
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404)
     return env.ASSETS.fetch(req)
   },

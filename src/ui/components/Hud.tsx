@@ -156,7 +156,7 @@ export const DEFAULT_CONTROLS: [string, string][] = [
   ['+ / −', 'Zoom'],
   ['Q / E', 'Turn'],
   ['M', 'Big map'],
-  ['F', 'Furigana'],
+  ['F', 'Furigana, romaji or neither'],
   ['N', 'Sound on/off'],
   ['T', 'English for overheard talk'],
   ['[ / ]', 'Smaller / bigger boxes'],

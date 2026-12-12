@@ -121,7 +121,7 @@ if (typeof speechSynthesis !== 'undefined') speechSynthesis.addEventListener?.('
 const said = new Set<SpeechSynthesisUtterance>()
 
 /** The browser's own voice: the last resort, pitched to roughly fit. */
-function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
+function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void, slow = false) {
   if (typeof speechSynthesis === 'undefined') return onEnd?.()
   const u = new SpeechSynthesisUtterance(text)
   u.lang = 'ja-JP'
@@ -131,7 +131,7 @@ function systemVoice(text: string, p: LifePerson | null, onEnd?: () => void) {
   const female = p?.gender?.startsWith('f')
   const age = p?.age ?? 35
   u.pitch = Math.min(2, Math.max(0.1, (female ? 1.25 : 0.75) + (age < 25 ? 0.15 : age > 60 ? -0.15 : 0)))
-  u.rate = age > 60 ? 0.9 : age < 25 ? 1.1 : 1
+  u.rate = (age > 60 ? 0.9 : age < 25 ? 1.1 : 1) * (slow ? 0.72 : 1)
   const all = speechSynthesis.getVoices()
   voiceLog?.(`system voice: ${v?.name ?? 'none'} (${all.filter((x) => x.lang.startsWith('ja')).length} ja of ${all.length}) "${text.slice(0, 12)}"`)
   u.onstart = () => voiceLog?.('system voice started')
@@ -257,11 +257,20 @@ export function unlockVoice() {
 if (typeof window !== 'undefined')
   for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlockVoice, { capture: true, passive: true })
 
+/** How a line is said: `huh` lines (huh.ts) are voiced by the server when
+ *  first asked for, `slow` ones slowly; `sig` is the server's signature on
+ *  an easier line it wrote (Reply.easySig). */
+export interface SayHow {
+  huh?: boolean
+  slow?: boolean
+  sig?: string
+}
+
 /**
  * Say a line out loud in the person's voice: their ElevenLabs clip (made
  * ahead of time), else their VOICEVOX clip, else the browser's own voice.
  */
-export async function speak(text: string, p: LifePerson | null, onEnd?: () => void) {
+export async function speak(text: string, p: LifePerson | null, onEnd?: () => void, how: SayHow = {}) {
   voiceLog?.(`speak "${text.slice(0, 12)}" ${p ? voiceFor(p) : 'no voice'}`)
   hush()
   const mine = ++turn
@@ -307,13 +316,22 @@ export async function speak(text: string, p: LifePerson | null, onEnd?: () => vo
         },
       )
     })
+  if (voice && how.huh && (await elevenOn())) {
+    const q = new URLSearchParams({ v: voice, t: text, ...(how.slow && { slow: '1' }), ...(how.sig && { sig: how.sig }) })
+    if (await play(`${BASE}api/voice/say?${q}`)) return
+    // No slow clip: the browser's voice, slowly, rather than the usual pace.
+    if (how.slow) {
+      if (mine === turn) systemVoice(text, p, onEnd, true)
+      return
+    }
+  }
   if (voice) {
     if (await elevenOn()) {
       if (await play(`${BASE}${elevenClipPath(voice, text)}`)) return
     }
     if (mine === turn && (await play(`${BASE}${clipPath(voice, text)}`))) return
   }
-  if (mine === turn) systemVoice(text, p, onEnd)
+  if (mine === turn) systemVoice(text, p, onEnd, how.slow)
 }
 voiceLog?.(`voice log on · speechSynthesis ${typeof speechSynthesis !== 'undefined' ? 'yes' : 'no'}`)
 

@@ -26,6 +26,7 @@ export function Subtitle({
   english,
   showEnglish = true,
   furigana = false,
+  romaji,
   clarity = 1,
   onWord,
   className,
@@ -37,6 +38,8 @@ export function Subtitle({
   english?: ReactNode
   showEnglish?: boolean
   furigana?: boolean
+  /** The line in romaji, shown under it (for players who can't read kana). */
+  romaji?: string | null
   clarity?: number
   onWord?: (key: string, el: HTMLElement) => void
   className?: string
@@ -46,7 +49,7 @@ export function Subtitle({
   return (
     <div className={cn('flex w-full flex-col items-center text-center text-white transition-opacity duration-500', OUTLINE, className)} style={{ opacity: 0.25 + 0.75 * clarity }}>
       {text != null && (
-        <p className="text-[1.45em] leading-[1.75] font-medium text-balance [&_rt]:text-white/85" lang="ja">
+        <p className="text-[1.45em] leading-[1.75] font-medium whitespace-pre-line text-balance [&_rt]:text-white/85" lang="ja">
           {speaker && (
             <span className="mr-1.5 text-[0.8em]" style={{ color: SPEAKER_COLORS[speakerIndex % SPEAKER_COLORS.length] }}>
               （{speaker}）
@@ -55,6 +58,7 @@ export function Subtitle({
           <Furigana text={text} furigana={furigana} onWord={onWord} />
         </p>
       )}
+      {romaji && <p className="text-[1.05em] leading-snug tracking-wide text-white/85 italic">{romaji}</p>}
       {showEnglish && english && <p className="mt-0.5 text-[1.05em] leading-snug text-[#ffe7a3]">{english}</p>}
       {children}
     </div>

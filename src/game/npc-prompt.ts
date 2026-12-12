@@ -56,6 +56,20 @@ export interface Reply {
   facts: string[]
   /** A short Japanese phrase they offer for the player to try saying. */
   suggest: string
+  /** The same thing said again, much more simply, for when the player
+   *  taps "Huh?" (Approach.tsx), with its English. "" when the model
+   *  didn't give one (the player's own AI): then they just repeat it slowly. */
+  easy: string
+  easyEn: string
+  /** Romaji of `ja`, `easy` and `suggest`, and the English of `suggest`,
+   *  for players who can't read kana yet. */
+  romaji: string
+  easyRomaji: string
+  suggestRomaji: string
+  suggestEn: string
+  /** The game's server signs `easy` so it may voice it later, slowly,
+   *  only if asked (worker/say.ts). */
+  easySig?: string
   /** In a story beat: the ending the talk reached (a key from the
    *  request's story endings), else "". The game checks it. */
   ending: string
@@ -173,7 +187,7 @@ export function persona({ person: p, others, place, time, player, bond, story }:
       : `Notice how politely the player speaks to you. Japanese speakers expect ${p.age >= 40 || /police|officer|clerk|staff|hotel|bank/i.test(p.occupation) ? 'polite です/ます speech from a stranger, especially to someone like you' : 'polite です/ます speech from a stranger, though someone your age may not mind casual speech'}. If they're too casual or rude for the situation, react as a real person would: a little cooler or taken aback (you still answer), and the tip gives the polite way to say it. If they're stiffly formal while you're being casual, you can tease them gently or tell them they can relax (タメ口でいいよ). If they're appropriately polite, just answer; mirror them a little if they switch to casual and you're the casual type.`,
     'Be a real person, not a saint: you can joke, tease, flirt a little if it suits you, get annoyed, or brush them off. Keep it free of explicit sexual content, hate and graphic violence.',
     a?.openness === 'busy' ? 'You are in a hurry: after a couple of exchanges, excuse yourself and go.' : 'If the chat runs its course or they say goodbye, say goodbye naturally.',
-    `Answer with JSON only, no other text: {"ja": exactly what you say aloud (Japanese, with any English words you actually use), "en": its English translation, "heard_en": a short English rendering of what they just said, "heard_register": how formally they spoke ("keigo", "polite", "casual" or "rough"), "tip": one short friendly English note if their Japanese had a mistake, was too casual or too stiff for the situation, or there is a more natural way to say it (else ""), "end": true if you are saying goodbye, "tone": how their last turn came across to you ("warm", "neutral", "cold" or "rude"), "facts": an array of 0 to 2 new short English facts worth remembering about them from their last turn, such as what they told you about themselves or a plan you made together, written like "Player is from Ohio" or "Player promised to try Gonpachi" (else []), "suggest": a short Japanese phrase for them to say next, only when you are helping them along or they are struggling (else "")${story?.endings.length ? ', "ending": the story ending this reply closes on (else "")' : ''}}`,
+    `Answer with JSON only, no other text: {"ja": exactly what you say aloud (Japanese, with any English words you actually use), "en": its English translation, "heard_en": a short English rendering of what they just said, "heard_register": how formally they spoke ("keigo", "polite", "casual" or "rough"), "tip": one short friendly English note if their Japanese had a mistake, was too casual or too stiff for the situation, or there is a more natural way to say it (else ""), "end": true if you are saying goodbye, "tone": how their last turn came across to you ("warm", "neutral", "cold" or "rude"), "facts": an array of 0 to 2 new short English facts worth remembering about them from their last turn, such as what they told you about themselves or a plan you made together, written like "Player is from Ohio" or "Player promised to try Gonpachi" (else []), "suggest": a short Japanese phrase for them to say next, only when you are helping them along or they are struggling (else ""), "easy": what you would say if they looked lost and asked you to repeat: the same meaning as "ja" said again much more simply, as you would to a beginner (short, basic everyday words, no slang or idioms, a natural polite or friendly form that fits you, at most about 30 characters), "easy_en": its English translation, "romaji": "ja" in Hepburn romaji with spaces between words (particles written as said: wa, e, o), "easy_romaji": "easy" in the same romaji, "suggest_romaji": "suggest" in the same romaji (else ""), "suggest_en": the English of "suggest" (else "")${story?.endings.length ? ', "ending": the story ending this reply closes on (else "")' : ''}}`,
   ]
     .filter(Boolean)
     .join('\n')
@@ -205,6 +219,12 @@ export function replySchema(story?: StoryBrief) {
     tone: { type: 'string', enum: ['warm', 'neutral', 'cold', 'rude'] },
     facts: { type: 'array', items: s },
     suggest: s,
+    easy: s,
+    easy_en: s,
+    romaji: s,
+    easy_romaji: s,
+    suggest_romaji: s,
+    suggest_en: s,
   }
   if (story?.endings.length) properties.ending = s
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false }
@@ -240,6 +260,12 @@ export function parseReply(text: string, lenient = false): Reply {
     tone: ['warm', 'neutral', 'cold', 'rude'].includes(tone) ? tone : 'neutral',
     facts,
     suggest: str(j.suggest).slice(0, 80),
+    easy: str(j.easy).slice(0, 80),
+    easyEn: str(j.easy_en).slice(0, 200),
+    romaji: str(j.romaji).slice(0, 400),
+    easyRomaji: str(j.easy_romaji).slice(0, 200),
+    suggestRomaji: str(j.suggest_romaji).slice(0, 200),
+    suggestEn: str(j.suggest_en).slice(0, 200),
     ending: str(j.ending).slice(0, 40),
   }
 }

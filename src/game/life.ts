@@ -36,6 +36,8 @@ export interface LifePerson {
 export interface ApproachLine {
   ja: string
   en: string
+  /** Its romaji, when the AI gave it (live replies). */
+  romaji?: string
 }
 
 export interface Approach {

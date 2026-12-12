@@ -77,6 +77,7 @@ import { refund, spend, userCard, type CardEnv } from './card'
 import { count, giveBack, minute, prune, take, tokyoDay, tokyoHour, tokyoWeek, type Counter } from './usage'
 import { ELEVEN_CAST, VOICES, elevenClipPath } from '../src/game/voices'
 import { elevenSpeak } from './elevenlabs'
+import { signLine } from './say'
 
 const EVER = 'ever'
 
@@ -105,7 +106,14 @@ export interface AiEnv extends CardEnv, AuthEnv, AbuseEnv {
 
 /** Live replies voiced a day, for everyone together: caps ElevenLabs
  *  credits (~40 characters a reply). */
-const VOICED_PER_DAY = 1500
+export const VOICED_PER_DAY = 1500
+
+/** The ElevenLabs voice id cast for one of the game's voices. */
+export async function castId(data: R2Bucket, voice: string) {
+  const cast = (await (await data.get(ELEVEN_CAST))?.json<Record<string, { id?: string } | string>>()) ?? {}
+  const entry = cast[voice]
+  return typeof entry === 'string' ? entry : entry?.id
+}
 
 /**
  * Voices a live reply in the person's ElevenLabs voice and keeps it in R2
@@ -121,9 +129,7 @@ async function voiceReply(env: AiEnv, day: string, voice: string | undefined, te
   const key = elevenClipPath(voice, text)
   try {
     if (await env.DATA.head(key)) return 'ok'
-    const cast = (await (await env.DATA.get(ELEVEN_CAST))?.json<Record<string, { id?: string } | string>>()) ?? {}
-    const entry = cast[voice]
-    const id = typeof entry === 'string' ? entry : entry?.id
+    const id = await castId(env.DATA, voice)
     if (!id) return `not cast: ${voice}`
     if (!(await take(env.DB, day, 'ai:voice', VOICED_PER_DAY))) return 'daily cap'
     const audio = await Promise.race([
@@ -487,6 +493,8 @@ export async function npcReply(req: Request, env: AiEnv, url: URL, ctx?: Executi
   }
   try {
     const reply = parseReply(text)
+    // Signed, so "Huh?" can have it voiced later, only if asked (say.ts).
+    if (reply.easy) reply.easySig = await signLine(env, reply.easy)
     const voiced = await voiceReply(env, a.day, r.person.voice, reply.ja)
     return withPass(json({ reply, voiced, paid: paid?.yen ?? 0, allowance: await allowance(env, req, a) }))
   } catch {
