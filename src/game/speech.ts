@@ -45,10 +45,14 @@ const ERRORS: Record<string, string> = {
 }
 
 /**
- * Listen for one Japanese sentence. `start()` opens the mic; it stops by
- * itself after a pause, or on `stop()` (let go of V). `heard` gets the
- * final words.
+ * Listen for Japanese while the player holds Space or the mic button:
+ * `start()` opens the mic and keeps it open through pauses; `stop()` (let
+ * go) says it at once. `heard` gets the words: the recogniser's final ones
+ * if they're in, else after a moment at most (LATE_MS) what it had so far,
+ * so the turn ends the moment you let go, not after a silence timeout.
  */
+const LATE_MS = 350
+
 export function useListen(heard: (text: string) => void) {
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
@@ -58,6 +62,19 @@ export function useListen(heard: (text: string) => void) {
   const mid = useRef('')
   const heardRef = useRef(heard)
   heardRef.current = heard
+  /** This turn's words were handed on already (once per turn). */
+  const sent = useRef(true)
+  const late = useRef(0)
+  /** Which turn is listening: an older recogniser still winding down
+   *  mustn't touch the new turn's words. */
+  const run = useRef(0)
+  const deliver = useCallback(() => {
+    if (sent.current) return
+    sent.current = true
+    window.clearTimeout(late.current)
+    const text = (got.current || mid.current).trim()
+    if (text) heardRef.current(text)
+  }, [])
 
   const start = useCallback(() => {
     const C = Ctor()
@@ -65,11 +82,20 @@ export function useListen(heard: (text: string) => void) {
     const r = new C()
     r.lang = 'ja-JP'
     r.interimResults = true
-    r.continuous = false
+    // Through pauses, until they let go.
+    r.continuous = true
     r.maxAlternatives = 1
+    // Held again before the last turn's words were in: say those first.
+    if (!sent.current) {
+      if (!got.current || mid.current.length > got.current.length) got.current = mid.current
+      deliver()
+    }
     got.current = ''
     mid.current = ''
+    sent.current = false
+    const mine = ++run.current
     r.onresult = (e) => {
+      if (mine !== run.current) return
       let fin = ''
       let now = ''
       for (let i = 0; i < e.results.length; i++) {
@@ -78,18 +104,21 @@ export function useListen(heard: (text: string) => void) {
         else now += res[0].transcript
       }
       got.current = fin || got.current
-      mid.current = fin + now
+      // Words still being worked out after the final ones.
+      mid.current = now ? fin + now : ''
+      if (!now) got.current = fin
       setInterim(fin + now)
     }
     r.onerror = (e) => {
+      if (mine !== run.current) return
       if (e.error !== 'aborted') setError(ERRORS[e.error] ?? `Speech recognition failed (${e.error}).`)
     }
     r.onend = () => {
-      rec.current = null
+      if (rec.current === r) rec.current = null
+      if (mine !== run.current) return
       setListening(false)
       setInterim('')
-      const text = (got.current || mid.current).trim()
-      if (text) heardRef.current(text)
+      deliver()
     }
     rec.current = r
     setError(null)
@@ -101,9 +130,28 @@ export function useListen(heard: (text: string) => void) {
       rec.current = null
       setListening(false)
     }
-  }, [])
+  }, [deliver])
 
-  const stop = useCallback(() => rec.current?.stop(), [])
+  const stop = useCallback(() => {
+    const r = rec.current
+    if (!r) return
+    rec.current = null
+    setListening(false)
+    setInterim('')
+    // All final already: say it now. Else give the last words a moment.
+    if (!mid.current) {
+      deliver()
+      r.abort()
+      return
+    }
+    r.stop()
+    late.current = window.setTimeout(() => {
+      // Take the words in progress as they are.
+      if (!got.current || mid.current.length > got.current.length) got.current = mid.current
+      deliver()
+      r.abort()
+    }, LATE_MS)
+  }, [deliver])
   useEffect(() => () => rec.current?.abort(), [])
   return { supported: canListen(), listening, interim, error, start, stop }
 }

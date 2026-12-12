@@ -1223,7 +1223,7 @@ const HELP: [string, string][] = [
   ['N', 'Sound on/off'],
   ['T', 'English under talk'],
   ['Space', 'Talk to someone nearby'],
-  ['V (hold)', 'Speak Japanese while talking'],
+  ['Space (hold)', 'Speak Japanese while talking; let go to say it'],
   ['[ / ]', 'Smaller / bigger'],
   ['H', 'This list'],
   ['Tap a word', 'Word card'],

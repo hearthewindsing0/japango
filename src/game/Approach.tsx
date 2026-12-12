@@ -30,7 +30,7 @@ import { styleOf } from './speech-style'
 import { ARCS, arcOf, finishBeat, liveBeat, storyBrief, storyCtx } from './story/engine'
 
 // Walking up to someone: a "Join the conversation" prompt (Space, or tap
-// it), then they greet you and you talk back. Say it out loud (hold V, or
+// it), then they greet you and you talk back. Say it out loud (hold Space, or
 // the mic button), type it, or pick one of a few stock replies. They stop
 // (and their group with them) while you talk, and carry on after.
 //
@@ -483,6 +483,29 @@ export function Approach({
   }
 
   const mic = useListen((text) => void say(text, undefined, true))
+  /** The mic button: press and hold to speak, let go to say it. */
+  const holdToTalk = {
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return
+      // Keep the pointer, so letting go anywhere ends the turn.
+      e.currentTarget.setPointerCapture(e.pointerId)
+      hush()
+      mic.start()
+    },
+    onPointerUp: () => mic.stop(),
+    onPointerCancel: () => mic.stop(),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      // Enter on the focused button: toggle, for keyboards without Space.
+      if (e.key !== 'Enter' || e.repeat) return
+      e.preventDefault()
+      if (mic.listening) mic.stop()
+      else {
+        hush()
+        mic.start()
+      }
+    },
+  }
 
   /** With live replies, a story choice is just something to say: the AI
    *  answers it, and the choices move on to ideas for the next turn. */
@@ -495,8 +518,10 @@ export function Approach({
     await say(ch.ja)
   }
 
-  // Space to join, Escape to leave, hold V to speak.
+  // Space to join; in a chat, hold Space (or V) to speak and let go to say
+  // it; hold it again for another turn. Escape to leave.
   useEffect(() => {
+    const talkKey = (e: KeyboardEvent) => e.code === 'Space' || e.code === 'KeyV' 
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
     const onKey = (e: KeyboardEvent) => {
       if (typing(e)) return
@@ -509,20 +534,24 @@ export function Approach({
       } else if (chat && e.key === '?' && !e.repeat) {
         e.preventDefault()
         huh(muted)
-      } else if (chat && chat.step !== 'bye' && e.code === 'KeyV' && !e.repeat) {
+      } else if (chat && chat.step !== 'bye' && talkKey(e) && mic.supported) {
+        // Before the reply list sees it (Space there picks a reply).
         e.preventDefault()
+        e.stopPropagation()
+        if (e.repeat || chat.thinking) return
         hush()
         mic.start()
       }
     }
     const onUp = (e: KeyboardEvent) => {
-      if (chat && e.code === 'KeyV' && mic.listening) mic.stop()
+      if (chat && talkKey(e) && !typing(e)) mic.stop()
     }
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('keyup', onUp)
+    // Capture: ahead of the focused reply list.
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('keyup', onUp, true)
     return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('keyup', onUp, true)
     }
   })
 
@@ -754,17 +783,11 @@ export function Approach({
                   type="button"
                   aria-pressed={mic.listening}
                   disabled={chat.thinking}
-                  onClick={() => {
-                    if (mic.listening) mic.stop()
-                    else {
-                      hush()
-                      mic.start()
-                    }
-                  }}
-                  title={mic.listening ? 'Listening… tap to stop' : 'Speak Japanese (hold V)'}
-                  aria-label={mic.listening ? 'Stop listening' : 'Speak Japanese'}
+                  {...holdToTalk}
+                  title="Hold to speak Japanese, let go to say it (or hold Space)"
+                  aria-label="Hold to speak Japanese"
                   className={cn(
-                    'grid size-9 shrink-0 place-items-center rounded-full text-[1em] transition-colors disabled:opacity-40',
+                    'grid size-9 shrink-0 touch-none place-items-center rounded-full text-[1em] transition-colors select-none disabled:opacity-40',
                     mic.listening ? 'animate-pulse bg-shu/80 text-white' : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white',
                   )}
                 >
@@ -776,17 +799,12 @@ export function Approach({
                   variant={mic.listening ? 'primary' : 'gold'}
                   aria-pressed={mic.listening}
                   disabled={chat.thinking}
-                  onClick={() => {
-                    if (mic.listening) mic.stop()
-                    else {
-                      hush()
-                      mic.start()
-                    }
-                  }}
-                  title="Speak Japanese (hold V)"
+                  {...holdToTalk}
+                  className="touch-none select-none"
+                  title="Hold to speak Japanese, let go to say it (or hold Space)"
                 >
-                  🎤 <span className="hidden sm:inline">{mic.listening ? '話し中… tap to stop' : '話す'}</span>
-                  {!mic.listening && <Kbd className="hidden text-[0.7em] sm:inline-flex">V</Kbd>}
+                  🎤 <span className="hidden sm:inline">{mic.listening ? '話し中… let go to say it' : '押して話す'}</span>
+                  {!mic.listening && <Kbd className="hidden text-[0.7em] sm:inline-flex">Space</Kbd>}
                 </Button>
               ))}
             <input
